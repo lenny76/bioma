@@ -14,6 +14,18 @@ export const CFG = {
   stormSeason: 1,                 // estate
   stormChance: 0.03,              // prob. per secondo in estate
   stormMin: 15, stormMax: 30,     // durata in secondi
+  // respawn / immigrazioni (sim.js)
+  respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
+  respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
+  // carcasse (entities.js)
+  maxCarcasses: 30, carcassLife: 25, carcassToFoodChance: 0.5,
+  // movimento / fuga (entities.js move)
+  fleeSenseBonus: 6,              // senso extra con cui le prede notano i predatori
+  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.5, // forza fuga e panic max = 1 + fleePanic
+  headingJitter: 0.25,            // rumore di direzione per tick
+  lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
+  stormSpeedMul: 0.6, stormWindPush: 0.6,         // maltempo
+  worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza
 };
 export const SEASONS = [
   { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
@@ -22,7 +34,31 @@ export const SEASONS = [
   { name: '❄️ Inverno',   grass: 0xdde8ee, grass2: 0xc8d6de, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
 ];
 
-export const rand = (a, b) => a + Math.random() * (b - a);
+/* ---------- RNG deterministico (mulberry32) ---------- */
+let _seed = 0, _rng = null;
+export function setSeed(s) {
+  _seed = (s >>> 0) || 1;
+  _rng = mulberry32(_seed);
+  try { localStorage.setItem('biomaSeed', String(_seed)); } catch {}
+}
+export function getSeed() { return _seed; }
+export function rng() { return _rng(); }
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// seed iniziale: da localStorage se presente, altrimenti random
+{
+  let s = 0;
+  try { s = parseInt(localStorage.getItem('biomaSeed'), 10) || 0; } catch {}
+  if (!s) s = (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+  setSeed(s);
+}
+export const rand = (a, b) => a + rng() * (b - a);
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const $ = id => document.getElementById(id);

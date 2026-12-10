@@ -1,8 +1,9 @@
 // Entità: nutrienti, carcasse, cellule (prede/predatori/decompositori), effetti, seed
 import * as THREE from 'three';
-import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, rand, TAU, clamp } from './config.js';
+import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, rand, rng, TAU, clamp } from './config.js';
 import { heightAt, nearRiver } from './terrain.js';
 import { worldGroup, membraneMaterial } from './scene.js';
+import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, foodList, flashes, carcasses, popHistory } from './state.js';
 
 /* ---------- nutrienti ---------- */
@@ -15,7 +16,9 @@ export class Food {
       new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 }));
     this.mesh.position.set(this.x, this.y, this.z);
     this.phase = rand(0, TAU);
+    this.eaten = false;                    // già consumato in questo tick?
     worldGroup.add(this.mesh);
+    gridFood.insert(this);
   }
   update(dt) {
     this.phase += dt * 3;
@@ -24,34 +27,37 @@ export class Food {
     this.y = heightAt(this.x, this.z) + 0.6;
     this.mesh.position.y = this.y;
   }
-  destroy() { worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  destroy() { gridFood.remove(this); worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 /* ---------- carcasse (morti che i decompositori riciclano) ---------- */
 export class Carcass {
   constructor(x, z, hue) {
     this.x = x; this.z = z; this.life = 0;
+    this.eaten = false;
+    this.hue = hue;
     this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0),
       new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hue / 360, 0.5, 0.22), roughness: 0.95 }));
     this.mesh.position.set(x, heightAt(x, z) + 0.3, z);
     worldGroup.add(this.mesh);
+    gridCarc.insert(this);
   }
   update(dt) {
     this.life += dt;
-    this.mesh.scale.setScalar(Math.max(0.2, 1 - this.life / 25) * (1 + Math.sin(this.life * 4) * 0.08));
+    this.mesh.scale.setScalar(Math.max(0.2, 1 - this.life / CFG.carcassLife) * (1 + Math.sin(this.life * 4) * 0.08));
   }
-  destroy() { worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  destroy() { gridCarc.remove(this); worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 export function dropCarcass(c) {
-  if (carcasses.length > 30) return;
+  if (carcasses.length >= CFG.maxCarcasses) return;
   carcasses.push(new Carcass(c.x, c.z, c.t.hue));
 }
 export function updateCarcasses(dt) {
   for (let i = carcasses.length - 1; i >= 0; i--) {
     const k = carcasses[i];
     k.update(dt);
-    if (k.life > 25) {
-      if (Math.random() < 0.5 && foodList.length < CFG.maxFood) foodList.push(new Food(k.x, k.z));
+    if (k.life > CFG.carcassLife) {
+      if (rng() < CFG.carcassToFoodChance && foodList.length < CFG.maxFood) foodList.push(new Food(k.x, k.z));
       k.destroy();
       carcasses.splice(i, 1);
     }
@@ -84,21 +90,27 @@ export class Cell {
     this.group = new THREE.Group();
     const hue = this.t.hue;
     const col = new THREE.Color().setHSL(hue / 360, 0.85, 0.6);
+    // evoluzione visibile: eff -> nucleo più luminoso, speed -> glow membrana
+    const effN = clamp((this.t.eff - 0.5) / 2, 0, 1);      // 0..1
+    const spdN = clamp((this.t.speed - 4) / 36, 0, 1);     // 0..1
     this.nucleus = new THREE.Mesh(
       new THREE.SphereGeometry(this.r * 0.45, 20, 20),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, roughness: 0.3 }));
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 + effN * 1.0, roughness: 0.3 }));
     this.nucleus.castShadow = true;
     this.group.add(this.nucleus);
     this.membrane = new THREE.Mesh(
       new THREE.SphereGeometry(this.r, 24, 24),
       membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), this.isPred ? 0.75 : this.isDec ? 0.6 : 0.55));
     this.group.add(this.membrane);
+    this.memGlow = 0.75 + spdN * 0.9;   // fattore glow della membrana (usato in move)
     if (this.isPred) {
-      const spikeGeo = new THREE.ConeGeometry(this.r * 0.16, this.r * 0.55, 5);
+      // numero e ampiezza degli spike ∝ eff: predatori efficienti più "armati"
+      const nSpikes = 5 + Math.round(effN * 7);            // 5..12
+      const spikeGeo = new THREE.ConeGeometry(this.r * 0.16, this.r * (0.45 + effN * 0.4), 5);
       const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < nSpikes; i++) {
         const s = new THREE.Mesh(spikeGeo, spikeMat);
-        const a = (i / 8) * TAU;
+        const a = (i / nSpikes) * TAU;
         s.position.set(Math.cos(a) * this.r * 0.9, Math.sin(a * 3) * this.r * 0.25, Math.sin(a) * this.r * 0.9);
         s.lookAt(s.position.clone().multiplyScalar(2));
         this.group.add(s);
@@ -108,48 +120,56 @@ export class Cell {
     this.group.userData.cell = this;
     worldGroup.add(this.group);
   }
-  move(dt, allPrey) {
+  move(dt) {
     let ax = 0, az = 0;
     let panic = 1;
     const S = this.t.sense;
-    let tgt = null, best = Infinity;
     if (this.isPred) {
-      for (const p of allPrey) {
+      // preda più vicina entro il senso (query su griglia, era loop O(n))
+      let best = Infinity;
+      gridPrey.query(this.x, this.z, S, p => {
+        if (p.dead) return;
         const d = Math.hypot(p.x - this.x, p.z - this.z);
-        if (d < best) { best = d; tgt = p; }
-      }
-      if (tgt && best < S) { ax += tgt.x - this.x; az += tgt.z - this.z; }
+        if (d < best) { best = d; this._tgt = p; }
+      });
+      if (this._tgt && best < S) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
     } else if (this.isDec) {
-      for (const k of carcasses) {
+      let best = Infinity;
+      gridCarc.query(this.x, this.z, S, k => {
+        if (k.eaten) return;
         const d = Math.hypot(k.x - this.x, k.z - this.z);
-        if (d < best && d < S) { best = d; ax = k.x - this.x; az = k.z - this.z; }
-      }
+        if (d < best) { best = d; this._tgt = k; }
+      });
+      if (this._tgt && best < S) { ax = this._tgt.x - this.x; az = this._tgt.z - this.z; }
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     } else {
+      // cibo: attraction normalizzata; predatori: fuga con panic
       let fx = 0, fz = 0, fx2 = 0, fz2 = 0;
-      for (const f of foodList) {
+      gridFood.query(this.x, this.z, S, f => {
+        if (f.eaten) return;
         const d = Math.hypot(f.x - this.x, f.z - this.z);
         if (d < S && d > 0.01) { fx += (f.x - this.x) / d; fz += (f.z - this.z) / d; }
-      }
-      for (const p of predCells) {
+      });
+      const S2 = S + CFG.fleeSenseBonus;
+      gridPred.query(this.x, this.z, S2, p => {
         const d = Math.hypot(p.x - this.x, p.z - this.z);
-        if (d < S + 6 && d > 0.01) {
-          fx2 -= (p.x - this.x) / d * 1.8; fz2 -= (p.z - this.z) / d * 1.8;
-          panic = Math.max(panic, 1 + (1 - d / (S + 6)) * 0.5);
+        if (d < S2 && d > 0.01) {
+          fx2 -= (p.x - this.x) / d * CFG.fleeWeight; fz2 -= (p.z - this.z) / d * CFG.fleeWeight;
+          panic = Math.max(panic, 1 + (1 - d / S2) * CFG.fleePanic);
         }
-      }
-      ax = fx + fx2 * 1.2; az = fz + fz2 * 1.2;
+      });
+      ax = fx + fx2 * CFG.fleeBlend; az = fz + fz2 * CFG.fleeBlend;
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     }
     const storm = ST.storm;
-    if (storm) { ax += Math.cos(storm.wind) * 0.6; az += Math.sin(storm.wind) * 0.6; }
-    if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-0.25, 0.25);
+    if (storm) { ax += Math.cos(storm.wind) * CFG.stormWindPush; az += Math.sin(storm.wind) * CFG.stormWindPush; }
+    if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-CFG.headingJitter, CFG.headingJitter);
     const season = SEASONS[ST.seasonIdx];
     const spd = this.t.speed * season.speedMul * panic *
-      (this.isPred ? 1 : (this.energy < 60 ? 0.8 : 1)) * (storm ? 0.6 : 1);
+      (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) * (storm ? CFG.stormSpeedMul : 1);
     let nx = this.x + Math.cos(this.heading) * spd * dt;
     let nz = this.z + Math.sin(this.heading) * spd * dt;
-    if (Math.hypot(nx, nz) > WORLD * 0.95) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
+    if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
     else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.6, 1.4); }
     this.x = nx; this.z = nz;
     this.group.position.y = heightAt(this.x, this.z) + this.r * 0.9;
@@ -157,44 +177,59 @@ export class Cell {
     this.group.position.z = this.z;
     this.group.rotation.y += dt * (this.isPred ? 1.5 : 0.8);
     this.membrane.material.uniforms.uTime.value += dt;
-    this.membrane.material.uniforms.uAlpha.value = (this.isPred ? 0.75 : this.isDec ? 0.6 : 0.55) * (1 + ST.night * 1.1);
-    this.nucleus.material.emissiveIntensity = 0.9 * (1 + ST.night * 1.6);
+    this.membrane.material.uniforms.uAlpha.value = (this.isPred ? 0.75 : this.isDec ? 0.6 : 0.55) * this.memGlow * (1 + ST.night * 1.1);
+    this.nucleus.material.emissiveIntensity = (0.6 + clamp((this.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
   }
-  tick(dt, allPrey) {
+  tick(dt) {
     const season = SEASONS[ST.seasonIdx];
-    this.move(dt, allPrey);
+    this.move(dt);
     this.energy -= (this.isPred ? CFG.decayPred : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * dt;
     if (this.isDec) {
-      for (let i = carcasses.length - 1; i >= 0; i--) {
-        const k = carcasses[i];
-        if (Math.hypot(k.x - this.x, k.z - this.z) < this.r + 1.0) {
-          this.energy += CFG.carcassEnergy * this.t.eff;
-          ST.mutations++;
-          burst(k.x, k.z, 50);
-          k.destroy();
-          carcasses.splice(i, 1);
-          break;
-        }
+      // mangia la carcassa più vicina entro r+1 (query su griglia)
+      let best = null, bd = Infinity;
+      gridCarc.query(this.x, this.z, this.r + 1.0, k => {
+        if (k.eaten) return;
+        const d = Math.hypot(k.x - this.x, k.z - this.z);
+        if (d < this.r + 1.0 && d < bd) { bd = d; best = k; }
+      });
+      if (best) {
+        best.eaten = true;
+        this.energy += CFG.carcassEnergy * this.t.eff;
+        ST.mutations++;
+        burst(best.x, best.z, 50);
+        const i = carcasses.indexOf(best);
+        if (i >= 0) carcasses.splice(i, 1);
+        best.destroy();
       }
-    } else {
-      for (const f of foodList) {
-        if (!this.isPred && Math.hypot(f.x - this.x, f.z - this.z) < this.r + 0.7) {
-          this.energy += CFG.foodEnergy * this.t.eff;
-          f.destroy();
-          foodList.splice(foodList.indexOf(f), 1);
-          break;
-        }
+    } else if (!this.isPred) {
+      // mangia il nutriente più vicino entro r+0.7
+      let best = null, bd = Infinity;
+      gridFood.query(this.x, this.z, this.r + 0.7, f => {
+        if (f.eaten) return;
+        const d = Math.hypot(f.x - this.x, f.z - this.z);
+        if (d < this.r + 0.7 && d < bd) { bd = d; best = f; }
+      });
+      if (best) {
+        best.eaten = true;
+        this.energy += CFG.foodEnergy * this.t.eff;
+        const i = foodList.indexOf(best);
+        if (i >= 0) foodList.splice(i, 1);
+        best.destroy();
       }
     }
     if (this.isPred) {
-      for (const p of allPrey) {
-        if (!p.dead && Math.hypot(p.x - this.x, p.z - this.z) < this.r + p.r) {
-          p.dead = true;
-          this.energy += CFG.preyEnergy * this.t.eff;
-          ST.kills++;
-          burst(p.x, p.z, p.t.hue);
-          break;
-        }
+      // cacca la preda più vicina entro r+rp
+      let best = null, bd = Infinity;
+      gridPrey.query(this.x, this.z, this.r + 3.0, p => {
+        if (p.dead) return;
+        const d = Math.hypot(p.x - this.x, p.z - this.z);
+        if (d < this.r + p.r && d < bd) { bd = d; best = p; }
+      });
+      if (best) {
+        best.dead = true;
+        this.energy += CFG.preyEnergy * this.t.eff;
+        ST.kills++;
+        burst(best.x, best.z, best.t.hue);
       }
     }
     if (this.energy >= (this.isDec ? CFG.decSplit : CFG.splitEnergy)) this.divide();

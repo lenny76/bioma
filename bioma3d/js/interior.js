@@ -60,9 +60,13 @@ export function buildInterior(cell) {
   composer.passes[0].scene = insideScene;
   composer.passes[0].camera = insideCam;
   const kindLabel = cell.isPred ? 'PREDATORE' : cell.isDec ? 'DECOMPOSITORE' : 'PREDA';
+  const a = ST.avg;
+  const avgLine = '<br><span style="color:#7fb0a8">media bioma: vel ' + a.preySpeed.toFixed(1) +
+    ' · eff prede ' + a.preyEff.toFixed(2) + ' · eff pred ' + a.predEff.toFixed(2) + '</span>';
   $('inside').innerHTML = '<b>DENTRO: ' + kindLabel + '</b> · vel. ' + cell.t.speed.toFixed(1) +
     ' · size ' + cell.t.size.toFixed(2) + ' · senso ' + cell.t.sense.toFixed(0) +
     ' · eff. ' + cell.t.eff.toFixed(2) + ' · energia ' + cell.energy.toFixed(0) +
+    avgLine +
     ' <span style="color:#5d8f88">— ESC per uscire</span>';
   $('inside').style.display = 'block';
 }

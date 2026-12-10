@@ -4,7 +4,7 @@ import { ST } from './state.js';
 import { seed } from './entities.js';
 import { sim } from './sim.js';
 import { getInsideGroup } from './interior.js';
-import { updateHUD, drawMinimap, updateFollow, wireUI } from './ui.js';
+import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS } from './ui.js';
 
 seed();
 applySeasons();
@@ -17,8 +17,10 @@ let last = performance.now();
 let mmAcc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);          // dt clampato per la fisica; raw per l'FPS
   last = now;
+  updateFPS(raw);
   if (!ST.paused && !ST.insideMode) {
     sim(dt * ST.speed);
     updateHUD();

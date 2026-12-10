@@ -4,8 +4,9 @@ import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } f
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
 import { buildInterior, exitInterior } from './interior.js';
-import { Food, Cell, seed, clearWorld, spawnOnLand } from './entities.js';
-import { startStorm } from './sim.js';
+import { Food, Cell, spawnOnLand } from './entities.js';
+import { startStorm, resetSim } from './sim.js';
+import { saveState, loadState, hasSaved } from './persistence.js';
 import * as THREE from 'three';
 
 /* ---------- HUD ---------- */
@@ -19,6 +20,12 @@ export function updateHUD() {
   $('stat-kills').textContent = ST.kills;
   $('stat-starve').textContent = ST.starved;
   $('stat-storm').textContent = ST.storms;
+  $('stat-seed').textContent = '🌱 #' + ST.seed;
+  const a = ST.avg || {};
+  $('stat-avg-prey').textContent = a.preySpeed !== undefined
+    ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)}` : '–';
+  $('stat-avg-pd').textContent = a.predSpeed !== undefined
+    ? `${a.predSpeed.toFixed(1)} · ${a.predEff.toFixed(1)} · ${a.decSpeed.toFixed(1)}` : '–';
   const dayT = (ST.simT / DAY_LEN) % 1;
   const hh = ((dayT * 24) + 6) % 24;
   $('stat-clock').textContent =
@@ -47,6 +54,52 @@ function drawSpark() {
       ctx.stroke();
     }
   }
+}
+
+/* ---------- FPS (EMA sul frame time, scritto ~1/s) ---------- */
+let fpsEma = 60, fpsAcc = 0;
+export function updateFPS(rawDt) {
+  if (rawDt > 0) fpsEma += (1 / rawDt - fpsEma) * 0.08;
+  fpsAcc += rawDt;
+  if (fpsAcc >= 1) { fpsAcc = 0; $('stat-fps').textContent = Math.round(fpsEma); }
+}
+
+/* ---------- toast feedback ---------- */
+let toastT = null;
+export function toast(msg, ms = 1800) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- velocità: slider + preset sincronizzati ---------- */
+export function syncSpeedUI() {
+  $('speed').value = ST.speed;
+  document.querySelectorAll('#controls .preset').forEach(b =>
+    b.classList.toggle('active', parseFloat(b.dataset.speed) === ST.speed));
+}
+export function setSpeed(v) { ST.speed = v; syncSpeedUI(); }
+
+/* ---------- persistenza ---------- */
+function refreshLoadBtn() { $('btn-load').disabled = !hasSaved(); }
+export function doSave() {
+  saveState();
+  const b = $('btn-save');
+  b.classList.add('flash');
+  setTimeout(() => b.classList.remove('flash'), 600);
+  refreshLoadBtn();
+  toast('💾 Bioma salvato');
+}
+export function doLoad() {
+  if (!hasSaved()) { refreshLoadBtn(); toast('Nessun salvataggio valido'); return; }
+  if (loadState()) {                       // entità già ricreate nel mondo 3D
+    if (ST.insideMode) exitInterior();
+    syncSpeedUI();
+    updateHUD(); drawMinimap();
+    toast('📂 Bioma caricato');
+  } else { refreshLoadBtn(); toast('Nessun salvataggio valido'); }
 }
 
 /* ---------- mini-mappa ---------- */
@@ -127,14 +180,30 @@ export function togglePause() {
 }
 export function wireUI() {
   $('btn-pause').onclick = togglePause;
-  $('speed').oninput = e => { ST.speed = parseFloat(e.target.value); };
+  $('speed').oninput = e => setSpeed(parseFloat(e.target.value));
+  document.querySelectorAll('#controls .preset').forEach(b => {
+    b.onclick = () => setSpeed(parseFloat(b.dataset.speed));
+  });
   $('btn-food').onclick = () => {
     for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
   };
   $('btn-pred').onclick = () => { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); };
   $('btn-storm').onclick = () => startStorm();
   $('btn-follow').onclick = toggleFollow;
-  $('btn-reset').onclick = () => { seed(); updateHUD(); };
+  $('btn-reset').onclick = () => {
+    ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
+    resetSim();
+    updateHUD(); drawMinimap();
+    toast('↺ Bioma resettato');
+  };
+  $('btn-save').onclick = doSave;
+  $('btn-load').onclick = doLoad;
+  refreshLoadBtn();
+  $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
+    const s = String(ST.seed);
+    try { await navigator.clipboard.writeText(s); toast('🌱 Seed copiato: #' + s); }
+    catch { toast('🌱 Seed: #' + s); }
+  };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
 
@@ -163,6 +232,7 @@ export function wireUI() {
 
   /* tastiera */
   addEventListener('keydown', e => {
+    if (e.ctrlKey && e.code === 'KeyS') { e.preventDefault(); doSave(); return; }  // salva, non il save del browser
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.code === 'Escape') { if (ST.insideMode) exitInterior(); }
     else if (e.code === 'KeyF') toggleFollow();

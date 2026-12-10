@@ -19,7 +19,7 @@
 
 <div id="hud">
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
-  <div class="sub">stagioni · tempeste · catena alimentare · mutazione</div>
+  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-seed" title="click: copia il seed">🌱 #—</span></div>
   <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
   <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>
@@ -30,6 +30,9 @@
   <div class="row"><span>Morti (predazione)</span><b id="stat-kills">0</b></div>
   <div class="row"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
   <div class="row"><span>Tempeste</span><b id="stat-storm">0</b></div>
+  <div class="row"><span>FPS</span><b id="stat-fps">–</b></div>
+  <div class="row avg" title="Media tratti prede: velocità · efficienza · dimensione"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
+  <div class="row avg" title="Media predatore (velocità · efficienza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
   <canvas id="spark" width="220" height="46"></canvas>
   <canvas id="minimap" width="140" height="140"></canvas>
 </div>
@@ -43,17 +46,28 @@
 </div>
 
 <div id="inside"></div>
-<div id="hint">trascina per ruotare · rotella per zoom · F = segue una cellula · spazio = pausa</div>
+<div id="toast"></div>
 
-<div id="controls">
-  <button id="btn-pause">⏸ Pausa</button>
-  <label>velocità <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+<div id="bottombar">
+  <div id="hint">trascina per ruotare · rotella per zoom · F = segue · spazio = pausa · Ctrl+S = salva</div>
+  <div id="controls">
+    <button id="btn-pause">⏸ Pausa</button>
+  <label>velocità <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1"></label>
+  <span class="presets">
+    <button class="preset" data-speed="0.5">0.5×</button>
+    <button class="preset active" data-speed="1">1×</button>
+    <button class="preset" data-speed="2">2×</button>
+    <button class="preset" data-speed="4">4×</button>
+  </span>
   <button id="btn-food">☄ Pioggia</button>
   <button id="btn-pred">🔴 + Predatore</button>
   <button id="btn-storm">⛈ Tempesta</button>
   <button id="btn-follow">🎥 Segui</button>
+  <button id="btn-save">💾 Salva</button>
+  <button id="btn-load">📂 Carica</button>
   <button id="btn-reset">↺ Reset</button>
   <button id="btn-help">?</button>
+  </div>
 </div>
 
 <div id="overlay">
@@ -64,7 +78,7 @@
     <p><b class="c-dec">🟤 Decompositori</b> — riciclano i morti: ogni cellula caduca lascia una carcassa che possono mangiare (+50 energia). Se non la consumano, dopo 25s i nutrienti tornano nel terreno come cibo.</p>
     <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
   </div>
-  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per entrare dentro (ESC per uscire) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa</p>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per entrare dentro (ESC per uscire) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> risemina il bioma · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
   <button id="btn-close-help">✕ Chiudi</button>
 </div>
 
