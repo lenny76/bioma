@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bioma 3D — vita su un terreno: stagioni, tempeste, decompositori</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
+  <div class="sub">stagioni · tempeste · catena alimentare · mutazione</div>
+  <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
+  <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
+  <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>
+  <div class="row"><span>🟤 Decompositori</span><b id="stat-dec">0</b></div>
+  <div class="row"><span>Nutrienti</span><b id="stat-food">0</b></div>
+  <div class="row"><span>Generazioni</span><b id="stat-gen">0</b></div>
+  <div class="row"><span>Mutazioni + decomposizione</span><b id="stat-mut">0</b></div>
+  <div class="row"><span>Morti (predazione)</span><b id="stat-kills">0</b></div>
+  <div class="row"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
+  <div class="row"><span>Tempeste</span><b id="stat-storm">0</b></div>
+  <canvas id="spark" width="220" height="46"></canvas>
+  <canvas id="minimap" width="140" height="140"></canvas>
+</div>
+
+<div id="legend">
+  <div><span class="dot" style="background:#4df0c0;color:#4df0c0"></span>prede — mangiano nutrienti</div>
+  <div><span class="dot" style="background:#ff5d8f;color:#ff5d8f"></span>predatore — caccia le prede</div>
+  <div><span class="dot" style="background:#c8a050;color:#c8a050"></span>decompositore — ricicla i morti</div>
+  <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
+  <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = entra dentro</div>
+</div>
+
+<div id="inside"></div>
+<div id="hint">trascina per ruotare · rotella per zoom · F = segue una cellula · spazio = pausa</div>
+
+<div id="controls">
+  <button id="btn-pause">⏸ Pausa</button>
+  <label>velocità <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+  <button id="btn-food">☄ Pioggia</button>
+  <button id="btn-pred">🔴 + Predatore</button>
+  <button id="btn-storm">⛈ Tempesta</button>
+  <button id="btn-follow">🎥 Segui</button>
+  <button id="btn-reset">↺ Reset</button>
+  <button id="btn-help">?</button>
+</div>
+
+<div id="overlay">
+  <h2>Come funziona il bioma</h2>
+  <div class="grid">
+    <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
+    <p><b class="c-pred">🔴 Predatori</b> — più veloci, ma muoiono di fame se non cacciano. Una preda = +80 energia. Anche loro si dividono (max 18).</p>
+    <p><b class="c-dec">🟤 Decompositori</b> — riciclano i morti: ogni cellula caduca lascia una carcassa che possono mangiare (+50 energia). Se non la consumano, dopo 25s i nutrienti tornano nel terreno come cibo.</p>
+    <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
+  </div>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per entrare dentro (ESC per uscire) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa</p>
+  <button id="btn-close-help">✕ Chiudi</button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #0a1420; font-family: 'Segoe UI', system-ui, sans-serif; }
+#app { position: fixed; inset: 0; }
+#hud {
+  position: fixed; top: 16px; left: 16px; z-index: 10;
+  color: #9fd8cf; font-size: 12px; letter-spacing: .4px;
+  background: rgba(3, 10, 18, .74); border: 1px solid rgba(80, 220, 200, .18);
+  border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(6px);
+  min-width: 250px; user-select: none;
+}
+#hud h1 { font-size: 15px; font-weight: 600; color: #eafffa; margin-bottom: 2px; }
+#hud h1 span { color: #35e0c8; }
+#hud .sub { color: #5d8f88; font-size: 10.5px; margin-bottom: 10px; }
+.row { display: flex; justify-content: space-between; margin: 3px 0; }
+.row b { color: #d7fff5; font-weight: 600; }
+.prey b { color: #7ff5d2; } .pred b { color: #ff7fae; }
+.season b { color: #ffd88a; }
+#spark { display: block; margin-top: 8px; width: 100%; height: 46px; border-radius: 6px; background: rgba(0,0,0,.35); }
+#minimap { display: block; margin-top: 8px; width: 140px; height: 140px; border-radius: 8px; background: rgba(0,0,0,.35); }
+#legend {
+  position: fixed; top: 16px; right: 16px; z-index: 10; color: #7fbfb4;
+  font-size: 11px; background: rgba(3, 10, 18, .74); border: 1px solid rgba(80,220,200,.18);
+  border-radius: 12px; padding: 12px 14px; backdrop-filter: blur(6px); user-select: none; line-height: 1.9;
+}
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; box-shadow: 0 0 8px currentColor; vertical-align: middle; }
+#controls {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; align-items: center; z-index: 10; flex-wrap: wrap; justify-content: center;
+  max-width: 96vw;
+  background: rgba(3, 10, 18, .74); border: 1px solid rgba(80,220,200,.18);
+  border-radius: 999px; padding: 8px 14px; backdrop-filter: blur(6px);
+}
+#controls button {
+  background: rgba(20, 60, 55, .6); color: #bff5ea; border: 1px solid rgba(80,220,200,.25);
+  border-radius: 999px; padding: 7px 14px; font-size: 12px; cursor: pointer; transition: all .15s;
+}
+#controls button:hover { background: rgba(53, 224, 200, .25); color: #fff; }
+#controls label { color: #7fbfb4; font-size: 11px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#speed { width: 90px; accent-color: #35e0c8; }
+#hint {
+  position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%);
+  color: #5a837c; font-size: 11px; z-index: 10; pointer-events: none; text-align: center; white-space: nowrap;
+}
+#inside {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+  display: none; z-index: 11; color: #cfeee8; font-size: 12px; text-align: center;
+  background: rgba(3, 10, 18, .8); border: 1px solid rgba(80,220,200,.25);
+  border-radius: 999px; padding: 9px 18px; backdrop-filter: blur(6px);
+}
+#inside b { color: #35e0c8; }
+#overlay {
+  position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+  background: rgba(2, 8, 14, .82); backdrop-filter: blur(4px);
+}
+#overlay.show { display: flex; }
+#overlay h2 { color: #eafffa; font-size: 17px; margin-bottom: 14px; text-align: center; }
+#overlay .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; }
+#overlay p {
+  color: #9fd8cf; font-size: 12.5px; line-height: 1.55;
+  background: rgba(3, 10, 18, .7); border: 1px solid rgba(80,220,200,.15);
+  border-radius: 12px; padding: 12px 14px;
+}
+#overlay .tip { grid-column: 1 / -1; text-align: center; border-style: dashed; }
+#overlay b.c-prey { color: #4df0c0; } #overlay b.c-pred { color: #ff5d8f; }
+#overlay b.c-dec { color: #c8a050; } #overlay b.c-storm { color: #9fc4e8; }
+#overlay .tip { color: #7fbfb4; }
+#btn-close-help {
+  grid-column: 1 / -1; justify-self: center; margin-top: 2px;
+  background: rgba(20, 60, 55, .6); color: #bff5ea; border: 1px solid rgba(80,220,200,.25);
+  border-radius: 999px; padding: 8px 18px; font-size: 13px; cursor: pointer;
+}
+#btn-close-help:hover { background: rgba(53, 224, 200, .25); color: #fff; }
+@media (max-width: 900px) { #overlay .grid { grid-template-columns: 1fr; } #legend { display: none; } }

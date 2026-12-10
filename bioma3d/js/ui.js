@@ -1,0 +1,172 @@
+// HUD (statistiche, grafico, mini-mappa), controlli, interazione, camera-follow
+import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
+import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
+import { rivers, heightAt } from './terrain.js';
+import { camera, controls, renderer, worldGroup } from './scene.js';
+import { buildInterior, exitInterior } from './interior.js';
+import { Food, Cell, seed, clearWorld, spawnOnLand } from './entities.js';
+import { startStorm } from './sim.js';
+import * as THREE from 'three';
+
+/* ---------- HUD ---------- */
+export function updateHUD() {
+  $('stat-prey').textContent = preyCells.length;
+  $('stat-pred').textContent = predCells.length;
+  $('stat-dec').textContent = decCells.length;
+  $('stat-food').textContent = foodList.length;
+  $('stat-gen').textContent = ST.generation;
+  $('stat-mut').textContent = ST.mutations;
+  $('stat-kills').textContent = ST.kills;
+  $('stat-starve').textContent = ST.starved;
+  $('stat-storm').textContent = ST.storms;
+  const dayT = (ST.simT / DAY_LEN) % 1;
+  const hh = ((dayT * 24) + 6) % 24;
+  $('stat-clock').textContent =
+    String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
+  popHistory.push(preyCells.length, predCells.length);
+  if (popHistory.length > 220) popHistory.splice(0, 2);
+  drawSpark();
+}
+function drawSpark() {
+  const cv = $('spark'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const n = popHistory.length / 2;
+  if (n > 1) {
+    let mx = 10;
+    for (let i = 0; i < popHistory.length; i += 2) mx = Math.max(mx, popHistory[i]);
+    for (let line = 0; line < 2; line++) {
+      ctx.beginPath();
+      ctx.strokeStyle = line === 0 ? '#4df0c0' : '#ff5d8f';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < n; i++) {
+        const v = popHistory[i * 2 + line];
+        const x = (i / (n - 1)) * cv.width;
+        const y = cv.height - (v / mx) * (cv.height - 6) - 3;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+/* ---------- mini-mappa ---------- */
+const mm = $('minimap'), mctx = mm.getContext('2d');
+const MMW = 140;
+let mmBg = null;
+function buildMinimapBg() {
+  const S = 35;
+  const off = document.createElement('canvas');
+  off.width = off.height = S;
+  const c = off.getContext('2d');
+  for (let iy = 0; iy < S; iy++) for (let ix = 0; ix < S; ix++) {
+    const x = (ix / (S - 1) - 0.5) * 2 * WORLD, z = (iy / (S - 1) - 0.5) * 2 * WORLD;
+    const h = heightAt(x, z);
+    c.fillStyle = h < -1.5 ? '#16334d' : h < 0.2 ? '#7a6a4e' : h < 4 ? '#3d7a38' : h < 7 ? '#2a5a2a' : '#6a7078';
+    c.fillRect(ix, iy, 1, 1);
+  }
+  mmBg = off;
+}
+export function drawMinimap() {
+  if (!mmBg) buildMinimapBg();
+  mctx.drawImage(mmBg, 0, 0, MMW, MMW);
+  const w2m = p => [(p.x / (WORLD * 2) + 0.5) * MMW, (p.z / (WORLD * 2) + 0.5) * MMW];
+  mctx.strokeStyle = 'rgba(80,180,230,.8)'; mctx.lineWidth = 1.2;
+  for (const pts of rivers) {
+    mctx.beginPath();
+    pts.forEach((p, i) => { const [mx, my] = w2m(p); i ? mctx.lineTo(mx, my) : mctx.moveTo(mx, my); });
+    mctx.stroke();
+  }
+  const dot = (arr, color, r) => {
+    mctx.fillStyle = color;
+    for (const c of arr) { const [mx, my] = w2m(c); mctx.fillRect(mx - r/2, my - r/2, r, r); }
+  };
+  dot(foodList, '#9dff6a', 2);
+  for (const k of carcasses) { const [mx, my] = w2m(k); mctx.fillStyle = '#6a4a30'; mctx.fillRect(mx-1.5, my-1.5, 3, 3); }
+  dot(preyCells, '#4df0c0', 3);
+  dot(predCells, '#ff5d8f', 3);
+  dot(decCells, '#c8a050', 3);
+  const [cx, cy] = w2m(camera.position);
+  mctx.strokeStyle = '#ffffff'; mctx.lineWidth = 1.5;
+  mctx.beginPath();
+  mctx.moveTo(cx, cy);
+  mctx.lineTo(cx + (camera.position.x - controls.target.x) / (WORLD * 2) * 60, cy + (camera.position.z - controls.target.z) / (WORLD * 2) * 60);
+  mctx.stroke();
+  mctx.strokeStyle = 'rgba(255,255,255,.9)'; mctx.lineWidth = 1;
+  mctx.beginPath(); mctx.arc(cx, cy, 3, 0, Math.PI * 2); mctx.stroke();
+}
+
+/* ---------- camera follow ---------- */
+function pickFollowCell() {
+  const pool = preyCells.length ? preyCells : decCells;
+  ST.followCell = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+export function toggleFollow() {
+  ST.followMode = !ST.followMode;
+  if (ST.followMode) {
+    ST.followOffset = camera.position.clone().sub(controls.target);
+    if (ST.followOffset.length() > 60) ST.followOffset.setLength(60);
+    pickFollowCell();
+  } else ST.followCell = null;
+  $('btn-follow').textContent = ST.followMode ? '🎥 Segui ✓' : '🎥 Segui';
+}
+export function updateFollow(dt) {
+  if (!ST.followMode) return;
+  let c = ST.followCell;
+  if (!c || c.dead) { pickFollowCell(); c = ST.followCell; }
+  if (!c) { toggleFollow(); return; }
+  const t = new THREE.Vector3(c.x, heightAt(c.x, c.z) + 4, c.z);
+  controls.target.lerp(t, 1 - Math.pow(0.02, dt));
+  const want = t.clone().add(ST.followOffset || new THREE.Vector3(0, 25, 25));
+  camera.position.lerp(want, 1 - Math.pow(0.05, dt));
+}
+
+/* ---------- pausa / controlli ---------- */
+export function togglePause() {
+  ST.paused = !ST.paused;
+  $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
+}
+export function wireUI() {
+  $('btn-pause').onclick = togglePause;
+  $('speed').oninput = e => { ST.speed = parseFloat(e.target.value); };
+  $('btn-food').onclick = () => {
+    for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
+  };
+  $('btn-pred').onclick = () => { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); };
+  $('btn-storm').onclick = () => startStorm();
+  $('btn-follow').onclick = toggleFollow;
+  $('btn-reset').onclick = () => { seed(); updateHUD(); };
+  $('btn-help').onclick = () => $('overlay').classList.toggle('show');
+  $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
+
+  /* click su una cellula: entra dentro */
+  const ray = new THREE.Raycaster();
+  let downX = 0, downY = 0;
+  renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+    if (ST.insideMode) return;
+    const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
+    ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
+    const hits = ray.intersectObjects(worldGroup.children, true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.cell) o = o.parent;
+      if (o) {
+        const cell = o.userData.cell;
+        ST.paused = true;
+        $('btn-pause').textContent = '▶ Via';
+        buildInterior(cell);
+        break;
+      }
+    }
+  });
+
+  /* tastiera */
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+    else if (e.code === 'Escape') { if (ST.insideMode) exitInterior(); }
+    else if (e.code === 'KeyF') toggleFollow();
+    else if (e.code === 'KeyS') startStorm();
+    else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
+  });
+}

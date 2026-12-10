@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bioma 3D — vita su un terreno: stagioni, fiumi, giorno/notte</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #0a1420; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #hud {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+    color: #9fd8cf; font-size: 12px; letter-spacing: .4px;
+    background: rgba(3, 10, 18, .74); border: 1px solid rgba(80, 220, 200, .18);
+    border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(6px);
+    min-width: 250px; user-select: none;
+  }
+  #hud h1 { font-size: 15px; font-weight: 600; color: #eafffa; margin-bottom: 2px; }
+  #hud h1 span { color: #35e0c8; }
+  #hud .sub { color: #5d8f88; font-size: 10.5px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; margin: 3px 0; }
+  .row b { color: #d7fff5; font-weight: 600; }
+  .prey b { color: #7ff5d2; } .pred b { color: #ff7fae; }
+  .season b { color: #ffd88a; }
+  #spark { display: block; margin-top: 8px; width: 100%; height: 46px; border-radius: 6px; background: rgba(0,0,0,.35); }
+  #legend {
+    position: fixed; top: 16px; right: 16px; z-index: 10; color: #7fbfb4;
+    font-size: 11px; background: rgba(3, 10, 18, .74); border: 1px solid rgba(80,220,200,.18);
+    border-radius: 12px; padding: 12px 14px; backdrop-filter: blur(6px); user-select: none; line-height: 1.9;
+  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; box-shadow: 0 0 8px currentColor; vertical-align: middle; }
+  #controls {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center; z-index: 10;
+    background: rgba(3, 10, 18, .74); border: 1px solid rgba(80,220,200,.18);
+    border-radius: 999px; padding: 8px 14px; backdrop-filter: blur(6px);
+  }
+  #controls button {
+    background: rgba(20, 60, 55, .6); color: #bff5ea; border: 1px solid rgba(80,220,200,.25);
+    border-radius: 999px; padding: 7px 14px; font-size: 12px; cursor: pointer; transition: all .15s;
+  }
+  #controls button:hover { background: rgba(53, 224, 200, .25); color: #fff; }
+  #controls label { color: #7fbfb4; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  #speed { width: 90px; accent-color: #35e0c8; }
+  #hint {
+    position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%);
+    color: #5a837c; font-size: 11px; z-index: 10; pointer-events: none; text-align: center; white-space: nowrap;
+  }
+  #inside {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    display: none; z-index: 11; color: #cfeee8; font-size: 12px; text-align: center;
+    background: rgba(3, 10, 18, .8); border: 1px solid rgba(80,220,200,.25);
+    border-radius: 999px; padding: 9px 18px; backdrop-filter: blur(6px);
+  }
+  #inside b { color: #35e0c8; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
+  <div class="sub">stagioni · giorno/notte · predazione · mutazione</div>
+  <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
+  <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
+  <div class="row"><span>🔴 Predatori</span><b id="stat-pred" class="pred">0</b></div>
+  <div class="row"><span>Nutrienti</span><b id="stat-food">0</b></div>
+  <div class="row"><span>Generazioni</span><b id="stat-gen">0</b></div>
+  <div class="row"><span>Mutazioni totali</span><b id="stat-mut">0</b></div>
+  <div class="row"><span>Morti (predazione)</span><b id="stat-kills">0</b></div>
+  <div class="row"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
+  <canvas id="spark" width="220" height="46"></canvas>
+</div>
+
+<div id="legend">
+  <div><span class="dot" style="background:#4df0c0;color:#4df0c0"></span>prede — mangiano nutrienti</div>
+  <div><span class="dot" style="background:#ff5d8f;color:#ff5d8f"></span>predatore — caccia le prede</div>
+  <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
+  <div style="margin-top:6px;color:#5d8f88">in inverno il cibo scarseggia ·<br>di notte le cellule brillano ·<br>click su una cellula = entra dentro</div>
+</div>
+
+<div id="inside"></div>
+<div id="hint">trascina per ruotare · rotella per zoom · clicca una cellula per entrarci · spazio = pausa</div>
+
+<div id="controls">
+  <button id="btn-pause">⏸ Pausa</button>
+  <label>velocità <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+  <button id="btn-food">☄ Pioggia</button>
+  <button id="btn-pred">🔴 + Predatore</button>
+  <button id="btn-reset">↺ Reset</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/* ================== COSTANTI ================== */
+const WORLD = 170;
+const WATER_Y = -2.2;
+const DAY_LEN = 80;        // secondi simulati per un giorno completo
+const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
+const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
+const MAX_PREY = 130, MAX_PRED = 18;
+const CFG = {
+  foodPerSec: 7, maxFood: 170,
+  startEnergyPrey: 90, startEnergyPred: 100,
+  decayPrey: 2.0, decayPred: 2.0,
+  foodEnergy: 50, preyEnergy: 80, splitEnergy: 150,
+};
+const SEASONS = [
+  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
+  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
+  { name: '🍂 Autunno',   grass: 0xa8642a, grass2: 0x8a4f22, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0 },
+  { name: '❄️ Inverno',   grass: 0xdde8ee, grass2: 0xc8d6de, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
+];
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ================== TERRENO: heightmap + fiumi ================== */
+function fbm(x, z) {
+  let v = 0, amp = 1, freq = 0.014;
+  for (let o = 0; o < 5; o++) {
+    v += amp * 0.5 * (
+      Math.sin(x * freq + o * 17.3) * Math.cos(z * freq * 1.31 - o * 9.1) +
+      Math.sin((x + z) * freq * 0.73 + o * 5.7)
+    );
+    amp *= 0.55; freq *= 2.13;
+  }
+  return v;
+}
+function baseHeight(x, z) {
+  const d = Math.hypot(x, z) / WORLD;
+  const edge = clamp(1 - d * d * 1.15, 0, 1);
+  return fbm(x, z) * edge - (1 - edge) * 8;
+}
+
+/* genero i fiumi scorrendo in discesa dalla montagna */
+const rivers = [];
+function genRivers() {
+  for (let r = 0; r < 3; r++) {
+    let x = 0, z = 0, tries = 0;
+    do { x = rand(-WORLD * 0.8, WORLD * 0.8); z = rand(-WORLD * 0.8, WORLD * 0.8); tries++; }
+    while (baseHeight(x, z) < 3 && tries < 300);
+    if (tries >= 300) continue;
+    const pts = [{ x, z }];
+    for (let step = 0; step < 400; step++) {
+      if (baseHeight(x, z) < WATER_Y + 0.8) break;
+      const e = 1.0;
+      const gx = baseHeight(x + e, z) - baseHeight(x - e, z);
+      const gz = baseHeight(x, z + e) - baseHeight(x, z - e);
+      const gl = Math.hypot(gx, gz) || 1;
+      let dx = -gx / gl, dz = -gz / gl;
+      const me = Math.sin(step * 0.12 + r * 2.4) * 0.6;   // meandri
+      const ca = Math.cos(me), sa = Math.sin(me);
+      const rx = dx * ca - dz * sa, rz = dx * sa + dz * ca;
+      x += rx * 2.2; z += rz * 2.2;
+      pts.push({ x, z });
+      if (Math.hypot(x, z) > WORLD * 1.05) break;
+    }
+    if (pts.length < 25) continue;
+    for (let s = 0; s < 2; s++) {                          // leviga il percorso
+      for (let i = 1; i < pts.length - 1; i++) {
+        pts[i].x = (pts[i-1].x + pts[i].x * 2 + pts[i+1].x) / 4;
+        pts[i].z = (pts[i-1].z + pts[i].z * 2 + pts[i+1].z) / 4;
+      }
+    }
+    rivers.push(pts);
+  }
+}
+genRivers();
+
+function segDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+function nearRiver(x, z, pad = 0) {
+  for (const pts of rivers) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i+1];
+      if (x < Math.min(a.x, b.x) - RIVER_W - pad || x > Math.max(a.x, b.x) + RIVER_W + pad) continue;
+      if (z < Math.min(a.z, b.z) - RIVER_W - pad || z > Math.max(a.z, b.z) + RIVER_W + pad) continue;
+      if (segDist(x, z, a.x, a.z, b.x, b.z) < RIVER_W * 0.9 + pad) return true;
+    }
+  }
+  return false;
+}
+
+/* heightAt: fbm + scultura del letto fluviale */
+function heightAt(x, z) {
+  let h = baseHeight(x, z);
+  for (const pts of rivers) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i+1];
+      const d = segDist(x, z, a.x, a.z, b.x, b.z);
+      if (d < RIVER_W) {
+        const bed = Math.min(baseHeight(a.x, a.z), baseHeight(b.x, b.z)) - 1.2;
+        const t = d / RIVER_W;
+        h = bed + (h - bed) * t * t;
+      }
+    }
+  }
+  return h;
+}
+/* ================== CICLO GIORNO/NOTTE ================== */
+let simT = DAY_LEN * 0.15;
+let night = 0;
+function dayPhase() {
+  const dayT = (simT / DAY_LEN) % 1;
+  night = clamp((-Math.sin(dayT * TAU) - 0.02) * 5, 0, 1);
+}
+
+/* ================== SCENA ================== */
+const app = $('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1b2a);
+scene.fog = new THREE.Fog(0x0d1b2a, 160, 420);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1200);
+camera.position.set(60, 75, 150);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxDistance = 400;
+controls.minDistance = 15;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.target.set(0, 4, 0);
+
+scene.add(new THREE.HemisphereLight(0x9fc4e8, 0x2a3d2a, 0.9));
+const sun = new THREE.DirectionalLight(0xffe8c0, 2.0);
+sun.position.set(90, 140, 60);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -200; sun.shadow.camera.right = 200;
+sun.shadow.camera.top = 200; sun.shadow.camera.bottom = -200;
+sun.shadow.camera.far = 500;
+scene.add(sun);
+const moonLight = new THREE.DirectionalLight(0x8fb8ff, 0);
+moonLight.position.set(-90, 80, -60);
+scene.add(moonLight);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.55, 0.25);
+composer.addPass(bloomPass);
+
+/* sole, luna e stelle */
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+scene.add(sunMesh);
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xcfe8ff }));
+scene.add(moonMesh);
+const starMat = new THREE.PointsMaterial({ color: 0xd8ecff, size: 1.6, transparent: true, opacity: 0, depthWrite: false });
+{
+  const n = 900, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const th = rand(0, TAU), ph = rand(0.05, 1.35);
+    pos[i*3] = Math.cos(th) * Math.sin(ph) * 500;
+    pos[i*3+1] = Math.cos(ph) * 500;
+    pos[i*3+2] = Math.sin(th) * Math.sin(ph) * 500;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, starMat));
+}
+
+/* ================== TERRENO ================== */
+const SEG = 180, TSIZE = WORLD * 2.6;
+const terrainGeo = new THREE.PlaneGeometry(TSIZE, TSIZE, SEG, SEG);
+terrainGeo.rotateX(-Math.PI / 2);
+const tPos = terrainGeo.attributes.position;
+const tHeights = new Float32Array(tPos.count);
+for (let i = 0; i < tPos.count; i++) {
+  const h = heightAt(tPos.getX(i), tPos.getZ(i));
+  tHeights[i] = h;
+  tPos.setY(i, h);
+}
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tPos.count * 3), 3));
+terrainGeo.computeVertexNormals();
+const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+const cSand = new THREE.Color(0x7a6a4e), cDeep = new THREE.Color(0x274156);
+const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpC = new THREE.Color();
+function seasonPalette(h, s) {
+  if (h < WATER_Y - 1) return cDeep;
+  if (h < 0.2) return cSand;
+  if (h < 4) return tmpA.set(s.grass).lerp(tmpB.set(s.grass2), clamp((h - 0.2) / 3.8, 0, 1));
+  if (h < 7) return tmpA.set(s.grass2).lerp(tmpB.set(s.rock), clamp((h - 4) / 3, 0, 1));
+  return tmpA.set(s.rock).lerp(tmpB.set(s.snow), clamp((h - 7) / 2.5, 0, 1));
+}
+function refreshTerrain(sA, sB, t) {
+  const col = terrainGeo.attributes.color;
+  for (let i = 0; i < tPos.count; i++) {
+    seasonPalette(tHeights[i], sA); tmpC.copy(tmpA);
+    if (t > 0) { seasonPalette(tHeights[i], sB); tmpC.lerp(tmpA, t); }
+    col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
+  }
+  col.needsUpdate = true;
+}
+let seasonIdx = 0, seasonBlend = 1, seasonTrans = false;
+function updateSeason() {
+  const yearT = simT / SEASON_LEN;
+  const idx = Math.floor(yearT) % 4;
+  const frac = yearT - Math.floor(yearT);
+  const transStart = 1 - 6 / SEASON_LEN;   // transizione negli ultimi 6s
+  if (idx !== seasonIdx || (frac > transStart && seasonBlend < 1)) {
+    seasonIdx = idx;
+    seasonBlend = frac > transStart ? clamp((frac - transStart) / (1 - transStart), 0, 1) : 1;
+    seasonTrans = true;
+  }
+}
+
+/* mare */
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(WORLD * 1.45, 64),
+  new THREE.MeshStandardMaterial({ color: 0x1c5a7a, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1, emissive: 0x0a2a3a, emissiveIntensity: 0.5 })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = WATER_Y;
+scene.add(water);
+
+/* nastro d'acqua dei fiumi */
+const riverMeshes = [];
+for (const pts of rivers) {
+  const verts = [], idx = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)];
+    let dx = q.x - o.x, dz = q.z - o.z;
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const y = baseHeight(p.x, p.z) - 0.9;
+    verts.push(p.x - dz * 2.4, y, p.z + dx * 2.4, p.x + dz * 2.4, y, p.z - dx * 2.4);
+    if (i < pts.length - 1) idx.push(i*2, i*2+1, i*2+2, i*2+1, i*2+3, i*2+2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const ribbon = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    color: 0x2a7a9a, transparent: true, opacity: 0.85, roughness: 0.2,
+    emissive: 0x0a2a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide
+  }));
+  scene.add(ribbon);
+  riverMeshes.push(ribbon);
+}
+refreshTerrain(SEASONS[0], SEASONS[0], 0);
+/* ================== VEGETAZIONE ================== */
+let leafMat;
+{
+  const dummy = new THREE.Object3D();
+  leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), 260);
+  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, 260);
+  trunks.castShadow = leaves.castShadow = true;
+  let ti = 0;
+  for (let i = 0; i < 4000 && ti < 260; i++) {
+    const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
+    if (nearRiver(x, z, 3)) continue;
+    const h = heightAt(x, z);
+    if (h < 0.5 || h > 6) continue;
+    dummy.position.set(x, h + 1.1, z);
+    dummy.rotation.y = rand(0, TAU);
+    dummy.scale.setScalar(rand(0.8, 1.4));
+    dummy.updateMatrix();
+    trunks.setMatrixAt(ti, dummy.matrix);
+    dummy.position.y = h + 3.6 * dummy.scale.y;
+    dummy.updateMatrix();
+    leaves.setMatrixAt(ti, dummy.matrix);
+    ti++;
+  }
+  trunks.count = leaves.count = ti;
+  scene.add(trunks, leaves);
+
+  const rocks = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(1, 0),
+    new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 60);
+  rocks.castShadow = true;
+  let ri = 0;
+  for (let i = 0; i < 2000 && ri < 60; i++) {
+    const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
+    if (nearRiver(x, z, 3)) continue;
+    const h = heightAt(x, z);
+    if (h < 2.5) continue;
+    dummy.position.set(x, h + 0.2, z);
+    dummy.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+    dummy.scale.setScalar(rand(0.5, 1.8));
+    dummy.updateMatrix();
+    rocks.setMatrixAt(ri++, dummy.matrix);
+  }
+  rocks.count = ri;
+  scene.add(rocks);
+}
+/* ================== SHADER MEMBRANA ================== */
+const membraneVert = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }';
+const membraneFrag = 'uniform vec3 uColor; uniform float uAlpha; uniform float uTime; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6); float pulse = 0.85+0.15*sin(uTime*2.0); vec3 col = uColor*(0.25+f*2.4)*pulse; gl_FragColor = vec4(col, uAlpha*(0.18+f*1.5)); }';
+function membraneMaterial(color, alpha) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uAlpha: { value: alpha }, uTime: { value: 0 } },
+    vertexShader: membraneVert, fragmentShader: membraneFrag,
+    transparent: true, side: THREE.DoubleSide, depthWrite: false,
+  });
+}
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+/* ================== STATO ================== */
+const preyCells = [], predCells = [], foodList = [];
+let generation = 0, mutations = 0, kills = 0, starved = 0;
+let paused = false, speed = 1;
+const popHistory = [];
+
+/* ================== NUTRIENTI ================== */
+class Food {
+  constructor(x, z) {
+    this.x = x; this.z = z;
+    this.y = heightAt(this.x, this.z) + 0.6;
+    this.mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.55, 0),
+      new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 }));
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.phase = rand(0, TAU);
+    worldGroup.add(this.mesh);
+  }
+  update(dt) {
+    this.phase += dt * 3;
+    this.mesh.scale.setScalar(1 + Math.sin(this.phase) * 0.15);
+    this.mesh.rotation.y += dt;
+    this.y = heightAt(this.x, this.z) + 0.6;
+    this.mesh.position.y = this.y;
+  }
+  destroy() { worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+/* ================== CELLULE ================== */
+class Cell {
+  constructor(x, z, isPred, traits = {}) {
+    this.isPred = isPred;
+    this.x = x; this.z = z;
+    this.heading = rand(0, TAU);
+    this.t = traits || {};
+    if (!this.t.speed) this.t = { speed: isPred ? rand(16, 22) : rand(12, 16), size: rand(0.9, 1.3), sense: rand(20, 32), eff: rand(0.8, 1.2), hue: isPred ? rand(330, 350) : rand(150, 200), ...traits };
+    this.r = 1.4 * this.t.size;
+    this.energy = isPred ? CFG.startEnergyPred : CFG.startEnergyPrey;
+    this.dead = false;
+    this.build();
+  }
+  build() {
+    this.group = new THREE.Group();
+    const hue = this.t.hue;
+    const col = new THREE.Color().setHSL(hue / 360, 0.85, 0.6);
+    this.nucleus = new THREE.Mesh(
+      new THREE.SphereGeometry(this.r * 0.45, 20, 20),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, roughness: 0.3 }));
+    this.nucleus.castShadow = true;
+    this.group.add(this.nucleus);
+    this.membrane = new THREE.Mesh(
+      new THREE.SphereGeometry(this.r, 24, 24),
+      membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), this.isPred ? 0.75 : 0.55));
+    this.group.add(this.membrane);
+    if (this.isPred) {
+      const spikeGeo = new THREE.ConeGeometry(this.r * 0.16, this.r * 0.55, 5);
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
+      for (let i = 0; i < 8; i++) {
+        const s = new THREE.Mesh(spikeGeo, spikeMat);
+        const a = (i / 8) * TAU;
+        s.position.set(Math.cos(a) * this.r * 0.9, Math.sin(a * 3) * this.r * 0.25, Math.sin(a) * this.r * 0.9);
+        s.lookAt(s.position.clone().multiplyScalar(2));
+        this.group.add(s);
+      }
+    }
+    this.group.position.set(this.x, heightAt(this.x, this.z) + this.r * 0.9, this.z);
+    this.group.userData.cell = this;
+    worldGroup.add(this.group);
+  }
+  move(dt, allPrey) {
+    let ax = 0, az = 0;
+    let panic = 1;
+    const S = this.t.sense;
+    let tgt = null, best = Infinity;
+    if (this.isPred) {
+      for (const p of allPrey) {
+        const d = Math.hypot(p.x - this.x, p.z - this.z);
+        if (d < best) { best = d; tgt = p; }
+      }
+      if (tgt && best < S) { ax += tgt.x - this.x; az += tgt.z - this.z; }
+    } else {
+      let fx = 0, fz = 0, fx2 = 0, fz2 = 0;
+      for (const f of foodList) {
+        const d = Math.hypot(f.x - this.x, f.z - this.z);
+        if (d < S && d > 0.01) { fx += (f.x - this.x) / d; fz += (f.z - this.z) / d; }
+      }
+      for (const p of predCells) {
+        const d = Math.hypot(p.x - this.x, p.z - this.z);
+        if (d < S + 6 && d > 0.01) {
+          fx2 -= (p.x - this.x) / d * 1.8; fz2 -= (p.z - this.z) / d * 1.8;
+          panic = Math.max(panic, 1 + (1 - d / (S + 6)) * 0.5);   // scatta in fuga
+        }
+      }
+      ax = fx + fx2 * 1.2; az = fz + fz2 * 1.2;
+      if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
+    }
+    if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-0.25, 0.25);
+    const season = SEASONS[seasonIdx];
+    const spd = this.t.speed * season.speedMul * panic * (this.isPred ? 1 : (this.energy < 60 ? 0.8 : 1));
+    let nx = this.x + Math.cos(this.heading) * spd * dt;
+    let nz = this.z + Math.sin(this.heading) * spd * dt;
+    if (Math.hypot(nx, nz) > WORLD * 0.95) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
+    else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.6, 1.4); }
+    this.x = nx; this.z = nz;
+    this.group.position.y = heightAt(this.x, this.z) + this.r * 0.9;
+    this.group.position.x = this.x;
+    this.group.position.z = this.z;
+    this.group.rotation.y += dt * (this.isPred ? 1.5 : 0.8);
+    this.membrane.material.uniforms.uTime.value += dt;
+    this.membrane.material.uniforms.uAlpha.value = (this.isPred ? 0.75 : 0.55) * (1 + night * 1.1);
+    this.nucleus.material.emissiveIntensity = 0.9 * (1 + night * 1.6);
+  }
+  tick(dt, allPrey) {
+    const season = SEASONS[seasonIdx];
+    this.move(dt, allPrey);
+    this.energy -= (this.isPred ? CFG.decayPred : CFG.decayPrey) * season.decayMul * dt;
+    for (const f of foodList) {
+      if (!this.isPred && Math.hypot(f.x - this.x, f.z - this.z) < this.r + 0.7) {
+        this.energy += CFG.foodEnergy * this.t.eff;
+        f.destroy();
+        foodList.splice(foodList.indexOf(f), 1);
+        break;
+      }
+    }
+    if (this.isPred) {
+      for (const p of allPrey) {
+        if (!p.dead && Math.hypot(p.x - this.x, p.z - this.z) < this.r + p.r) {
+          p.dead = true;
+          this.energy += CFG.preyEnergy * this.t.eff;
+          kills++;
+          burst(p.x, p.z, p.t.hue);
+          break;
+        }
+      }
+    }
+    if (this.energy >= CFG.splitEnergy) this.divide();
+    if (this.energy <= 0) { this.dead = true; starved++; burst(this.x, this.z, this.t.hue); }
+  }
+  divide() {
+    const list = this.isPred ? predCells : preyCells;
+    if (list.length >= (this.isPred ? MAX_PRED : MAX_PREY)) { this.energy *= 0.995; return; }
+    this.energy /= 2;
+    const mut = () => rand(-1, 1) * rand(0.05, 0.10);
+    const child = new Cell(this.x + rand(-2, 2), this.z + rand(-2, 2), this.isPred, {
+      speed: clamp(this.t.speed * (1 + mut()), 12, 40),
+      size: clamp(this.t.size * (1 + mut()), 0.6, 2.0),
+      sense: clamp(this.t.sense * (1 + mut()), 12, 45),
+      eff: clamp(this.t.eff * (1 + mut()), 0.5, 2.5),
+      hue: (this.t.hue + rand(-16, 16) + 360) % 360,
+    });
+    list.push(child);
+    mutations++;
+    generation++;
+  }
+  destroy() {
+    worldGroup.remove(this.group);
+    this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  }
+}
+
+/* ================== EFFETTI (flash) ================== */
+const flashes = [];
+function burst(x, z, hue) {
+  const g = new THREE.Group();
+  g.position.set(x, heightAt(x, z) + 1.2, z);
+  const mat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color().setHSL(hue / 360, 0.9, 0.7), transparent: true, opacity: 1,
+  });
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 6), mat);
+    const a = (i / 6) * TAU;
+    s.userData.v = new THREE.Vector3(Math.cos(a) * 3, 2 + rand(0, 2), Math.sin(a) * 3);
+    g.add(s);
+  }
+  g.userData.life = 0;
+  worldGroup.add(g);
+  flashes.push(g);
+}
+function updateFlashes(dt) {
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const g = flashes[i];
+    g.userData.life += dt;
+    const t = g.userData.life / 1.2;
+    g.children.forEach(s => {
+      s.position.addScaledVector(s.userData.v, dt);
+      s.userData.v.y -= 6 * dt;
+      s.material.opacity = Math.max(0, 1 - t);
+    });
+    if (t >= 1) {
+      worldGroup.remove(g);
+      g.children.forEach(s => s.geometry.dispose());
+      flashes.splice(i, 1);
+    }
+  }
+}
+/* ================== SPAWN / SEED ================== */
+function spawnOnLand() {
+  for (let i = 0; i < 40; i++) {
+    const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
+    if (nearRiver(x, z, 1.5)) continue;
+    if (heightAt(x, z) < WATER_Y + 1) continue;
+    return { x, z };
+  }
+  return { x: 0, z: 0 };
+}
+let foodAcc = 0;
+function spawnFoodIfNeeded(dt) {
+  foodAcc += CFG.foodPerSec * SEASONS[seasonIdx].foodMul * dt;
+  while (foodAcc >= 1 && foodList.length < CFG.maxFood) {
+    foodAcc--;
+    const p = spawnOnLand();
+    foodList.push(new Food(p.x, p.z));
+  }
+}
+function allCells() { return preyCells.concat(predCells); }
+function clearWorld() {
+  for (const c of preyCells) c.destroy();
+  for (const c of predCells) c.destroy();
+  for (const f of foodList) f.destroy();
+  for (const g of flashes) { worldGroup.remove(g); g.children.forEach(s => s.geometry.dispose()); }
+  preyCells.length = 0; predCells.length = 0; foodList.length = 0; flashes.length = 0;
+  generation = 0; mutations = 0; kills = 0; starved = 0;
+  popHistory.length = 0;
+}
+function seed() {
+  clearWorld();
+  for (let i = 0; i < 14; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, false)); }
+  for (let i = 0; i < 3; i++) { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, true)); }
+  for (let i = 0; i < 60; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
+}
+/* ================== DENTRO LA CELLULA ================== */
+let insideMode = false, insideScene = null, insideCam = null, insideGroup = null;
+function buildInterior(cell) {
+  insideScene = new THREE.Scene();
+  insideScene.background = new THREE.Color(0x040a14);
+  insideScene.fog = new THREE.Fog(0x040a14, 45, 100);
+  insideCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+  insideCam.position.set(0, 4, 15);
+  insideCam.lookAt(0, 0, 0);
+  insideScene.add(new THREE.AmbientLight(0x88aaff, 0.6));
+  const pl = new THREE.PointLight(0x66ddff, 2.5, 90);
+  pl.position.set(6, 8, 6);
+  insideScene.add(pl);
+  insideGroup = new THREE.Group();
+  const hue = cell.t.hue;
+  const col = new THREE.Color().setHSL(hue / 360, 0.8, 0.6);
+  const memb = new THREE.Mesh(new THREE.SphereGeometry(26, 48, 48),
+    membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.25), 0.4));
+  insideGroup.add(memb);
+  const nuc = new THREE.Mesh(new THREE.SphereGeometry(6.5, 32, 32),
+    new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.3, roughness: 0.4 }));
+  insideGroup.add(nuc);
+  const dna = new THREE.Mesh(new THREE.TorusKnotGeometry(3, 0.5, 100, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x88ccff, emissiveIntensity: 0.7 }));
+  insideGroup.add(dna);
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.7, 2.6, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xff9a5c, emissive: 0x994422, emissiveIntensity: 0.8 }));
+    const a = (i / 9) * TAU;
+    m.position.set(Math.cos(a) * rand(10, 18), rand(-6, 6), Math.sin(a) * rand(10, 18));
+    m.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+    insideGroup.add(m);
+  }
+  const ribo = new THREE.InstancedMesh(new THREE.SphereGeometry(0.28, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xc0eaff, emissive: 0x2288aa, emissiveIntensity: 0.9 }), 90);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) {
+    d.position.setFromSphericalCoords(rand(8, 23), rand(0.3, 2.8), rand(0, TAU));
+    d.updateMatrix();
+    ribo.setMatrixAt(i, d.matrix);
+  }
+  insideGroup.add(ribo);
+  const n = 400, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().setFromSphericalCoords(rand(3, 24), rand(0.2, 2.9), rand(0, TAU));
+    pos[i*3] = v.x; pos[i*3+1] = v.y; pos[i*3+2] = v.z;
+  }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  insideGroup.add(new THREE.Points(pg, new THREE.PointsMaterial({
+    color: 0x9fd8ff, size: 0.18, transparent: true, opacity: 0.55, depthWrite: false })));
+  insideScene.add(insideGroup);
+  composer.passes[0].scene = insideScene;
+  composer.passes[0].camera = insideCam;
+  $('inside').innerHTML = '<b>DENTRO LA CELLULA</b> · vel. ' + cell.t.speed.toFixed(1) +
+    ' · size ' + cell.t.size.toFixed(2) + ' · senso ' + cell.t.sense.toFixed(0) +
+    ' · eff. ' + cell.t.eff.toFixed(2) + ' · energia ' + cell.energy.toFixed(0) +
+    ' <span style="color:#5d8f88">— ESC per uscire</span>';
+  $('inside').style.display = 'block';
+}
+function exitInterior() {
+  insideMode = false;
+  if (insideScene) {
+    insideScene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    insideScene = insideCam = insideGroup = null;
+  }
+  composer.passes[0].scene = scene;
+  composer.passes[0].camera = camera;
+  $('inside').style.display = 'none';
+}
+
+/* ================== GIORNO/NOTTE: apply ================== */
+const skyNight = new THREE.Color(0x040816), skyDusk = new THREE.Color(0xc2542e), skyDay = new THREE.Color(0x7ab8e8);
+const skyC = new THREE.Color(), leafA = new THREE.Color(), leafB = new THREE.Color();
+let lastTerrainKey = '';
+function applyDayNight() {
+  dayPhase();
+  const dayT = (simT / DAY_LEN) % 1;
+  const th = dayT * TAU;
+  const a = Math.sin(th);
+  sun.position.set(Math.cos(th) * 0.9 * 400, a * 400, 0.35 * 400);
+  sunMesh.position.copy(sun.position);
+  sunMesh.visible = a > -0.15;
+  moonMesh.position.set(-sun.position.x, Math.max(60, -sun.position.y), -sun.position.z);
+  moonMesh.visible = a < 0.15;
+  const t1 = clamp((a + 0.18) / 0.18, 0, 1);
+  skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
+  scene.background.copy(skyC);
+  scene.fog.color.copy(skyC);
+  sun.intensity = clamp(a * 2.6, 0, 2.2);
+  moonLight.intensity = night * 0.5;
+  starMat.opacity = night;
+  bloomPass.strength = 0.7 + night * 0.5;
+  water.position.y = WATER_Y + Math.sin(simT * 1.5) * 0.15;
+}
+function applySeasons() {
+  const prev = seasonIdx;
+  updateSeason();
+  leafA.set(SEASONS[seasonIdx].leaf);
+  leafB.set(SEASONS[(seasonIdx + 1) % 4].leaf);
+  leafMat.color.copy(leafA).lerp(leafB, seasonBlend < 1 ? seasonBlend : 0);
+  const key = seasonIdx + ':' + seasonBlend.toFixed(2);
+  if (key !== lastTerrainKey) {
+    lastTerrainKey = key;
+    if (seasonBlend < 1) refreshTerrain(SEASONS[seasonIdx], SEASONS[(seasonIdx + 1) % 4], seasonBlend);
+    else refreshTerrain(SEASONS[seasonIdx], SEASONS[seasonIdx], 0);
+  }
+  if (prev !== seasonIdx) $('stat-season').textContent = SEASONS[seasonIdx].name;
+}
+
+/* ================== HUD ================== */
+function updateHUD() {
+  $('stat-prey').textContent = preyCells.length;
+  $('stat-pred').textContent = predCells.length;
+  $('stat-food').textContent = foodList.length;
+  $('stat-gen').textContent = generation;
+  $('stat-mut').textContent = mutations;
+  $('stat-kills').textContent = kills;
+  $('stat-starve').textContent = starved;
+  const dayT = (simT / DAY_LEN) % 1;
+  const hh = ((dayT * 24) + 6) % 24;
+  $('stat-clock').textContent =
+    String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
+  popHistory.push(preyCells.length, predCells.length);
+  if (popHistory.length > 220) popHistory.splice(0, 2);
+  const cv = $('spark'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const n = popHistory.length / 2;
+  if (n > 1) {
+    let mx = 10;
+    for (let i = 0; i < popHistory.length; i += 2) mx = Math.max(mx, popHistory[i]);
+    for (let line = 0; line < 2; line++) {
+      ctx.beginPath();
+      ctx.strokeStyle = line === 0 ? '#4df0c0' : '#ff5d8f';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < n; i++) {
+        const v = popHistory[i * 2 + line];
+        const x = (i / (n - 1)) * cv.width;
+        const y = cv.height - (v / mx) * (cv.height - 6) - 3;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+/* ================== SIMULAZIONE ================== */
+function sim(dt) {
+  simT += dt;
+  spawnFoodIfNeeded(dt);
+  for (const f of foodList) f.update(dt);
+  const allPrey = preyCells.slice();
+  for (let i = preyCells.length - 1; i >= 0; i--) {
+    const c = preyCells[i];
+    c.tick(dt, allPrey);
+    if (c.dead) { c.destroy(); preyCells.splice(i, 1); }
+  }
+  for (let i = predCells.length - 1; i >= 0; i--) {
+    const c = predCells[i];
+    c.tick(dt, preyCells);
+    if (c.dead) { c.destroy(); predCells.splice(i, 1); }
+  }
+  updateFlashes(dt);
+  if (preyCells.length < 18 && Math.random() < dt * 1.2) {
+    const p = spawnOnLand();
+    preyCells.push(new Cell(p.x, p.z, false));
+  }
+  applySeasons();
+  applyDayNight();
+}
+/* ================== INTERAZIONE ================== */
+const ray = new THREE.Raycaster();
+const ptr = new THREE.Vector2();
+let downX = 0, downY = 0;
+renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (insideMode) return;
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+  ptr.x = (e.clientX / innerWidth) * 2 - 1;
+  ptr.y = -(e.clientY / innerHeight) * 2 + 1;
+  ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObjects(worldGroup.children, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o && !o.userData.cell) o = o.parent;
+    if (o && o.userData.cell && !o.userData.cell.dead) {
+      insideMode = true;
+      paused = true;
+      buildInterior(o.userData.cell);
+      break;
+    }
+  }
+});
+function togglePause() {
+  paused = !paused;
+  $('btn-pause').textContent = paused ? '▶ Vai' : '⏸ Pausa';
+}
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' && insideMode) { exitInterior(); paused = false; $('btn-pause').textContent = '⏸ Pausa'; }
+  if (e.code === 'Space' && !insideMode) { e.preventDefault(); togglePause(); }
+});
+
+/* ================== CONTROLLI ================== */
+$('btn-pause').onclick = togglePause;
+$('speed').oninput = e => { speed = parseFloat(e.target.value); };
+$('btn-food').onclick = () => {
+  for (let i = 0; i < 40 && foodList.length < CFG.maxFood + 60; i++) {
+    const p = spawnOnLand();
+    foodList.push(new Food(p.x, p.z));
+  }
+};
+$('btn-pred').onclick = () => {
+  if (predCells.length < MAX_PRED + 6) {
+    const p = spawnOnLand();
+    predCells.push(new Cell(p.x, p.z, true));
+  }
+};
+$('btn-reset').onclick = () => { seed(); updateHUD(); };
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+/* ================== LOOP ================== */
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  if (!paused && !insideMode) {
+    sim(dt * speed);
+    updateHUD();
+  }
+  if (insideMode && insideGroup) {
+    insideGroup.rotation.y += dt * 0.15;
+    insideGroup.children.forEach(o => {
+      if (o.material && o.material.uniforms && o.material.uniforms.uTime) o.material.uniforms.uTime.value += dt;
+    });
+  }
+  controls.update();
+  composer.render();
+}
+seed();
+applyDayNight();
+updateHUD();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
