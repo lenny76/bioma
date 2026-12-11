@@ -3,7 +3,6 @@ import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
-import { buildInterior, exitInterior } from './interior.js';
 import { Food, Cell, spawnOnLand } from './entities.js';
 import { startStorm, resetSim } from './sim.js';
 import { saveState, loadState, hasSaved } from './persistence.js';
@@ -30,10 +29,18 @@ export function updateHUD() {
   const hh = ((dayT * 24) + 6) % 24;
   $('stat-clock').textContent =
     String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
-  popHistory.push(preyCells.length, predCells.length);
-  if (popHistory.length > 220) popHistory.splice(0, 2);
+  // sparkline: un campione al secondo, non uno per frame (~110s di storia utile)
+  const now = performance.now();
+  if (now - histLast >= 1000) {
+    histLast = now;
+    popHistory.push(preyCells.length, predCells.length);
+    if (popHistory.length > 220) popHistory.splice(0, 2);
+  }
   drawSpark();
+  // pannello cellula: aggiornamento live ~4/s mentre la simulazione continua
+  if (panelCell && now - panelAcc >= 250) { panelAcc = now; renderCellPanel(); }
 }
+let histLast = 0;
 function drawSpark() {
   const cv = $('spark'), ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -95,7 +102,7 @@ export function doSave() {
 export function doLoad() {
   if (!hasSaved()) { refreshLoadBtn(); toast('Nessun salvataggio valido'); return; }
   if (loadState()) {                       // entità già ricreate nel mondo 3D
-    if (ST.insideMode) exitInterior();
+    closeCellPanel();                      // le cellule precedenti sono state distrutte
     syncSpeedUI();
     updateHUD(); drawMinimap();
     toast('📂 Bioma caricato');
@@ -173,6 +180,39 @@ export function updateFollow(dt) {
   camera.position.lerp(want, 1 - Math.pow(0.05, dt));
 }
 
+/* ---------- pannello info cellula (click): riquadro a lato, la sim continua ---------- */
+let panelCell = null, panelAcc = 1e9;
+const KIND_LABEL = { prey: '🟢 PREDA', pred: '🔴 PREDATORE', dec: '🟤 DECOMPOSITORE' };
+export function openCellPanel(cell) { panelCell = cell; panelAcc = 1e9; renderCellPanel(); }
+export function closeCellPanel() { panelCell = null; $('cellpanel').classList.remove('show'); }
+function renderCellPanel() {
+  const c = panelCell;
+  if (!c) return;
+  $('cellpanel').classList.add('show');
+  const title = $('cellpanel-title'), body = $('cellpanel-body');
+  if (c.dead) {
+    title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',70%,45%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
+    body.innerHTML = '<div class="dead">☠ la cellula è morta</div>' +
+      '<div class="note">tratti al momento della morte:<br>vel ' + c.t.speed.toFixed(1) + ' · size ' + c.t.size.toFixed(2) +
+      ' · eff ' + c.t.eff.toFixed(2) + '</div>';
+    return;
+  }
+  const maxE = c.isDec ? CFG.decSplit : CFG.splitEnergy;
+  const pct = Math.max(0, Math.min(100, (c.energy / maxE) * 100));
+  title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',85%,60%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
+  const a = ST.avg || {};
+  body.innerHTML =
+    '<div class="ebar" title="energia"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+    '<div class="row"><span>energia</span><b>' + c.energy.toFixed(0) + ' / ' + maxE + '</b></div>' +
+    '<div class="row"><span>velocità</span><b>' + c.t.speed.toFixed(1) + '</b></div>' +
+    '<div class="row"><span>dimensione</span><b>' + c.t.size.toFixed(2) + '</b></div>' +
+    '<div class="row"><span>senso</span><b>' + c.t.sense.toFixed(0) + '</b></div>' +
+    '<div class="row"><span>efficienza</span><b>' + c.t.eff.toFixed(2) + '</b></div>' +
+    '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
+    (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
+    '✕ o ESC per chiudere</div>';
+}
+
 /* ---------- pausa / controlli ---------- */
 export function togglePause() {
   ST.paused = !ST.paused;
@@ -192,6 +232,7 @@ export function wireUI() {
   $('btn-follow').onclick = toggleFollow;
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
+    closeCellPanel();                      // idem per il pannello info
     resetSim();
     updateHUD(); drawMinimap();
     toast('↺ Bioma resettato');
@@ -206,35 +247,33 @@ export function wireUI() {
   };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
+  $('cellpanel-close').onclick = closeCellPanel;
 
-  /* click su una cellula: entra dentro */
+  /* click su una cellula: apre il pannello info a lato (la simulazione continua) */
   const ray = new THREE.Raycaster();
   let downX = 0, downY = 0;
   renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
   renderer.domElement.addEventListener('pointerup', e => {
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
-    if (ST.insideMode) return;
     const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
     ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
     const hits = ray.intersectObjects(worldGroup.children, true);
     for (const h of hits) {
       let o = h.object;
       while (o && !o.userData.cell) o = o.parent;
-      if (o) {
-        const cell = o.userData.cell;
-        ST.paused = true;
-        $('btn-pause').textContent = '▶ Via';
-        buildInterior(cell);
-        break;
-      }
+      if (o) { openCellPanel(o.userData.cell); break; }
     }
   });
 
   /* tastiera */
   addEventListener('keydown', e => {
+    if (e.repeat) return;  // tiene premuto un tasto: nessuna ripetizione (es. Space che lampeggia la pausa)
     if (e.ctrlKey && e.code === 'KeyS') { e.preventDefault(); doSave(); return; }  // salva, non il save del browser
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
-    else if (e.code === 'Escape') { if (ST.insideMode) exitInterior(); }
+    else if (e.code === 'Escape') {
+      if (panelCell) closeCellPanel();               // chiude il pannello info cellula
+      else $('overlay').classList.remove('show');    // o la guida
+    }
     else if (e.code === 'KeyF') toggleFollow();
     else if (e.code === 'KeyS') startStorm();
     else if (e.code === 'KeyH') $('overlay').classList.toggle('show');

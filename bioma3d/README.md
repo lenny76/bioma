@@ -41,12 +41,12 @@ js/scene.js         renderer, luci, cielo, terreno 3D, acqua, vegetazione,
                      shader membrana, giorno/notte, pioggia tempesta
 js/entities.js      Food, Carcass, Cell (prede/predatori/decompositori), effetti, seed
 js/persistence.js   save/load stato su localStorage (saveState/loadState/hasSaved)
-js/interior.js      modalita "dentro la cellula"
 js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti + resetSim
-js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow
+js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow, pannello cellula
 js/main.js           avvio e loop
 tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 tick, persistenza
 tests/stubs/         stub headless di three.js e scene.js per i test
+tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 840s di sim, campionamento popolazioni
 ```
 
 ## Features
@@ -71,7 +71,7 @@ tests/stubs/         stub headless di three.js e scene.js per i test
 - **Reset centralizzato**: resetSim() in js/sim.js (la UI la usa al posto di seed())
 - Statistiche vive in ST.avg: medie dei tratti (velocita', efficienza, size)
   per tipo, ricalcolate ogni ~1s di simulazione
-- Click su una cellula = entra dentro (nucleo, DNA, mitocondri, ribosomi)
+- Click su una cellula = pannello info a lato (energia, tratti, media bioma); ✕ o ESC per chiudere, la simulazione continua
 - **Camera-follow** (tasto F o 🎥 Segui): la camera segue una cellula casuale
 - **Mini-mappa** in HUD: terreno, fiumi, tutte le entita, direzione camera
 - Bilanciamento: predatori con fame alta, prede che scattano in fuga (+50%), immigrazione
@@ -81,8 +81,8 @@ tests/stubs/         stub headless di three.js e scene.js per i test
 | Tasto/Azione | Effetto |
 |---|---|
 | Trascina / rotella | orbita / zoom |
-| Click cellula | entra dentro |
-| ESC | esce dalla cellula |
+| Click cellula | apre il pannello info a lato |
+| ESC | chiude il pannello info (o la guida) |
 | Spazio | pausa |
 | F | camera-follow |
 | S | forza una tempesta |

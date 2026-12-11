@@ -4,12 +4,12 @@ export const WATER_Y = -2.2;
 export const DAY_LEN = 80;        // secondi simulati per un giorno completo
 export const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
 export const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
-export const MAX_PREY = 130, MAX_PRED = 18, MAX_DEC = 12;
+export const MAX_PREY = 130, MAX_PRED = 10, MAX_DEC = 12;
 export const CFG = {
   foodPerSec: 7, maxFood: 170,
   startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70,
   decayPrey: 2.0, decayPred: 2.0, decayDec: 1.2,
-  foodEnergy: 50, preyEnergy: 80, carcassEnergy: 50,
+  foodEnergy: 50, preyEnergy: 50, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
   splitEnergy: 150, decSplit: 120,
   stormSeason: 1,                 // estate
   stormChance: 0.03,              // prob. per secondo in estate
@@ -20,8 +20,8 @@ export const CFG = {
   // carcasse (entities.js)
   maxCarcasses: 30, carcassLife: 25, carcassToFoodChance: 0.5,
   // movimento / fuga (entities.js move)
-  fleeSenseBonus: 6,              // senso extra con cui le prede notano i predatori
-  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.5, // forza fuga e panic max = 1 + fleePanic
+  fleeSenseBonus: 12,             // senso extra con cui le prede notano i predatori (MAJOR-5: 6->12)
+  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.7, // forza fuga e panic max = 1 + fleePanic (MAJOR-5 iter: 0.5->0.7)
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
   stormSpeedMul: 0.6, stormWindPush: 0.6,         // maltempo

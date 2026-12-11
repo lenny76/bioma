@@ -24,8 +24,7 @@ export class Food {
     this.phase += dt * 3;
     this.mesh.scale.setScalar(1 + Math.sin(this.phase) * 0.15);
     this.mesh.rotation.y += dt;
-    this.y = heightAt(this.x, this.z) + 0.6;
-    this.mesh.position.y = this.y;
+    // x/z e quindi y sono statici: calcolati una volta nel costruttore (MINOR-8)
   }
   destroy() { gridFood.remove(this); worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
@@ -85,6 +84,11 @@ export class Cell {
     this.energy = this.isPred ? CFG.startEnergyPred : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
     this.build();
+    // registrazione nella griglia spaziale in base al kind (MINOR-7):
+    // cosi' divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
+    // I decompositori non sono mai bersaglio di query -> nessuna griglia dedicata.
+    if (this.isPred) gridPred.insert(this);
+    else if (!this.isDec) gridPrey.insert(this);
   }
   build() {
     this.group = new THREE.Group();
@@ -133,6 +137,7 @@ export class Cell {
         if (d < best) { best = d; this._tgt = p; }
       });
       if (this._tgt && best < S) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
+      this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
     } else if (this.isDec) {
       let best = Infinity;
       gridCarc.query(this.x, this.z, S, k => {
@@ -141,6 +146,7 @@ export class Cell {
         if (d < best) { best = d; this._tgt = k; }
       });
       if (this._tgt && best < S) { ax = this._tgt.x - this.x; az = this._tgt.z - this.z; }
+      this._tgt = null;                        // NIT-11: idem per carcasse mangiate/distrutte
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     } else {
       // cibo: attraction normalizzata; predatori: fuga con panic
@@ -152,6 +158,7 @@ export class Cell {
       });
       const S2 = S + CFG.fleeSenseBonus;
       gridPred.query(this.x, this.z, S2, p => {
+        if (p.dead) return;                    // mai fuggire da un predatore gia' morto
         const d = Math.hypot(p.x - this.x, p.z - this.z);
         if (d < S2 && d > 0.01) {
           fx2 -= (p.x - this.x) / d * CFG.fleeWeight; fz2 -= (p.z - this.z) / d * CFG.fleeWeight;
@@ -253,8 +260,17 @@ export class Cell {
     ST.generation++;
   }
   destroy() {
+    // deregistrazione dalla griglia (MINOR-7): la cellula non deve piu' essere bersaglio
+    if (this.isPred) gridPred.remove(this);
+    else if (!this.isDec) gridPrey.remove(this);
+    this.dead = true;
     worldGroup.remove(this.group);
-    this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    // dispose di geometrie E materiali (MAJOR-4): nucleo, membrane (ShaderMaterial
+    // per-cellula) e spike hanno materiali propri, mai condivisi tra cellule
+    this.group.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose && m.dispose());
+    });
   }
 }
 
@@ -272,6 +288,7 @@ export function burst(x, z, hue) {
     g.add(s);
   }
   g.userData.life = 0;
+  g.userData.mat = mat;   // riferimento al materiale condiviso: verra' disposed a fine burst
   worldGroup.add(g);
   flashes.push(g);
 }
@@ -288,6 +305,7 @@ export function updateFlashes(dt) {
     if (t >= 1) {
       worldGroup.remove(g);
       g.children.forEach(s => s.geometry.dispose());
+      if (g.userData.mat) g.userData.mat.dispose();   // MAJOR-4: niente leak del materiale
       flashes.splice(i, 1);
     }
   }
@@ -306,6 +324,9 @@ export function spawnOnLand() {
 let foodAcc = 0;
 export function spawnFoodIfNeeded(dt) {
   foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * (ST.storm ? 0.4 : 1) * dt;
+  // MAJOR-1: a cap pieno l'accumulatore non puo' crescere all'infinito,
+  // altrimenti al rilascio (prede mangiate) esplode un burst di cibo in un tick
+  if (foodList.length >= CFG.maxFood) { foodAcc = Math.min(foodAcc, 1); return; }
   while (foodAcc >= 1 && foodList.length < CFG.maxFood) {
     foodAcc--;
     const p = spawnOnLand();
@@ -318,7 +339,7 @@ export function clearWorld() {
   for (const c of decCells) c.destroy();
   for (const f of foodList) f.destroy();
   for (const k of carcasses) k.destroy();
-  for (const g of flashes) { worldGroup.remove(g); g.children.forEach(s => s.geometry.dispose()); }
+  for (const g of flashes) { worldGroup.remove(g); g.children.forEach(s => s.geometry.dispose()); if (g.userData.mat) g.userData.mat.dispose(); }
   preyCells.length = 0; predCells.length = 0; decCells.length = 0;
   foodList.length = 0; carcasses.length = 0; flashes.length = 0;
   ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0;

@@ -42,10 +42,16 @@
   <div><span class="dot" style="background:#ff5d8f;color:#ff5d8f"></span>predatore — caccia le prede</div>
   <div><span class="dot" style="background:#c8a050;color:#c8a050"></span>decompositore — ricicla i morti</div>
   <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
-  <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = entra dentro</div>
+  <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = pannello info</div>
 </div>
 
-<div id="inside"></div>
+<div id="cellpanel">
+  <div id="cellpanel-head">
+    <span id="cellpanel-title">Cellula</span>
+    <button id="cellpanel-close" title="chiudi (ESC)">✕</button>
+  </div>
+  <div id="cellpanel-body"></div>
+</div>
 <div id="toast"></div>
 
 <div id="bottombar">
@@ -74,11 +80,11 @@
   <h2>Come funziona il bioma</h2>
   <div class="grid">
     <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
-    <p><b class="c-pred">🔴 Predatori</b> — più veloci, ma muoiono di fame se non cacciano. Una preda = +80 energia. Anche loro si dividono (max 18).</p>
+    <p><b class="c-pred">🔴 Predatori</b> — più veloci, ma muoiono di fame se non cacciano. Una preda = +50 energia. Anche loro si dividono (max 10).</p>
     <p><b class="c-dec">🟤 Decompositori</b> — riciclano i morti: ogni cellula caduca lascia una carcassa che possono mangiare (+50 energia). Se non la consumano, dopo 25s i nutrienti tornano nel terreno come cibo.</p>
     <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
   </div>
-  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per entrare dentro (ESC per uscire) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> risemina il bioma · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato (✕ o ESC per chiudere, la simulazione continua) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> risemina il bioma · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
   <button id="btn-close-help">✕ Chiudi</button>
 </div>
 

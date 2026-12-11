@@ -4,7 +4,7 @@ import { DAY_LEN, getSeed } from './config.js';
 export const ST = {
   simT: DAY_LEN * 0.15, night: 0,
   seasonIdx: 0, seasonBlend: 1, seasonTrans: false,
-  paused: false, speed: 1, insideMode: false,
+  paused: false, speed: 1,
   followMode: false, followCell: null, followOffset: null,
   storm: null, storms: 0,
   generation: 0, mutations: 0, kills: 0, starved: 0,

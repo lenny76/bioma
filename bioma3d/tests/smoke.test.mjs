@@ -89,7 +89,7 @@ console.log('simulazione (stub three/scene)');
 const { sim, resetSim, updateAverages } = await import(pathToFileURL(path.join(root, 'js/sim.js')).href);
 const { ST, preyCells, predCells, decCells, foodList, carcasses } = await import(pathToFileURL(path.join(root, 'js/state.js')).href);
 const { gridPrey, gridFood } = await import(pathToFileURL(path.join(root, 'js/grid.js')).href);
-const { seed } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
+const { seed, spawnFoodIfNeeded } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
 
 ok('seed iniziale: popolazioni presenti', () => {
   resetSim();
@@ -117,6 +117,17 @@ ok('media tratti aggiornata (ST.avg)', () => {
   for (const k of ['preySpeed', 'preyEff', 'preySize', 'predSpeed', 'predEff', 'decSpeed']) {
     assert.ok(typeof ST.avg[k] === 'number' && isFinite(ST.avg[k]), 'ST.avg.' + k + ' non numerica');
   }
+});
+
+ok('MAJOR-1: a cap l\'accumulatore cibo non cresce (niente burst al rilascio)', () => {
+  resetSim();
+  cfg.setSeed(99);
+  for (let i = 0; i < 10; i++) spawnFoodIfNeeded(10);       // saturazione prolungata a cap
+  assert.strictEqual(foodList.length, cfg.CFG.maxFood, 'cap non raggiunto');
+  for (let i = 0; i < 5; i++) foodList.pop().destroy();     // 5 posti liberi
+  spawnFoodIfNeeded(0.001);                                 // tick brevissimo: col bug spawnerebbe ~5+
+  const grew = foodList.length - (cfg.CFG.maxFood - 5);
+  assert.ok(grew <= 2, 'burst di ' + grew + ' food in un tick (accumulatore non clampato)');
 });
 
 /* ---------- 4. persistence round-trip ---------- */

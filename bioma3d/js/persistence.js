@@ -5,6 +5,7 @@ import { Cell, Food, Carcass, clearWorld } from './entities.js';
 import { setSeed, getSeed } from './config.js';
 
 const KEY = 'bioma3d.save.v1';
+const KINDS = ['prey', 'pred', 'dec'];
 
 function hasStorage() { try { return typeof localStorage !== 'undefined' && localStorage; } catch { return null; } }
 
@@ -36,7 +37,9 @@ export function saveState() {
   } catch { /* quota o storage non disponibile: ignora */ }
 }
 
-/* Ricostruisce il mondo dal salvataggio. Ritorna false se assente/corrotto, senza lanciare. */
+/* Ricostruisce il mondo dal salvataggio. Ritorna false se assente/corrotto, senza lanciare.
+   MINOR-6: tutti i campi sono validati e normalizzati PRIMA di clearWorld, cosi' un save
+   corrotto non tocca mai il mondo vivente. */
 export function loadState() {
   const ls = hasStorage();
   if (!ls) return false;
@@ -45,37 +48,48 @@ export function loadState() {
     const raw = ls.getItem(KEY);
     if (!raw) return false;
     d = JSON.parse(raw);
-    if (!d || !Array.isArray(d.prey) || !Array.isArray(d.food) || typeof d.st !== 'object') return false;
   } catch { return false; }
+  if (!d || typeof d !== 'object' || !d.st || typeof d.st !== 'object') return false;
+  const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
+  const arr = a => Array.isArray(a) ? a : [];
+  const st = d.st;
+  const okCell = c => c && typeof c === 'object' && isFinite(c.x) && isFinite(c.z) && KINDS.includes(c.k);
+  const n = {
+    seed: (num(d.seed, 0) >>> 0) || 0,
+    simT: num(st.simT, ST.simT),
+    seasonIdx: Math.min(3, Math.max(0, (num(st.seasonIdx, 0) | 0))),   // clamp 0..3 (SEASONS)
+    seasonBlend: Math.min(1, Math.max(0, num(st.seasonBlend, 1))),
+    storms: num(st.storms, 0) | 0, generation: num(st.generation, 0) | 0,
+    mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
+    speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
+    storm: (st.storm && isFinite(st.storm.t)) ? { t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
+    prey: arr(d.prey).filter(okCell), pred: arr(d.pred).filter(okCell), dec: arr(d.dec).filter(okCell),
+    food: arr(d.food).filter(f => f && isFinite(f.x) && isFinite(f.z)),
+    carc: arr(d.carc).filter(k => k && isFinite(k.x) && isFinite(k.z)),   // carcass assente -> []
+    popHistory: arr(d.popHistory).filter(v => typeof v === 'number' && isFinite(v)),
+  };
+  // --- da qui il save e' sano: si puo' toccare il mondo ---
   try {
-    clearWorld();                       // rimuove mesh e azzera gli array
-    if (d.seed) { setSeed(d.seed); ST.seed = getSeed(); }
-    const st = d.st;
-    ST.simT = +st.simT || ST.simT;
-    ST.seasonIdx = st.seasonIdx | 0; ST.seasonBlend = +st.seasonBlend || 1;
-    ST.storms = st.storms | 0; ST.generation = st.generation | 0;
-    ST.mutations = st.mutations | 0; ST.kills = st.kills | 0; ST.starved = st.starved | 0;
-    ST.speed = +st.speed || 1;
-    ST.storm = st.storm && isFinite(st.storm.t) ? { t: +st.storm.t, dur: +st.storm.dur || 20, wind: +st.storm.wind || 0 } : null;
-    const restore = (src, arr) => {
+    clearWorld();
+    ST.followCell = null;          // MAJOR-3: la cellula seguita e' stata distrutta, niente camera fantasma
+    if (n.seed) { setSeed(n.seed); ST.seed = getSeed(); }
+    ST.simT = n.simT; ST.seasonIdx = n.seasonIdx; ST.seasonBlend = n.seasonBlend;
+    ST.storms = n.storms; ST.generation = n.generation; ST.mutations = n.mutations;
+    ST.kills = n.kills; ST.starved = n.starved; ST.speed = n.speed; ST.storm = n.storm;
+    const restore = (src, list) => {
       for (const c of src) {
-        if (!c || !isFinite(c.x) || !isFinite(c.z)) continue;
-        const cell = new Cell(c.x, c.z, c.k, c.t);
+        const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
         cell.energy = isFinite(c.e) ? c.e : cell.energy;
         if (isFinite(c.h)) cell.heading = c.h;
-        arr.push(cell);
+        list.push(cell);
       }
     };
-    restore(d.prey, preyCells);
-    restore(d.pred, predCells);
-    restore(d.dec, decCells);
-    for (const f of d.food) if (f && isFinite(f.x) && isFinite(f.z)) foodList.push(new Food(f.x, f.z));
-    for (const k of d.carc) if (k && isFinite(k.x) && isFinite(k.z)) {
-      const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40);
-      c.life = +k.life || 0;
-      carcasses.push(c);
-    }
-    popHistory.push(...(Array.isArray(d.popHistory) ? d.popHistory : []));
+    restore(n.prey, preyCells);
+    restore(n.pred, predCells);
+    restore(n.dec, decCells);
+    for (const f of n.food) foodList.push(new Food(f.x, f.z));
+    for (const k of n.carc) { const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40); c.life = num(k.life, 0); carcasses.push(c); }
+    popHistory.push(...n.popHistory);
     return true;
   } catch { return false; }
 }

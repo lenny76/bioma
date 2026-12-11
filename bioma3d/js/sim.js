@@ -1,5 +1,5 @@
 // Logica di simulazione: tempo, tempeste, cellule, migrazioni, statistiche tratti
-import { CFG, rand, rng, TAU, DAY_LEN, getSeed } from './config.js';
+import { CFG, rand, rng, TAU, DAY_LEN, getSeed, setSeed } from './config.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state.js';
 import { spawnFoodIfNeeded, updateCarcasses, updateFlashes, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
 import { applySeasons, applyDayNight } from './scene.js';
@@ -92,6 +92,8 @@ export function resetSim() {
   ST.seasonIdx = 0; ST.seasonBlend = 1; ST.seasonTrans = false;
   ST.storm = null;
   ST.seed = getSeed();
+  setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
+                             // altrimenti il seed mostrato non riproduce la run
   avgAcc = 0;
   seed();                    // clearWorld + spawn iniziali (azzera contatori e popHistory)
   updateAverages();
