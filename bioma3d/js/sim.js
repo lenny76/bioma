@@ -1,8 +1,7 @@
 // Logica di simulazione: tempo, tempeste, cellule, migrazioni, statistiche tratti
 import { CFG, rand, rng, TAU, DAY_LEN, getSeed, setSeed } from './config.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state.js';
-import { spawnFoodIfNeeded, updateCarcasses, updateFlashes, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
-import { applySeasons, applyDayNight } from './scene.js';
+import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 
 export function startStorm() {
@@ -48,7 +47,6 @@ export function sim(dt) {
   gridFood.rebuild(foodList);
   gridCarc.rebuild(carcasses);
   spawnFoodIfNeeded(dt);
-  for (const f of foodList) f.update(dt);
   updateCarcasses(dt);
 
   for (let i = preyCells.length - 1; i >= 0; i--) {
@@ -66,7 +64,6 @@ export function sim(dt) {
     c.tick(dt);
     if (c.dead) { c.destroy(); decCells.splice(i, 1); }
   }
-  updateFlashes(dt);
 
   // immigrazioni: prey quasi estinte, decompositori solo se c'è cibo morto
   if (preyCells.length < CFG.respawnPreyBelow && rng() < dt * CFG.respawnPreyRate) {
@@ -80,8 +77,6 @@ export function sim(dt) {
   // medie tratti ogni ~1s di simulazione
   avgAcc += dt;
   if (avgAcc >= 1) { avgAcc = 0; updateAverages(); }
-  applySeasons();
-  applyDayNight();
 }
 
 /* reset centralizzato: stato iniziale + risemina con il seed corrente.

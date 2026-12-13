@@ -2,6 +2,7 @@
 import { renderer, camera, controls, composer, applyDayNight, applySeasons, updateRain } from './scene.js';
 import { ST } from './state.js';
 import { seed } from './entities.js';
+import { syncViews } from './views.js';
 import { sim } from './sim.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS } from './ui.js';
 
@@ -22,6 +23,9 @@ function loop(now) {
   updateFPS(raw);
   if (!ST.paused) {
     sim(dt * ST.speed);
+    syncViews(dt);
+    applyDayNight();
+    applySeasons();
     updateHUD();
   }
   updateRain(dt);

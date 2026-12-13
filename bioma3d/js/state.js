@@ -13,4 +13,4 @@ export const ST = {
   avg: { preySpeed: 0, preyEff: 0, preySize: 0, predSpeed: 0, predEff: 0, decSpeed: 0 },
 };
 export const preyCells = [], predCells = [], decCells = [], foodList = [];
-export const flashes = [], carcasses = [], popHistory = [];
+export const carcasses = [], popHistory = [];

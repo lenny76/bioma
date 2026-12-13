@@ -8,8 +8,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
   }
 }
 </script>
@@ -19,7 +19,7 @@
 
 <div id="hud">
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
-  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-seed" title="click: copia il seed">🌱 #—</span></div>
+  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-seed" title="click: copia il link condivisibile (?seed=…)">🌱 #—</span></div>
   <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
   <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>

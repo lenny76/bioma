@@ -1,8 +1,7 @@
 // Misura di bilanciamento: sim 840s (12 stagioni) e campionamento popolazioni.
 // Uso (dalla root bioma3d):  node tools/balance.mjs [seed]
 // Riferimento baseline pre-fix (audit): pred fissa a MAX_PRED=18, prede 0-40 con crolli a 0-7.
-// L'applySeasons reale vive in scene.js (no-op nello stub dei test): qui avanzo seasonIdx a mano.
-import { registerHooks } from 'node:module';
+// applySeasons/applyDayNight vivono in main.js (view): qui avanzo seasonIdx a mano.
 import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -16,7 +15,6 @@ globalThis.localStorage = {
   removeItem: k => mem.delete(k),
   clear: () => mem.clear(),
 };
-registerHooks(await import(pathToFileURL(path.join(root, 'tests/hooks.mjs')).href));
 
 const cfg = await import(pathToFileURL(path.join(root, 'js/config.js')).href);
 const { sim, resetSim } = await import(pathToFileURL(path.join(root, 'js/sim.js')).href);

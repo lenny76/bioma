@@ -4,12 +4,14 @@ export const WATER_Y = -2.2;
 export const DAY_LEN = 80;        // secondi simulati per un giorno completo
 export const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
 export const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
-export const MAX_PREY = 130, MAX_PRED = 10, MAX_DEC = 12;
+export const MAX_PREY = 130, MAX_PRED = 5, MAX_DEC = 12;
 export const CFG = {
   foodPerSec: 7, maxFood: 170,
   startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70,
-  decayPrey: 2.0, decayPred: 2.0, decayDec: 1.2,
-  foodEnergy: 50, preyEnergy: 50, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
+  decayPrey: 2.0, decayPred: 3.2, decayDec: 1.2,
+  predCooldown: 14,  // secondi minimi tra una divisione e la successiva (predatori)
+  predSplitEnergy: 300,   // energia necessaria a un predatore per dividersi (vs 150 prede)
+  foodEnergy: 50, preyEnergy: 40, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
   splitEnergy: 150, decSplit: 120,
   stormSeason: 1,                 // estate
   stormChance: 0.03,              // prob. per secondo in estate
@@ -34,27 +36,40 @@ export const SEASONS = [
   { name: '❄️ Inverno',   grass: 0xdde8ee, grass2: 0xc8d6de, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
 ];
 
-/* ---------- RNG deterministico (mulberry32) ---------- */
-let _seed = 0, _rng = null;
+/* ---------- RNG deterministico (mulberry32, stato serializzabile) ---------- */
+let _seed = 1, _state = 1;
 export function setSeed(s) {
   _seed = (s >>> 0) || 1;
-  _rng = mulberry32(_seed);
+  _state = _seed;                   // nuova run: il flusso riparte dal seed
   try { localStorage.setItem('biomaSeed', String(_seed)); } catch {}
 }
 export function getSeed() { return _seed; }
-export function rng() { return _rng(); }
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/* Stato interno del flusso: un solo intero, serializzabile nel save
+   per riprendere la simulazione esatta dov'era stata interrotta (vedi persistence.js). */
+export function getRngState() { return _state; }
+export function setRngState(v) { _state = (v | 0) || 1; }
+export function rng() {
+  // mulberry: lo stato è a livello di modulo (prima era in closure)
+  _state |= 0; _state = (_state + 0x6D2B79F5) | 0;
+  let t = Math.imul(_state ^ (_state >>> 15), 1 | _state);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-// seed iniziale: da localStorage se presente, altrimenti random
+// Seed iniziale: da URL (?seed=123, condivisibile) > localStorage > random.
+// urlSeed() e pura (nessun DOM): cosi i test la esercitano headless.
+export function urlSeed(href) {
+  try {
+    const m = String(href || '').match(/[?&]seed=(\d+)/);
+    const v = m ? parseInt(m[1], 10) : 0;
+    return (Number.isInteger(v) && v >= 1 && v <= 0xffffffff) ? v >>> 0 : 0;
+  } catch { return 0; }
+}
 {
   let s = 0;
-  try { s = parseInt(localStorage.getItem('biomaSeed'), 10) || 0; } catch {}
+  try { s = urlSeed(typeof location !== 'undefined' ? location.href : ''); } catch {}
+  if (!s) {
+    try { s = parseInt(localStorage.getItem('biomaSeed'), 10) || 0; } catch {}
+  }
   if (!s) s = (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
   setSeed(s);
 }

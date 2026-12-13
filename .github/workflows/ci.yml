@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Smoke tests
+        run: node bioma3d/tests/smoke.test.mjs
+
+      - name: Balance regression
+        run: node bioma3d/tools/check-balance.mjs

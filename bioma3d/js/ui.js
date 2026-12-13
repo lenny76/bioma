@@ -6,6 +6,7 @@ import { camera, controls, renderer, worldGroup } from './scene.js';
 import { Food, Cell, spawnOnLand } from './entities.js';
 import { startStorm, resetSim } from './sim.js';
 import { saveState, loadState, hasSaved } from './persistence.js';
+import { purgeViews } from './views.js';
 import * as THREE from 'three';
 
 /* ---------- HUD ---------- */
@@ -102,6 +103,7 @@ export function doSave() {
 export function doLoad() {
   if (!hasSaved()) { refreshLoadBtn(); toast('Nessun salvataggio valido'); return; }
   if (loadState()) {                       // entità già ricreate nel mondo 3D
+    purgeViews();                      // rimuove le view delle entità sostituite
     closeCellPanel();                      // le cellule precedenti sono state distrutte
     syncSpeedUI();
     updateHUD(); drawMinimap();
@@ -234,16 +236,22 @@ export function wireUI() {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
     closeCellPanel();                      // idem per il pannello info
     resetSim();
+    purgeViews();                      // rimuove le view delle entità distrutte
     updateHUD(); drawMinimap();
     toast('↺ Bioma resettato');
   };
   $('btn-save').onclick = doSave;
+  // Autosave: ogni 30s mentre la tab e' visibile e la sim gira, e alla chiusura
+  setInterval(() => {
+    if (!ST.paused && document.visibilityState === 'visible') saveState();
+  }, 30000);
+  addEventListener('beforeunload', () => saveState());
   $('btn-load').onclick = doLoad;
   refreshLoadBtn();
   $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
-    const s = String(ST.seed);
-    try { await navigator.clipboard.writeText(s); toast('🌱 Seed copiato: #' + s); }
-    catch { toast('🌱 Seed: #' + s); }
+    const link = location.origin + location.pathname + '?seed=' + ST.seed;
+    try { await navigator.clipboard.writeText(link); toast('🌱 Link copiato — seed #' + ST.seed); }
+    catch { toast('🌱 Link per seed #' + ST.seed + ': ' + link); }
   };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');

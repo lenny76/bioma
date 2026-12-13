@@ -1,10 +1,10 @@
 // Smoke test Bioma 3D — come lanciarlo (dalla root del progetto):
 //   node tests/smoke.test.mjs
-// Strategia: (1) unit test puro su grid.js e config.js (RNG deterministico);
-// (2) test di simulazione con loader (tests/hooks.mjs) che mappa 'three' e
-// './scene.js' su stub headless (tests/stubs/), poi 300 tick di sim(1/30);
+// Il modello (entities.js/sim.js/state.js/grid.js/config.js) e' puro
+// (nessun import di three.js/scene.js): gira senza stub headless.
+// Strategia: (1) unit test puro su grid.js e config.js;
+// (2) test di simulazione headless (300 tick);
 // (3) round-trip di persistence.js su un finto localStorage globale.
-import { registerHooks } from 'node:module';
 import assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -20,8 +20,6 @@ globalThis.localStorage = {
   removeItem: k => mem.delete(k),
   clear: () => mem.clear(),
 };
-
-registerHooks(await import(pathToFileURL(path.join(root, 'tests/hooks.mjs')).href));
 
 let pass = 0;
 function ok(name, fn) {
@@ -83,14 +81,75 @@ ok('getSeed/setSeed coerenti', () => {
   cfg.setSeed(777);
   assert.strictEqual(cfg.getSeed(), 777);
 });
+ok('stato RNG serializzabile: il flusso riprende dopo il ripristino', () => {
+  cfg.setSeed(31337);
+  cfg.rng(); cfg.rng();
+  const st = cfg.getRngState();
+  const a = cfg.rng(), b = cfg.rng();
+  cfg.setSeed(999); cfg.rng();            // flusso disturbato
+  cfg.setRngState(st);
+  assert.strictEqual(cfg.rng(), a);
+  assert.strictEqual(cfg.rng(), b);
+});
 
-/* ---------- 3. simulazione con stub (300 tick) ---------- */
-console.log('simulazione (stub three/scene)');
-const { sim, resetSim, updateAverages } = await import(pathToFileURL(path.join(root, 'js/sim.js')).href);
+ok('urlSeed: URL con ?seed= -> seed estratto', () => {
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=42'), 42);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=42&x=1'), 42);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?x=1&seed=123456'), 123456);
+});
+ok('urlSeed: valori non validi -> 0', () => {
+  assert.strictEqual(cfg.urlSeed('http://example.com/'), 0);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=0'), 0);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=abc'), 0);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=-1'), 0);
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=4294967296'), 0);
+  assert.strictEqual(cfg.urlSeed(''), 0);
+});
+ok('urlSeed: uint32 max accettato', () => {
+  assert.strictEqual(cfg.urlSeed('http://example.com/?seed=4294967295'), 4294967295);
+});
+
+/* ---------- 3. modello puro (nessun three/scene) ---------- */
+console.log('modello puro');
 const { ST, preyCells, predCells, decCells, foodList, carcasses } = await import(pathToFileURL(path.join(root, 'js/state.js')).href);
-const { gridPrey, gridFood } = await import(pathToFileURL(path.join(root, 'js/grid.js')).href);
-const { seed, spawnFoodIfNeeded } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
+const { gridPrey, gridPred, gridFood, gridCarc } = await import(pathToFileURL(path.join(root, 'js/grid.js')).href);
+const { Cell, Food, Carcass, seed, spawnFoodIfNeeded, clearWorld } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
+const { sim, resetSim, updateAverages } = await import(pathToFileURL(path.join(root, 'js/sim.js')).href);
+const { fxQueue } = await import(pathToFileURL(path.join(root, 'js/fx.js')).href);
 
+ok('Cell non importa three/scene ed e\' modello puro', () => {
+  const c = new Cell(0, 0, 'prey');
+  assert.ok(!('mesh' in c) && !('group' in c) && !('nucleus' in c), 'Cell non deve avere meshes');
+  assert.ok(!('group' in c), 'Cell non deve avere gruppi 3D');
+  c.destroy();
+});
+ok('Food/Carcass: dati puri', () => {
+  const f = new Food(5, 5);
+  assert.strictEqual(f.x, 5); assert.strictEqual(f.eaten, false);
+  assert.ok(!('mesh' in f), 'Food non deve avere mesh');
+  f.destroy();
+  const k = new Carcass(5, 5, 120);
+  assert.strictEqual(k.hue, 120);
+  assert.ok(!('mesh' in k), 'Carcass non deve avere mesh');
+  k.destroy();
+});
+ok('pushFx: gli eventi flash entrano in fxQueue', () => {
+  resetSim();
+  fxQueue.length = 0;
+  const c = new Cell(0, 0, 'pred');
+  // force attack: altra preda vicina dentro r+3
+  const p = new Cell(0.5, 0.5, 'prey');
+  p.x = c.x; p.z = c.z;
+  p.t = { ...p.t, speed: 0, size: 1 };  // fermo per compattezza
+  gridPrey.rebuild([p]);               // metti la preda nella griglia
+  c.tick(1 / 30);
+  assert.ok(fxQueue.length >= 1, 'flash atteso in fxQueue');
+  assert.strictEqual(fxQueue[0].type, 'flash');
+  p.destroy(); c.destroy();
+});
+
+/* ---------- 4. simulazione headless (300 tick) ---------- */
+console.log('simulazione headless (300 tick)');
 ok('seed iniziale: popolazioni presenti', () => {
   resetSim();
   assert.ok(preyCells.length > 0 && predCells.length > 0 && decCells.length > 0);
@@ -130,7 +189,7 @@ ok('MAJOR-1: a cap l\'accumulatore cibo non cresce (niente burst al rilascio)', 
   assert.ok(grew <= 2, 'burst di ' + grew + ' food in un tick (accumulatore non clampato)');
 });
 
-/* ---------- 4. persistence round-trip ---------- */
+/* ---------- 5. persistence round-trip ---------- */
 console.log('persistence.js');
 const { saveState, loadState, hasSaved } = await import(pathToFileURL(path.join(root, 'js/persistence.js')).href);
 ok('save/load round-trip', () => {
@@ -147,8 +206,15 @@ ok('save/load round-trip', () => {
   assert.strictEqual(foodList.length, nf);
   assert.strictEqual(cfg.getSeed(), seedBefore);
 });
+ok('save/load conserva lo stato RNG', () => {
+  const s0 = cfg.getRngState();
+  saveState();
+  cfg.setSeed(5); cfg.rng();              // seed e flusso disturbati
+  assert.strictEqual(loadState(), true);
+  assert.strictEqual(cfg.getRngState(), s0);
+});
 ok('loadState su formato corrotto ritorna false senza lanciare', () => {
-  globalThis.localStorage.setItem('bioma3d.save.v1', '{cor rotto!!!');
+  globalThis.localStorage.setItem('bioma3d.save.v1', '{corrotto!!!');
   assert.strictEqual(loadState(), false);
   globalThis.localStorage.setItem('bioma3d.save.v1', JSON.stringify({ foo: 1 }));
   assert.strictEqual(loadState(), false);

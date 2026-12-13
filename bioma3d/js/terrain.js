@@ -53,25 +53,16 @@ export function genRivers() {
 }
 genRivers();
 
-function segDist(px, pz, ax, az, bx, bz) {
-  const dx = bx - ax, dz = bz - az;
-  const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-}
-export function nearRiver(x, z, pad = 0) {
-  for (const pts of rivers) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i+1];
-      if (x < Math.min(a.x, b.x) - RIVER_W - pad || x > Math.max(a.x, b.x) + RIVER_W + pad) continue;
-      if (z < Math.min(a.z, b.z) - RIVER_W - pad || z > Math.max(a.z, b.z) + RIVER_W + pad) continue;
-      if (segDist(x, z, a.x, a.z, b.x, b.z) < RIVER_W * 0.9 + pad) return true;
-    }
-  }
-  return false;
-}
-
-/* heightAt: fbm + scultura del letto fluviale */
-export function heightAt(x, z) {
+/* -------- heightmap precalcolata + distanza min dai fiumi --------
+   fbm + scultura fiume sono calmi(_HOT_SPOT) e vengono interrogati per ogni
+   cellula/tick: precalcoliamo una griglia bilineare a cell = 0.5u e un campo
+   di distanza minima ai fiumi (cell = 1u) che nearRiver consulta in O(1). */
+const HM_HALF = WORLD * 1.2;          // copertura oltre il bordo del mondo
+const HM_CELL = 0.6;
+const HM_N = Math.ceil((HM_HALF * 2) / HM_CELL) + 1;
+const HMAP = new Float32Array(HM_N * HM_N);
+const RIVER_DIST = new Float32Array(HM_N * HM_N);
+function rawHeightAt(x, z) {
   let h = baseHeight(x, z);
   for (const pts of rivers) {
     for (let i = 0; i < pts.length - 1; i++) {
@@ -85,4 +76,52 @@ export function heightAt(x, z) {
     }
   }
   return h;
+}
+function rawRiverDist(x, z) {
+  let best = Infinity;
+  for (const pts of rivers) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i+1];
+      if (x < Math.min(a.x, b.x) - RIVER_W - 2 || x > Math.max(a.x, b.x) + RIVER_W + 2) continue;
+      if (z < Math.min(a.z, b.z) - RIVER_W - 2 || z > Math.max(a.z, b.z) + RIVER_W + 2) continue;
+      const d = segDist(x, z, a.x, a.z, b.x, b.z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+function buildPrecomputed() {
+  for (let iz = 0; iz < HM_N; iz++) {
+    const z = -HM_HALF + iz * HM_CELL;
+    for (let ix = 0; ix < HM_N; ix++) {
+      const x = -HM_HALF + ix * HM_CELL;
+      HMAP[iz * HM_N + ix] = rawHeightAt(x, z);
+      RIVER_DIST[iz * HM_N + ix] = rawRiverDist(x, z);
+    }
+  }
+}
+buildPrecomputed();
+
+function bilinear(grid, x, z) {
+  const fx = (x + HM_HALF) / HM_CELL, fz = (z + HM_HALF) / HM_CELL;
+  const ix = Math.max(0, Math.min(HM_N - 2, Math.floor(fx)));
+  const iz = Math.max(0, Math.min(HM_N - 2, Math.floor(fz)));
+  const tx = Math.max(0, Math.min(1, fx - ix)), tz = Math.max(0, Math.min(1, fz - iz));
+  const i = iz * HM_N + ix;
+  const v00 = grid[i], v10 = grid[i + 1], v01 = grid[i + HM_N], v11 = grid[i + HM_N + 1];
+  return v00 * (1 - tx) * (1 - tz) + v10 * tx * (1 - tz) + v01 * (1 - tx) * tz + v11 * tx * tz;
+}
+
+function segDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+export function nearRiver(x, z, pad = 0) {
+  return bilinear(RIVER_DIST, x, z) < RIVER_W * 0.9 + pad;
+}
+
+/* heightAt: interpolazione bilineare sull'heightmap precalcolato */
+export function heightAt(x, z) {
+  return bilinear(HMAP, x, z);
 }

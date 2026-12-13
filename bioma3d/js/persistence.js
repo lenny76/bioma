@@ -2,7 +2,7 @@
 // Questo modulo non importa three.js direttamente (solo le classi di entities).
 import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
 import { Cell, Food, Carcass, clearWorld } from './entities.js';
-import { setSeed, getSeed } from './config.js';
+import { setSeed, getSeed, getRngState, setRngState } from './config.js';
 
 const KEY = 'bioma3d.save.v1';
 const KINDS = ['prey', 'pred', 'dec'];
@@ -20,6 +20,7 @@ export function saveState() {
   try {
     const data = {
       seed: getSeed(),
+      rngState: getRngState(),
       st: {
         simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
         storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
@@ -56,6 +57,7 @@ export function loadState() {
   const okCell = c => c && typeof c === 'object' && isFinite(c.x) && isFinite(c.z) && KINDS.includes(c.k);
   const n = {
     seed: (num(d.seed, 0) >>> 0) || 0,
+    rngState: (typeof d.rngState === 'number' && isFinite(d.rngState)) ? (d.rngState | 0) : null,
     simT: num(st.simT, ST.simT),
     seasonIdx: Math.min(3, Math.max(0, (num(st.seasonIdx, 0) | 0))),   // clamp 0..3 (SEASONS)
     seasonBlend: Math.min(1, Math.max(0, num(st.seasonBlend, 1))),
@@ -90,6 +92,10 @@ export function loadState() {
     for (const f of n.food) foodList.push(new Food(f.x, f.z));
     for (const k of n.carc) { const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40); c.life = num(k.life, 0); carcasses.push(c); }
     popHistory.push(...n.popHistory);
+    // il flusso RNG va ripristinato DOPO la ricostruzione delle entita'
+    // (le celle consumerebbero RNG): cosi' il prossimo rng() riprende
+    // esattamente dal punto del salvataggio.
+    if (n.rngState !== null) setRngState(n.rngState);
     return true;
   } catch { return false; }
 }

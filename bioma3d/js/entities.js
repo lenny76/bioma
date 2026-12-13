@@ -1,32 +1,22 @@
-// Entità: nutrienti, carcasse, cellule (prede/predatori/decompositori), effetti, seed
-import * as THREE from 'three';
+// Entità: nutrienti, carcasse, cellule (prede/predatori/decompositori), seed.
+// Questo modulo è il MODEL: nessuna dipendenza three.js o di scene.js.
+// Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
+// visivi (flash burst) tramite la coda fx.js.
 import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, rand, rng, TAU, clamp } from './config.js';
 import { heightAt, nearRiver } from './terrain.js';
-import { worldGroup, membraneMaterial } from './scene.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
-import { ST, preyCells, predCells, decCells, foodList, flashes, carcasses, popHistory } from './state.js';
+import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
+import { fxQueue, pushFx } from './fx.js';
 
 /* ---------- nutrienti ---------- */
 export class Food {
   constructor(x, z) {
     this.x = x; this.z = z;
     this.y = heightAt(this.x, this.z) + 0.6;
-    this.mesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.55, 0),
-      new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 }));
-    this.mesh.position.set(this.x, this.y, this.z);
-    this.phase = rand(0, TAU);
     this.eaten = false;                    // già consumato in questo tick?
-    worldGroup.add(this.mesh);
     gridFood.insert(this);
   }
-  update(dt) {
-    this.phase += dt * 3;
-    this.mesh.scale.setScalar(1 + Math.sin(this.phase) * 0.15);
-    this.mesh.rotation.y += dt;
-    // x/z e quindi y sono statici: calcolati una volta nel costruttore (MINOR-8)
-  }
-  destroy() { gridFood.remove(this); worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  destroy() { gridFood.remove(this); }
 }
 
 /* ---------- carcasse (morti che i decompositori riciclano) ---------- */
@@ -35,17 +25,12 @@ export class Carcass {
     this.x = x; this.z = z; this.life = 0;
     this.eaten = false;
     this.hue = hue;
-    this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hue / 360, 0.5, 0.22), roughness: 0.95 }));
-    this.mesh.position.set(x, heightAt(x, z) + 0.3, z);
-    worldGroup.add(this.mesh);
     gridCarc.insert(this);
   }
   update(dt) {
     this.life += dt;
-    this.mesh.scale.setScalar(Math.max(0.2, 1 - this.life / CFG.carcassLife) * (1 + Math.sin(this.life * 4) * 0.08));
   }
-  destroy() { gridCarc.remove(this); worldGroup.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  destroy() { gridCarc.remove(this); }
 }
 export function dropCarcass(c) {
   if (carcasses.length >= CFG.maxCarcasses) return;
@@ -83,46 +68,11 @@ export class Cell {
     this.r = 1.4 * this.t.size;
     this.energy = this.isPred ? CFG.startEnergyPred : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
-    this.build();
+    this.cooldown = 0;
     // registrazione nella griglia spaziale in base al kind (MINOR-7):
-    // cosi' divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
-    // I decompositori non sono mai bersaglio di query -> nessuna griglia dedicata.
+    // così divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
     if (this.isPred) gridPred.insert(this);
     else if (!this.isDec) gridPrey.insert(this);
-  }
-  build() {
-    this.group = new THREE.Group();
-    const hue = this.t.hue;
-    const col = new THREE.Color().setHSL(hue / 360, 0.85, 0.6);
-    // evoluzione visibile: eff -> nucleo più luminoso, speed -> glow membrana
-    const effN = clamp((this.t.eff - 0.5) / 2, 0, 1);      // 0..1
-    const spdN = clamp((this.t.speed - 4) / 36, 0, 1);     // 0..1
-    this.nucleus = new THREE.Mesh(
-      new THREE.SphereGeometry(this.r * 0.45, 20, 20),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 + effN * 1.0, roughness: 0.3 }));
-    this.nucleus.castShadow = true;
-    this.group.add(this.nucleus);
-    this.membrane = new THREE.Mesh(
-      new THREE.SphereGeometry(this.r, 24, 24),
-      membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), this.isPred ? 0.75 : this.isDec ? 0.6 : 0.55));
-    this.group.add(this.membrane);
-    this.memGlow = 0.75 + spdN * 0.9;   // fattore glow della membrana (usato in move)
-    if (this.isPred) {
-      // numero e ampiezza degli spike ∝ eff: predatori efficienti più "armati"
-      const nSpikes = 5 + Math.round(effN * 7);            // 5..12
-      const spikeGeo = new THREE.ConeGeometry(this.r * 0.16, this.r * (0.45 + effN * 0.4), 5);
-      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
-      for (let i = 0; i < nSpikes; i++) {
-        const s = new THREE.Mesh(spikeGeo, spikeMat);
-        const a = (i / nSpikes) * TAU;
-        s.position.set(Math.cos(a) * this.r * 0.9, Math.sin(a * 3) * this.r * 0.25, Math.sin(a) * this.r * 0.9);
-        s.lookAt(s.position.clone().multiplyScalar(2));
-        this.group.add(s);
-      }
-    }
-    this.group.position.set(this.x, heightAt(this.x, this.z) + this.r * 0.9, this.z);
-    this.group.userData.cell = this;
-    worldGroup.add(this.group);
   }
   move(dt) {
     let ax = 0, az = 0;
@@ -179,13 +129,6 @@ export class Cell {
     if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
     else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.6, 1.4); }
     this.x = nx; this.z = nz;
-    this.group.position.y = heightAt(this.x, this.z) + this.r * 0.9;
-    this.group.position.x = this.x;
-    this.group.position.z = this.z;
-    this.group.rotation.y += dt * (this.isPred ? 1.5 : 0.8);
-    this.membrane.material.uniforms.uTime.value += dt;
-    this.membrane.material.uniforms.uAlpha.value = (this.isPred ? 0.75 : this.isDec ? 0.6 : 0.55) * this.memGlow * (1 + ST.night * 1.1);
-    this.nucleus.material.emissiveIntensity = (0.6 + clamp((this.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
   }
   tick(dt) {
     const season = SEASONS[ST.seasonIdx];
@@ -203,7 +146,7 @@ export class Cell {
         best.eaten = true;
         this.energy += CFG.carcassEnergy * this.t.eff;
         ST.mutations++;
-        burst(best.x, best.z, 50);
+        pushFx('flash', { x: best.x, z: best.z, hue: 50 });
         const i = carcasses.indexOf(best);
         if (i >= 0) carcasses.splice(i, 1);
         best.destroy();
@@ -236,16 +179,25 @@ export class Cell {
         best.dead = true;
         this.energy += CFG.preyEnergy * this.t.eff;
         ST.kills++;
-        burst(best.x, best.z, best.t.hue);
+        pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue });
       }
     }
-    if (this.energy >= (this.isDec ? CFG.decSplit : CFG.splitEnergy)) this.divide();
-    if (this.energy <= 0) { this.dead = true; ST.starved++; burst(this.x, this.z, this.t.hue); }
+    // Cooldown divisione
+    if (this.cooldown > 0) this.cooldown -= dt;
+    const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isDec ? CFG.decSplit : CFG.splitEnergy);
+    if (this.energy >= splitThresh) this.divide();
+    if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
   }
   divide() {
     const list = this.isPred ? predCells : this.isDec ? decCells : preyCells;
     const cap = this.isPred ? MAX_PRED : this.isDec ? MAX_DEC : MAX_PREY;
     if (list.length >= cap) { this.energy *= 0.995; return; }
+    // i predatori hanno un cooldown tra divisioni: la dinamica, non il cap,
+    // bilancia l'ecosistema (vedi TODO item 1)
+    if (this.isPred) {
+      if (this.cooldown > 0) { this.energy *= 0.995; return; }
+      this.cooldown = CFG.predCooldown;
+    }
     this.energy /= 2;
     const mut = () => rand(-1, 1) * rand(0.05, 0.10);
     const child = new Cell(this.x + rand(-2, 2), this.z + rand(-2, 2), this.kind, {
@@ -260,54 +212,10 @@ export class Cell {
     ST.generation++;
   }
   destroy() {
-    // deregistrazione dalla griglia (MINOR-7): la cellula non deve piu' essere bersaglio
+    // deregistrazione dalla griglia (MINOR-7): la cellula non deve più essere bersaglio
     if (this.isPred) gridPred.remove(this);
     else if (!this.isDec) gridPrey.remove(this);
     this.dead = true;
-    worldGroup.remove(this.group);
-    // dispose di geometrie E materiali (MAJOR-4): nucleo, membrane (ShaderMaterial
-    // per-cellula) e spike hanno materiali propri, mai condivisi tra cellule
-    this.group.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose && m.dispose());
-    });
-  }
-}
-
-/* ---------- effetti (flash) ---------- */
-export function burst(x, z, hue) {
-  const g = new THREE.Group();
-  g.position.set(x, heightAt(x, z) + 1.2, z);
-  const mat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color().setHSL(hue / 360, 0.9, 0.7), transparent: true, opacity: 1,
-  });
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 6), mat);
-    const a = (i / 6) * TAU;
-    s.userData.v = new THREE.Vector3(Math.cos(a) * 3, 2 + rand(0, 2), Math.sin(a) * 3);
-    g.add(s);
-  }
-  g.userData.life = 0;
-  g.userData.mat = mat;   // riferimento al materiale condiviso: verra' disposed a fine burst
-  worldGroup.add(g);
-  flashes.push(g);
-}
-export function updateFlashes(dt) {
-  for (let i = flashes.length - 1; i >= 0; i--) {
-    const g = flashes[i];
-    g.userData.life += dt;
-    const t = g.userData.life / 1.2;
-    g.children.forEach(s => {
-      s.position.addScaledVector(s.userData.v, dt);
-      s.userData.v.y -= 6 * dt;
-      s.material.opacity = Math.max(0, 1 - t);
-    });
-    if (t >= 1) {
-      worldGroup.remove(g);
-      g.children.forEach(s => s.geometry.dispose());
-      if (g.userData.mat) g.userData.mat.dispose();   // MAJOR-4: niente leak del materiale
-      flashes.splice(i, 1);
-    }
   }
 }
 
@@ -324,7 +232,7 @@ export function spawnOnLand() {
 let foodAcc = 0;
 export function spawnFoodIfNeeded(dt) {
   foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * (ST.storm ? 0.4 : 1) * dt;
-  // MAJOR-1: a cap pieno l'accumulatore non puo' crescere all'infinito,
+  // MAJOR-1: a cap pieno l'accumulatore non può crescere all'infinito,
   // altrimenti al rilascio (prede mangiate) esplode un burst di cibo in un tick
   if (foodList.length >= CFG.maxFood) { foodAcc = Math.min(foodAcc, 1); return; }
   while (foodAcc >= 1 && foodList.length < CFG.maxFood) {
@@ -339,9 +247,9 @@ export function clearWorld() {
   for (const c of decCells) c.destroy();
   for (const f of foodList) f.destroy();
   for (const k of carcasses) k.destroy();
-  for (const g of flashes) { worldGroup.remove(g); g.children.forEach(s => s.geometry.dispose()); if (g.userData.mat) g.userData.mat.dispose(); }
   preyCells.length = 0; predCells.length = 0; decCells.length = 0;
-  foodList.length = 0; carcasses.length = 0; flashes.length = 0;
+  foodList.length = 0; carcasses.length = 0;
+  fxQueue.length = 0;                        // svuota gli eventi visivi in sospeso
   ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0;
   popHistory.length = 0;
 }

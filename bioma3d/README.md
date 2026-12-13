@@ -19,33 +19,60 @@ oppure:
 npx serve bioma3d
 ```
 
+## three.js locale (offline)
+
+three.js **non** arriva piu' dal CDN: il bundle e gli addon usati
+(OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, Pass, ShaderPass,
+MaskPass, CopyShader, LuminosityHighPassShader) sono vendorizzati in
+`vendor/three/` (licenza MIT inclusa). L'importmap di index.html punta
+a `./vendor/three/...`. Il progetto gira quindi offline, con server locale
+o file:// senza dipendere da jsdelivr.
+
+Per ri-vendorizzare/aggiornare: `node tools/vendor-three.mjs` (scarica i file
+da jsdelivr e verifica che le import relative risolvano).
+
+## Condividere una run
+
+Apri l'app con ?seed=123 nell'URL: la simulazione inizia con quello
+seed (priorita': URL > localStorage > random). Il click sul seed nella HUD
+copia il link condivisibile (origin + pathname + ?seed=…) in clipboard.
+
+## CI
+
+GitHub Actions (.github/workflows/ci.yml): smoke test + regressione bilanciamento
+(	ools/check-balance.mjs, seed 1/7/42). Node 22.
+
 ## Test
 
 ```bash
 node tests/smoke.test.mjs
 ```
 
-Smoke test senza browser: griglia spaziale, RNG deterministico, 300 tick di
-simulazione (con stub headless di three.js/scene.js) e round-trip di persistenza.
+Smoke test senza browser: griglia spaziale, RNG deterministico (inclusa la
+invarianza dello stato dopo il restore), 300 tick di simulazione (con stub
+headless di three.js/scene.js) e round-trip di persistenza.
 
 ## Struttura
 
 ```
 index.html          shell + HUD + importmap three.js
+vendor/three/         three.js 0.160.0 vendorizzato (importmap locale, nessun CDN)
+tools/vendor-three.mjs  script che scarica/verifica il vendor (ri-vendorizzabile)
 css/style.css       tutti gli stili
 js/config.js        costanti, balance (CFG), stagioni, helper
 js/state.js         stato mutabile condiviso (ST + array globali)
-js/terrain.js       heightmap fbm + generazione fiumi
+js/terrain.js       heightmap precalcolata (bilineare, fbm + fiumi) + generazione fiumi
 js/grid.js          griglia spaziale uniforme (query di prossimita', zero dipendenze)
 js/scene.js         renderer, luci, cielo, terreno 3D, acqua, vegetazione,
                      shader membrana, giorno/notte, pioggia tempesta
-js/entities.js      Food, Carcass, Cell (prede/predatori/decompositori), effetti, seed
+js/entities.js      Food, Carcass, Cell (prede/predatori/decompositori), seed — MODEL puro
+js/fx.js            coda eventi visivi (flash burst): pushFx()/fxQueue
+js/views.js         meshes/materiali/pooling, syncViews/purgeViews, flash pool (view)
 js/persistence.js   save/load stato su localStorage (saveState/loadState/hasSaved)
-js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti + resetSim
+js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti + resetSim (MODEL)
 js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow, pannello cellula
 js/main.js           avvio e loop
 tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 tick, persistenza
-tests/stubs/         stub headless di three.js e scene.js per i test
 tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 840s di sim, campionamento popolazioni
 ```
 
@@ -65,9 +92,13 @@ tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 84
 - **Griglia spaziale** (js/grid.js): query di prossimita' O(1) ammortizzata
   invece di loop O(n) per ogni cellula
 - **RNG deterministico** seedato (mulberry32 in config.js): stesso seed = stessa
-  simulazione; seed salvato in localStorage.biomaSeed ed esposto in ST.seed
+  simulazione; seed salvato in localStorage.biomaSeed ed esposto in ST.seed; condivisibile via URL
+  (?seed=123: il link copiato dal click sul seed ne riproduce la run)
 - **Persistenza**: saveState()/loadState()/hasSaved() in js/persistence.js
-  salvano e ripristinano l'intero mondo su localStorage
+  salvano e ripristinano l'intero mondo su localStorage, inclusi lo stato
+  dell'RNG (la simulazione riprende esattamente dove era stata interrotta)
+- **Autosave**: salvataggio automatico ogni 30s (tab visibile, sim non in pausa)
+  e su beforeunload; save/load manuale resta disponibile dai pulsanti 💾/📂
 - **Reset centralizzato**: resetSim() in js/sim.js (la UI la usa al posto di seed())
 - Statistiche vive in ST.avg: medie dei tratti (velocita', efficienza, size)
   per tipo, ricalcolate ogni ~1s di simulazione
