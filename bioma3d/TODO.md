@@ -92,22 +92,27 @@ interrotta; il codice finale atteso è nelle copie scratch (`sm.mjs`/`sc2.mjs`).
   (ora lo fa `sim()`); aggiornare i commenti.
   FATTO (2026-12-14): riga manuale rimossa dai due tools; check-balance
   seed 1/7/42 OK, balance seed 1 invariato (42-130 prede, pred 5).
-- [ ] 4. Verifica: `node tests/smoke.test.mjs`, `node tools/balance.mjs`,
+- [x] 4. Verifica: `node tests/smoke.test.mjs`, `node tools/balance.mjs`,
   `node tools/check-balance.mjs`; avvio dell'app in browser (main.js è già
   corretto: `sim()` → `applySeasons()`, non chiama `updateSeason()`).
-  FATTO (2026-12-14, parte headless): syntax check su tutti i js OK;
-  smoke 21/21; check-balance seed 1/7/42 OK; `boot-check.mjs` (verifica
-  statica import/export: 12 file, tutti gli import locali risolvono; main.js
-  non importa updateSeason). Resta: avvio in browser vero (non possibile qui:
-  nessun browser/WebGL) — da fare dall'utente.
-- [ ] 5. Pulizia untracked (residui della sessione interrotta): `b3d/` (vecchia
-  copia), `proj/`, `f1.mjs`–`f4.mjs`, `fix.mjs`, `fix2.mjs`, `s3.mjs`,
-  `sc.mjs`, `sc2.mjs`, `sm.mjs`, `bal.txt`, `chk.txt`, `cur.txt`,
-  `t.txs`, `t.txt`, `tt.txt`, `tx.txt`. Da cancellare SOLO dopo conferma
-  dell'utente.
-- [ ] 6. Decisione su `bioma3d/tests/hooks.mjs` e `tests/stubs/` (rimossi dal
-  commit c0ac113, ora untracked come residui): cancellare o tenere, dopo
-  conferma dell'utente.
+  FATTO (2026-12-14): parte headless — syntax check su tutti i js OK;
+  smoke 21/21; check-balance seed 1/7/42 OK; boot-check statico OK.
+  Parte browser (headless Chrome + SwiftShader, viewport 800x500, 4x):
+  app avvia, canvas 3D renderizza (terreno, cellule, cibo, mini-mappa, HUD);
+  stagione cambia nel modello (Primavera→Estate, erba scurita, notte) e l'HUD
+  la mostra; tempesta via ⛈ (stat-storm=1); nessun pageerror/exception;
+  unico errore console: 404 favicon.ico (benigno, il progetto non ha
+  favicon). Screenshot: b3d-browser-check/shot-t0|season|storm.png.
+- [x] 5. Pulizia untracked (residui della sessione interrotta): FATTO
+  (2026-12-14, dopo il commit 93bd25f): cancellati boot-check.mjs, f1–f4.mjs,
+  fix.mjs, fix2.mjs, s3.mjs, sc.mjs, sc2.mjs, sm.mjs, bal.txt, chk.txt,
+  cur.txt, t.txs, t.txt, tt.txt, tx.txt e i symlink b3d/, proj/. Nota:
+  b3d/ e proj/ erano symlink verso bioma3d; il primo rm con trailing slash
+  li ha attraversati cancellando i contenuti di bioma3d — ripristinati dal
+  commit 93bd25f, i link rimossi senza trailing slash. Smoke 21/21 verde.
+- [x] 6. Decisione su `bioma3d/tests/hooks.mjs` e `tests/stubs/`: FATTO
+  (2026-12-14): cancellati (residui già rimossi dal commit c0ac113; lo smoke
+  gira senza stub — 21/21 verde).
 - [ ] 7. (nota) `seasonTrans` è scritto ma mai letto: stato write-only. Da
   decidere: rimuovere, oppure usare per effetti stagionali e salvarlo in
   `persistence.js`.
