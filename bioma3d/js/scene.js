@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { WORLD, WATER_Y, DAY_LEN, SEASON_LEN, SEASONS, rand, TAU, clamp, $ } from './config.js';
+import { WORLD, WATER_Y, DAY_LEN, SEASONS, rand, TAU, clamp, $ } from './config.js';
 import { ST } from './state.js';
 import { heightAt, baseHeight, rivers, nearRiver } from './terrain.js';
 
@@ -127,17 +127,6 @@ function refreshTerrain(sA, sB, t) {
     col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
   }
   col.needsUpdate = true;
-}
-export function updateSeason() {
-  const yearT = ST.simT / SEASON_LEN;
-  const idx = Math.floor(yearT) % 4;
-  const frac = yearT - Math.floor(yearT);
-  const transStart = 1 - 6 / SEASON_LEN;
-  if (idx !== ST.seasonIdx || (frac > transStart && ST.seasonBlend < 1)) {
-    ST.seasonIdx = idx;
-    ST.seasonBlend = frac > transStart ? clamp((frac - transStart) / (1 - transStart), 0, 1) : 1;
-    ST.seasonTrans = true;
-  }
 }
 
 /* ---------- mare ---------- */
@@ -272,9 +261,9 @@ export function applyDayNight() {
   bloomPass.strength = 0.7 + ST.night * 0.5;
   water.position.y = WATER_Y + Math.sin(ST.simT * 1.5) * 0.15;
 }
+let hudSeason = -1; // ultima stagione mostrata in HUD
+
 export function applySeasons() {
-  const prev = ST.seasonIdx;
-  updateSeason();
   leafA.set(SEASONS[ST.seasonIdx].leaf);
   leafB.set(SEASONS[(ST.seasonIdx + 1) % 4].leaf);
   leafMat.color.copy(leafA).lerp(leafB, ST.seasonBlend < 1 ? ST.seasonBlend : 0);
@@ -284,7 +273,7 @@ export function applySeasons() {
     if (ST.seasonBlend < 1) refreshTerrain(SEASONS[ST.seasonIdx], SEASONS[(ST.seasonIdx + 1) % 4], ST.seasonBlend);
     else refreshTerrain(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
   }
-  if (prev !== ST.seasonIdx) $('stat-season').textContent = SEASONS[ST.seasonIdx].name;
+  if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = SEASONS[ST.seasonIdx].name; }
 }
 
 /* ---------- pioggia (tempeste) ---------- */

@@ -1,7 +1,7 @@
 // Misura di bilanciamento: sim 840s (12 stagioni) e campionamento popolazioni.
 // Uso (dalla root bioma3d):  node tools/balance.mjs [seed]
 // Riferimento baseline pre-fix (audit): pred fissa a MAX_PRED=18, prede 0-40 con crolli a 0-7.
-// applySeasons/applyDayNight vivono in main.js (view): qui avanzo seasonIdx a mano.
+// La stagione è nel modello (sim.js → updateSeason): qui basta girare la sim.
 import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -28,7 +28,6 @@ const dt = 1 / 30;
 const samples = [];
 let next = 60;
 for (let t = 0; t < TOTAL; t += dt) {
-  ST.seasonIdx = Math.floor(ST.simT / cfg.SEASON_LEN) % 4;
   sim(dt);
   if (ST.simT >= next) {
     samples.push({ t: Math.round(ST.simT), prey: preyCells.length, pred: predCells.length, dec: decCells.length });

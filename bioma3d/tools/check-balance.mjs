@@ -41,7 +41,6 @@ for (const SEED of SEEDS) {
   const samples = [];
   let next = 60;
   for (let t = 0; t < TOTAL; t += dt) {
-    ST.seasonIdx = Math.floor(ST.simT / cfg.SEASON_LEN) % 4;   // applySeasons non invocato: vive in main.js
     sim(dt);
     if (ST.simT >= next) {
       samples.push({ t: Math.round(ST.simT), prey: preyCells.length, pred: predCells.length });

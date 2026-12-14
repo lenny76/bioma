@@ -71,6 +71,47 @@ Ordinati per impatto; spuntare man mano.
   + addon usati + licenza MIT), importmap locale (nessun CDN),
   tools/vendor-three.mjs per ri-vendorizzare/verificare. README aggiornato.
 
+## Da fare — rifinitura model/view (stagioni nel modello) — 2026-12-14
+
+Il commit c0ac113 aveva lasciato `updateSeason()` in `scene.js` (view) ma la
+rifinitura voluta è: la stagione (tempo → seasonIdx/seasonBlend) vive nel
+modello (`sim.js`), la view la consuma. La sessione precedente è stata
+interrotta; il codice finale atteso è nelle copie scratch (`sm.mjs`/`sc2.mjs`).
+
+- [x] 1. `sim.js`: aggiungere `updateSeason()` (esportata) e chiamarla in
+  `sim()` subito dopo `ST.simT += dt`, **prima** di `updateStorm` (la tempesta
+  legge `ST.seasonIdx`); import `SEASON_LEN, clamp` da config.js.
+  FATTO (2026-12-14): smoke 21/21 verde, balance seed 1 OK (pred 5, prede 42-130).
+- [x] 2. `scene.js`: togliere `updateSeason()` e l'import di `SEASON_LEN`;
+  `applySeasons()` consuma solo `ST.seasonIdx`/`ST.seasonBlend` (HUD tramite
+  tracker `hudSeason`, non più `prev`).
+  FATTO (2026-12-14): `updateSeason()` ora vive solo in `sim.js`; scene.js è
+  render-only. Verifica: syntax OK, smoke 21/21, check-balance seed 1/7/42 OK.
+- [x] 3. `tools/balance.mjs` e `tools/check-balance.mjs`: togliere
+  l'avanzamento manuale `ST.seasonIdx = Math.floor(ST.simT / SEASON_LEN) % 4`
+  (ora lo fa `sim()`); aggiornare i commenti.
+  FATTO (2026-12-14): riga manuale rimossa dai due tools; check-balance
+  seed 1/7/42 OK, balance seed 1 invariato (42-130 prede, pred 5).
+- [ ] 4. Verifica: `node tests/smoke.test.mjs`, `node tools/balance.mjs`,
+  `node tools/check-balance.mjs`; avvio dell'app in browser (main.js è già
+  corretto: `sim()` → `applySeasons()`, non chiama `updateSeason()`).
+  FATTO (2026-12-14, parte headless): syntax check su tutti i js OK;
+  smoke 21/21; check-balance seed 1/7/42 OK; `boot-check.mjs` (verifica
+  statica import/export: 12 file, tutti gli import locali risolvono; main.js
+  non importa updateSeason). Resta: avvio in browser vero (non possibile qui:
+  nessun browser/WebGL) — da fare dall'utente.
+- [ ] 5. Pulizia untracked (residui della sessione interrotta): `b3d/` (vecchia
+  copia), `proj/`, `f1.mjs`–`f4.mjs`, `fix.mjs`, `fix2.mjs`, `s3.mjs`,
+  `sc.mjs`, `sc2.mjs`, `sm.mjs`, `bal.txt`, `chk.txt`, `cur.txt`,
+  `t.txs`, `t.txt`, `tt.txt`, `tx.txt`. Da cancellare SOLO dopo conferma
+  dell'utente.
+- [ ] 6. Decisione su `bioma3d/tests/hooks.mjs` e `tests/stubs/` (rimossi dal
+  commit c0ac113, ora untracked come residui): cancellare o tenere, dopo
+  conferma dell'utente.
+- [ ] 7. (nota) `seasonTrans` è scritto ma mai letto: stato write-only. Da
+  decidere: rimuovere, oppure usare per effetti stagionali e salvarlo in
+  `persistence.js`.
+
 ## Note di misura (2026-12-12)
 
 seed 1 (prima dei fix, baseline): pred 10/10/10 (cap 10), prede 6/26/45.
