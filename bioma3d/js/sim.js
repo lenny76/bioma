@@ -30,7 +30,6 @@ export function updateSeason() {
   if (idx !== ST.seasonIdx || (frac > transStart && ST.seasonBlend < 1)) {
     ST.seasonIdx = idx;
     ST.seasonBlend = frac > transStart ? clamp((frac - transStart) / (1 - transStart), 0, 1) : 1;
-    ST.seasonTrans = true;
   }
 }
 
@@ -99,7 +98,7 @@ export function sim(dt) {
 export function resetSim() {
   ST.simT = DAY_LEN * 0.15;
   ST.night = 0;
-  ST.seasonIdx = 0; ST.seasonBlend = 1; ST.seasonTrans = false;
+  ST.seasonIdx = 0; ST.seasonBlend = 1;
   ST.storm = null;
   ST.seed = getSeed();
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,

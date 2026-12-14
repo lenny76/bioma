@@ -102,7 +102,8 @@ interrotta; il codice finale atteso è nelle copie scratch (`sm.mjs`/`sc2.mjs`).
   stagione cambia nel modello (Primavera→Estate, erba scurita, notte) e l'HUD
   la mostra; tempesta via ⛈ (stat-storm=1); nessun pageerror/exception;
   unico errore console: 404 favicon.ico (benigno, il progetto non ha
-  favicon). Screenshot: b3d-browser-check/shot-t0|season|storm.png.
+  favicon). Screenshot: b3d-browser-check/shot-t0|season|storm.png (poi
+  cancellati con la scratch, 2026-12-14).
 - [x] 5. Pulizia untracked (residui della sessione interrotta): FATTO
   (2026-12-14, dopo il commit 93bd25f): cancellati boot-check.mjs, f1–f4.mjs,
   fix.mjs, fix2.mjs, s3.mjs, sc.mjs, sc2.mjs, sm.mjs, bal.txt, chk.txt,
@@ -113,9 +114,9 @@ interrotta; il codice finale atteso è nelle copie scratch (`sm.mjs`/`sc2.mjs`).
 - [x] 6. Decisione su `bioma3d/tests/hooks.mjs` e `tests/stubs/`: FATTO
   (2026-12-14): cancellati (residui già rimossi dal commit c0ac113; lo smoke
   gira senza stub — 21/21 verde).
-- [ ] 7. (nota) `seasonTrans` è scritto ma mai letto: stato write-only. Da
-  decidere: rimuovere, oppure usare per effetti stagionali e salvarlo in
-  `persistence.js`.
+- [x] 7. (nota) `seasonTrans` è scritto ma mai letto: stato write-only.
+  FATTO (2026-12-14): rimosso da sim.js (updateSeason + resetSim) e state.js
+  — mai letto; la transizione è già portata da seasonBlend. Smoke 21/21 verde.
 
 ## Note di misura (2026-12-12)
 
