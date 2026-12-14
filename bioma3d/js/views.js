@@ -34,6 +34,7 @@ function ensureCellView(cell) {
   const hue = cell.t.hue;
   const col = new THREE.Color().setHSL(hue / 360, 0.85, 0.6);
   const group = new THREE.Group();
+  group.userData.cell = cell;   // il click (ui.js) risale i genitori per trovare la cellula
   const effN = clamp((cell.t.eff - 0.5) / 2, 0, 1);
   const nucleus = new THREE.Mesh(nucleusGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 + effN * 1.0, roughness: 0.3 }));
   nucleus.scale.setScalar(cell.r * 0.45);

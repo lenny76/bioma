@@ -183,9 +183,10 @@ export function updateFollow(dt) {
 }
 
 /* ---------- pannello info cellula (click): riquadro a lato, la sim continua ---------- */
-let panelCell = null, panelAcc = 1e9;
+let panelCell = null, panelAcc = 0;
 const KIND_LABEL = { prey: '🟢 PREDA', pred: '🔴 PREDATORE', dec: '🟤 DECOMPOSITORE' };
-export function openCellPanel(cell) { panelCell = cell; panelAcc = 1e9; renderCellPanel(); }
+// panelAcc = ora: il primo refresh live parte ~250ms dopo l'apertura (niente double-render)
+export function openCellPanel(cell) { panelCell = cell; panelAcc = performance.now(); renderCellPanel(); }
 export function closeCellPanel() { panelCell = null; $('cellpanel').classList.remove('show'); }
 function renderCellPanel() {
   const c = panelCell;
