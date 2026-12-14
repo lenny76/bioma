@@ -1,14 +1,11 @@
-// Avvio e loop principale
+// Avvio e loop principale — il client è un RENDERER: la simulazione gira sul server.
+// Il loop locale interpola le posizioni dagli snapshot, renderizza e gestisce camera/UI.
 import { renderer, camera, controls, composer, applyDayNight, applySeasons, updateRain } from './scene.js';
-import { ST } from './state.js';
-import { seed } from './entities.js';
 import { syncViews } from './views.js';
-import { sim } from './sim.js';
-import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS } from './ui.js';
+import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
+import { connect, interpolate } from './net.js';
 
-seed();
-applySeasons();
-applyDayNight();
+connect();
 wireUI();
 updateHUD();
 drawMinimap();
@@ -18,16 +15,14 @@ let mmAcc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000;
-  const dt = Math.min(0.05, raw);          // dt clampato per la fisica; raw per l'FPS
+  const dt = Math.min(0.05, raw);          // dt clampato per l'animazione; raw per l'FPS
   last = now;
   updateFPS(raw);
-  if (!ST.paused) {
-    sim(dt * ST.speed);
-    syncViews(dt);
-    applyDayNight();
-    applySeasons();
-    updateHUD();
-  }
+  interpolate(dt);                          // posizioni verso il target del server
+  syncViews(dt);
+  applyDayNight();
+  applySeasons();
+  updateHUD();
   updateRain(dt);
   updateFollow(dt);
   mmAcc += dt;

@@ -1,0 +1,20 @@
+{
+  "name": "bioma3d",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Bioma 3D — mondo simulato headless su server, client renderer (three.js)",
+  "scripts": {
+    "server": "node server/index.js",
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node tests/smoke.test.mjs && node tools/check-balance.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

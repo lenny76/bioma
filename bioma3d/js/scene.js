@@ -54,6 +54,11 @@ export const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 export const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.55, 0.25);
 composer.addPass(bloomPass);
+// sincronizza subito i render target e il pass bloom al pixelRatio del renderer:
+// al load i target del composer sono a DPR ma bloomPass resta a risoluzione CSS
+// (sin cronico finché non scatta un resize) — disallineamento che su GPU reali
+// puo' produrre artefatti di compositing.
+composer.setSize(innerWidth, innerHeight);
 
 /* ---------- sole, luna e stelle ---------- */
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 16),
@@ -290,6 +295,7 @@ const rainMat = new THREE.PointsMaterial({ color: 0xa8c4e0, size: 0.9, transpare
 const rainPts = new THREE.Points(rainGeo, rainMat);
 rainPts.visible = false;
 scene.add(rainPts);
+
 
 export function updateRain(dt) {
   const sp = stormPower();

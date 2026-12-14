@@ -3,10 +3,7 @@ import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
-import { Food, Cell, spawnOnLand } from './entities.js';
-import { startStorm, resetSim } from './sim.js';
-import { saveState, loadState, hasSaved } from './persistence.js';
-import { purgeViews } from './views.js';
+import { send, connected } from './net.js';
 import * as THREE from 'three';
 
 /* ---------- HUD ---------- */
@@ -21,6 +18,16 @@ export function updateHUD() {
   $('stat-starve').textContent = ST.starved;
   $('stat-storm').textContent = ST.storms;
   $('stat-seed').textContent = '🌱 #' + ST.seed;
+  // stato del collegamento al server (riferimento in HUD, aggiornato solo al cambio)
+  if (lastNet !== connected) {
+    lastNet = connected;
+    const el = $('stat-net');
+    el.textContent = connected ? 'collegato' : 'non collegato';
+    el.className = connected ? 'net-ok' : 'net-bad';
+  }
+  $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
+  syncSpeedFromServer();   // il server è la fonte di verità per speed/paused
+  refreshLoadBtn();
   const a = ST.avg || {};
   $('stat-avg-prey').textContent = a.preySpeed !== undefined
     ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)}` : '–';
@@ -42,6 +49,7 @@ export function updateHUD() {
   if (panelCell && now - panelAcc >= 250) { panelAcc = now; renderCellPanel(); }
 }
 let histLast = 0;
+let lastNet = null;
 function drawSpark() {
   const cv = $('spark'), ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -88,27 +96,27 @@ export function syncSpeedUI() {
   document.querySelectorAll('#controls .preset').forEach(b =>
     b.classList.toggle('active', parseFloat(b.dataset.speed) === ST.speed));
 }
-export function setSpeed(v) { ST.speed = v; syncSpeedUI(); }
+export function setSpeed(v) { ST.speed = v; syncSpeedUI(); send({ cmd: 'speed', v }); }
+// il server può riportare una velocità diversa (es. dopo reload finestra): riallinea la UI
+let lastSpeedUI = null;
+export function syncSpeedFromServer() {
+  if (lastSpeedUI !== ST.speed) { lastSpeedUI = ST.speed; syncSpeedUI(); }
+}
 
-/* ---------- persistenza ---------- */
-function refreshLoadBtn() { $('btn-load').disabled = !hasSaved(); }
+/* ---------- persistenza (il mondo vive sul server: save/reload via comandi) ---------- */
+function refreshLoadBtn() { $('btn-load').disabled = !ST.saved; }
 export function doSave() {
-  saveState();
+  send({ cmd: 'save' });
   const b = $('btn-save');
   b.classList.add('flash');
   setTimeout(() => b.classList.remove('flash'), 600);
-  refreshLoadBtn();
-  toast('💾 Bioma salvato');
+  toast('💾 Bioma salvato sul server');
 }
 export function doLoad() {
-  if (!hasSaved()) { refreshLoadBtn(); toast('Nessun salvataggio valido'); return; }
-  if (loadState()) {                       // entità già ricreate nel mondo 3D
-    purgeViews();                      // rimuove le view delle entità sostituite
-    closeCellPanel();                      // le cellule precedenti sono state distrutte
-    syncSpeedUI();
-    updateHUD(); drawMinimap();
-    toast('📂 Bioma caricato');
-  } else { refreshLoadBtn(); toast('Nessun salvataggio valido'); }
+  send({ cmd: 'reload' });
+  ST.followCell = null;
+  closeCellPanel();
+  toast('📂 Bioma ricaricato dal server');
 }
 
 /* ---------- mini-mappa ---------- */
@@ -220,6 +228,7 @@ function renderCellPanel() {
 export function togglePause() {
   ST.paused = !ST.paused;
   $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
+  send({ cmd: 'pause', v: ST.paused });
 }
 export function wireUI() {
   $('btn-pause').onclick = togglePause;
@@ -227,26 +236,18 @@ export function wireUI() {
   document.querySelectorAll('#controls .preset').forEach(b => {
     b.onclick = () => setSpeed(parseFloat(b.dataset.speed));
   });
-  $('btn-food').onclick = () => {
-    for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
-  };
-  $('btn-pred').onclick = () => { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); };
-  $('btn-storm').onclick = () => startStorm();
+  $('btn-food').onclick = () => send({ cmd: 'food' });
+  $('btn-pred').onclick = () => send({ cmd: 'pred' });
+  $('btn-storm').onclick = () => send({ cmd: 'storm' });
   $('btn-follow').onclick = toggleFollow;
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
     closeCellPanel();                      // idem per il pannello info
-    resetSim();
-    purgeViews();                      // rimuove le view delle entità distrutte
+    send({ cmd: 'reset' });
     updateHUD(); drawMinimap();
     toast('↺ Bioma resettato');
   };
   $('btn-save').onclick = doSave;
-  // Autosave: ogni 30s mentre la tab e' visibile e la sim gira, e alla chiusura
-  setInterval(() => {
-    if (!ST.paused && document.visibilityState === 'visible') saveState();
-  }, 30000);
-  addEventListener('beforeunload', () => saveState());
   $('btn-load').onclick = doLoad;
   refreshLoadBtn();
   $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
@@ -284,7 +285,7 @@ export function wireUI() {
       else $('overlay').classList.remove('show');    // o la guida
     }
     else if (e.code === 'KeyF') toggleFollow();
-    else if (e.code === 'KeyS') startStorm();
+    else if (e.code === 'KeyS') send({ cmd: 'storm' });
     else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
   });
 }

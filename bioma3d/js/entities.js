@@ -8,9 +8,15 @@ import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
 
+/* ---------- id entità (stabili per la sincronizzazione server->client) ---------- */
+let _id = 0;
+export function allocId() { return ++_id; }
+export function setIdFloor(n) { if (n > _id) _id = n; }   // dopo un load da disco
+
 /* ---------- nutrienti ---------- */
 export class Food {
   constructor(x, z) {
+    this.id = allocId();
     this.x = x; this.z = z;
     this.y = heightAt(this.x, this.z) + 0.6;
     this.eaten = false;                    // già consumato in questo tick?
@@ -22,6 +28,7 @@ export class Food {
 /* ---------- carcasse (morti che i decompositori riciclano) ---------- */
 export class Carcass {
   constructor(x, z, hue) {
+    this.id = allocId();
     this.x = x; this.z = z; this.life = 0;
     this.eaten = false;
     this.hue = hue;
@@ -51,6 +58,7 @@ export function updateCarcasses(dt) {
 /* ---------- cellule ---------- */
 export class Cell {
   constructor(x, z, kind, traits = {}) {
+    this.id = allocId();
     this.kind = kind;                          // 'prey' | 'pred' | 'dec'
     this.isPred = kind === 'pred';
     this.isDec = kind === 'dec';
