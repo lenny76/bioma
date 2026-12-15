@@ -23,9 +23,26 @@ export const CFG = {
   // limiti di mutazione alla divisione (devono scalare coi range sopra, senò
   // i discendenti vengono ri-troncati al vecchio ordine di grandezza)
   clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], size: [1.2, 4.0] },
-  stormSeason: 1,                 // estate
-  stormChance: 0.03,              // prob. per secondo in estate
-  stormMin: 15, stormMax: 30,     // durata in secondi
+  // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
+  // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
+  // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.
+  weather: {
+    chance: 0.024,                // prob/s di innescare un evento quando non ce n'è uno attivo
+    min: 15, max: 30,             // durata in secondi
+    // tipi: food/decay/speed = moltiplicatori; wind = spinta; rain/sky = intensità visiva
+    types: {
+      storm:   { food: 0.40, decay: 1.00, speed: 0.60, wind: 0.6, rain: 1.00, sky: 0.65 },
+      drought: { food: 0.50, decay: 1.15, speed: 0.85, wind: 0.0, rain: 0.00, sky: 0.10 },
+      rain:    { food: 1.30, decay: 1.00, speed: 0.95, wind: 0.2, rain: 0.85, sky: 0.30 },
+      heat:    { food: 0.85, decay: 1.20, speed: 0.80, wind: 0.0, rain: 0.00, sky: 0.20 },
+    },
+    weights: [
+      { storm: 1.0, rain: 2.0, drought: 0.5, heat: 0.2 },  // primavera: piove
+      { storm: 2.0, heat: 2.0, drought: 1.0, rain: 0.5 },  // estate: tempeste + ondate
+      { storm: 1.0, rain: 1.5, drought: 0.5, heat: 0.1 },  // autunno: pioggia
+      { storm: 1.5, rain: 0.5, drought: 0.3, heat: 0.0 },  // inverno: temporali
+    ],
+  },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
@@ -36,7 +53,6 @@ export const CFG = {
   fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.7, // forza fuga e panic max = 1 + fleePanic (MAJOR-5 iter: 0.5->0.7)
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
-  stormSpeedMul: 0.6, stormWindPush: 0.6,         // maltempo
   worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza
 };
 export const SEASONS = [

@@ -20,10 +20,40 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | Fase | Obiettivo | Stato |
 |------|-----------|-------|
 | **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
-| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **IN CORSO** |
+| **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
+| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | da fare |
 | **3. Più specie** | Rete alimentare | da fare |
-| **4. Dinamica ambientale** | Malattie, fuoco, meteo variabile | da fare |
+| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | da fare |
+
+## Fase W — Meteo variabile (FATTO)
+
+La tempesta unica diventa un **evento tipizzato** con effetti ecologici distinti,
+pesato dalla stagione. `ST.storm.type` sceglie l'effetto da `CFG.weather.types`.
+
+**Tipi ed effetti** (moltiplicatori `food`/`decay`/`speed`, `wind` spinta, `rain`/`sky` visiva):
+- `storm`: cibo ×0.40, velocità ×0.60, vento 0.6, pioggia intensa (il comportamento storico).
+- `drought`: cibo ×0.50, decay ×1.15, niente vento/pioggia (foschia calda).
+- `rain`: cibo ×1.30, velocità ×0.95, vento 0.2, pioggia media.
+- `heat`: cibo ×0.85, decay ×1.20, velocità ×0.80 (ondata di caldo).
+
+**Pesi per stagione** (`CFG.weather.weights[0..3]`): primavera→pioggia, estate→tempeste+caldo,
+autunno→pioggia, inverno→temporali. Innescato a `CFG.weather.chance`/s se non c'è evento attivo.
+
+**Modelli toccati:**
+- `config.js`: rimossi `stormSeason/stormChance/stormMin/stormMax/stormSpeedMul/stormWindPush`;
+  aggiunto `weather {chance,min,max,types,weights}`.
+- `sim.js`: `pickWeatherType/startStorm(type)/weatherFx/updateWeather` (sostituiscono startStorm/updateStorm).
+- `entities.js`: helper locale `wxFx()` (no import da sim.js = niente circolare); move usa vento/velocità,
+  tick usa decay, spawnFoodIfNeeded usa cibo.
+- `scene.js`: `wxNow()` + cielo per tipo (`WX_SKY`), sole/hemi attenuati da `sky`, pioggia solo se `rain>0`.
+- `ui.js`: riga HUD "Meteo" (`WX_NAME`) + "Eventi meteo".
+- **Compat save/snapshot**: `type` serializzato in persistence.js/server snapshot+loadDisk; default `'storm'`
+  per save/server vecchi (persistence.js, server/index.js, net.js).
+
+**Verifiche:** smoke 21/21 · `temp/check-balance.mjs` verde (pred mai 0; min prede scendono
+leggermente perché il meteo aggiunge stress — oscillazione sana) · `temp/check-weather.mjs`
+(13/14/10 eventi su seed 1/7/42, ≥2 tipi diversi) · syntax check 8/8 file.
 
 ## Fase 0 — dettaglio
 
@@ -70,3 +100,5 @@ node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored
 ## Cronologia commit (questa espansione)
 - **Fase 0** — mondo ×10 ribilanciato (f=2): batch ×10 + speed/sense/size/clamp/
   fleeSenseBonus ×2 in config.js + refactor range in CFG. Gate balance verde.
+- **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
+  per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.

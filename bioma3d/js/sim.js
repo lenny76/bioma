@@ -4,19 +4,38 @@ import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state
 import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 
-export function startStorm() {
+/* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
+   durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
+   ST.storm resta il campo "evento attivo" — compat save: un save vecchio senza
+   `type` viene interpretato come 'storm' (vedi loadDisk/persistence). */
+function pickWeatherType() {
+  const w = CFG.weather.weights[ST.seasonIdx] || CFG.weather.weights[0];
+  let total = 0;
+  for (const k in w) total += w[k];
+  let r = rng() * total;
+  for (const k in w) { r -= w[k]; if (r <= 0) return k; }
+  return 'storm';
+}
+export function startStorm(type) {
   if (ST.storm) return;
-  ST.storm = { t: 0, dur: rand(CFG.stormMin, CFG.stormMax), wind: rand(0, TAU) };
+  const t = type || pickWeatherType();
+  ST.storm = { type: t, t: 0, dur: rand(CFG.weather.min, CFG.weather.max), wind: rand(0, TAU) };
   ST.storms++;
 }
-function updateStorm(dt) {
+/* effetti dell'evento attivo (neutri se sereno) — consumati da entities/scene/ui */
+export function weatherFx() {
+  const s = ST.storm;
+  if (!s) return { food: 1, decay: 1, speed: 1, wind: 0, rain: 0, sky: 0 };
+  return CFG.weather.types[s.type] || CFG.weather.types.storm;
+}
+function updateWeather(dt) {
   const s = ST.storm;
   if (s) {
     s.t += dt;
-    s.wind += dt * 0.3;
+    if (s.type === 'storm' || s.type === 'rain') s.wind += dt * 0.3;
     if (s.t >= s.dur) ST.storm = null;
-  } else if (ST.seasonIdx === CFG.stormSeason) {
-    if (rng() < CFG.stormChance * dt) startStorm();
+  } else if (rng() < CFG.weather.chance * dt) {
+    startStorm();
   }
 }
 
@@ -53,8 +72,8 @@ export function updateAverages() {
 
 export function sim(dt) {
   ST.simT += dt;
-  updateSeason();          // prima di updateStorm: la tempesta legge seasonIdx
-  updateStorm(dt);
+  updateSeason();          // prima di updateWeather: il meteo pesa il tipo sulla stagione
+  updateWeather(dt);
   // griglia spaziale ricostruita una volta per tick (entita' mutate sopra)
   gridPrey.rebuild(preyCells);
   gridPred.rebuild(predCells);

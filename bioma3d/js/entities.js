@@ -55,6 +55,14 @@ export function updateCarcasses(dt) {
   }
 }
 
+/* effetti del meteo attivo (neutri se sereno). Helper locale: entities.js è
+   importato da sim.js, quindi non può importare weatherFx da lì (circolare). */
+function wxFx() {
+  const s = ST.storm;
+  return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm)
+           : { food: 1, decay: 1, speed: 1, wind: 0 };
+}
+
 /* ---------- cellule ---------- */
 export class Cell {
   constructor(x, z, kind, traits = {}) {
@@ -126,12 +134,12 @@ export class Cell {
       ax = fx + fx2 * CFG.fleeBlend; az = fz + fz2 * CFG.fleeBlend;
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     }
-    const storm = ST.storm;
-    if (storm) { ax += Math.cos(storm.wind) * CFG.stormWindPush; az += Math.sin(storm.wind) * CFG.stormWindPush; }
+    const wx = wxFx();
+    if (wx.wind && ST.storm) { ax += Math.cos(ST.storm.wind) * wx.wind; az += Math.sin(ST.storm.wind) * wx.wind; }
     if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-CFG.headingJitter, CFG.headingJitter);
     const season = SEASONS[ST.seasonIdx];
     const spd = this.t.speed * season.speedMul * panic *
-      (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) * (storm ? CFG.stormSpeedMul : 1);
+      (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) * wx.speed;
     let nx = this.x + Math.cos(this.heading) * spd * dt;
     let nz = this.z + Math.sin(this.heading) * spd * dt;
     if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
@@ -141,7 +149,7 @@ export class Cell {
   tick(dt) {
     const season = SEASONS[ST.seasonIdx];
     this.move(dt);
-    this.energy -= (this.isPred ? CFG.decayPred : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * dt;
+    this.energy -= (this.isPred ? CFG.decayPred : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * dt;
     if (this.isDec) {
       // mangia la carcassa più vicina entro r+1 (query su griglia)
       let best = null, bd = Infinity;
@@ -244,7 +252,7 @@ export function spawnOnLand() {
 }
 let foodAcc = 0;
 export function spawnFoodIfNeeded(dt) {
-  foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * (ST.storm ? 0.4 : 1) * dt;
+  foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * wxFx().food * dt;
   // MAJOR-1: a cap pieno l'accumulatore non può crescere all'infinito,
   // altrimenti al rilascio (prede mangiate) esplode un burst di cibo in un tick
   if (foodList.length >= CFG.maxFood) { foodAcc = Math.min(foodAcc, 1); return; }

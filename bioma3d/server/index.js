@@ -36,7 +36,7 @@ function serialize() {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
       storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, speed: ST.speed,
-      storm: ST.storm ? { t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+      storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
     },
     prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell),
     food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
@@ -63,7 +63,7 @@ function loadDisk() {
   ST.storms = num(st.storms, 0) | 0; ST.generation = num(st.generation, 0) | 0;
   ST.mutations = num(st.mutations, 0) | 0; ST.kills = num(st.kills, 0) | 0; ST.starved = num(st.starved, 0) | 0;
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
-  ST.storm = (st.storm && isFinite(st.storm.t)) ? { t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
+  ST.storm = (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
   let maxId = 0;
   const restore = (src, list) => {
     for (const c of (Array.isArray(src) ? src : [])) {
@@ -104,7 +104,7 @@ function snapshot() {
       paused: ST.paused, speed: ST.speed,
       storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, seed: ST.seed,
-      storm: ST.storm ? { t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+      storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       saved: fs.existsSync(saveFile),
     },
     avg: ST.avg,

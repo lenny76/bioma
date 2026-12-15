@@ -25,7 +25,7 @@ export function saveState() {
         simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
         storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
         kills: ST.kills, starved: ST.starved, speed: ST.speed,
-        storm: ST.storm ? { t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+        storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       },
       prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
       pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
@@ -64,7 +64,8 @@ export function loadState() {
     storms: num(st.storms, 0) | 0, generation: num(st.generation, 0) | 0,
     mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
-    storm: (st.storm && isFinite(st.storm.t)) ? { t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
+    // compat: save vecchi senza `type` -> tempesta
+    storm: (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
     prey: arr(d.prey).filter(okCell), pred: arr(d.pred).filter(okCell), dec: arr(d.dec).filter(okCell),
     food: arr(d.food).filter(f => f && isFinite(f.x) && isFinite(f.z)),
     carc: arr(d.carc).filter(k => k && isFinite(k.x) && isFinite(k.z)),   // carcass assente -> []

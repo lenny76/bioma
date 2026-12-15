@@ -83,7 +83,7 @@ function applySnapshot(d) {
   ST.storms = st.storms ?? 0; ST.generation = st.generation ?? 0;
   ST.mutations = st.mutations ?? 0; ST.kills = st.kills ?? 0; ST.starved = st.starved ?? 0;
   ST.seed = st.seed ?? ST.seed;
-  ST.storm = st.storm || null;
+  ST.storm = st.storm ? { ...st.storm, type: st.storm.type || 'storm' } : null;   // compat: server vecchio senza type
   ST.saved = !!st.saved;
   if (d.avg) ST.avg = d.avg;
 

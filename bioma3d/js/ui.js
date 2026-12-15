@@ -6,6 +6,9 @@ import { camera, controls, renderer, worldGroup } from './scene.js';
 import { send, connected } from './net.js';
 import * as THREE from 'three';
 
+/* nomi dei tipi di meteo (HUD) */
+const WX_NAME = { storm: '⛈️ Tempesta', rain: '🌧️ Pioggia', drought: '🌵 Siccità', heat: '🔥 Caldo' };
+
 /* ---------- HUD ---------- */
 export function updateHUD() {
   $('stat-prey').textContent = preyCells.length;
@@ -17,6 +20,7 @@ export function updateHUD() {
   $('stat-kills').textContent = ST.kills;
   $('stat-starve').textContent = ST.starved;
   $('stat-storm').textContent = ST.storms;
+  $('stat-weather').textContent = ST.storm ? (WX_NAME[ST.storm.type] || '⛈️ Tempesta') : 'sereno';
   $('stat-seed').textContent = '🌱 #' + ST.seed;
   // stato del collegamento al server (riferimento in HUD, aggiornato solo al cambio)
   if (lastNet !== connected) {

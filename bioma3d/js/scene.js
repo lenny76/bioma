@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { WORLD, WATER_Y, DAY_LEN, SEASONS, rand, TAU, clamp, $ } from './config.js';
+import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $ } from './config.js';
 import { ST } from './state.js';
 import { heightAt, baseHeight, rivers, nearRiver } from './terrain.js';
 
@@ -231,8 +231,15 @@ scene.add(worldGroup);
 
 /* ---------- giorno/notte: apply ---------- */
 const skyNight = new THREE.Color(0x040816), skyDusk = new THREE.Color(0xc2542e), skyDay = new THREE.Color(0x7ab8e8);
-const stormSky = new THREE.Color(0x3a4456);
+// cielo per tipo di meteo: tempesta/pioggia scuriscono, siccità/caldo = foschia calda
+const WX_SKY = { storm: 0x3a4456, rain: 0x55657c, drought: 0x8a7a52, heat: 0x96683c };
+const wxSkyC = new THREE.Color();
 const skyC = new THREE.Color(), leafA = new THREE.Color(), leafB = new THREE.Color();
+/* effetti del meteo attivo (neutri/ null se sereno) */
+export function wxNow() {
+  const s = ST.storm;
+  return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm) : null;
+}
 let lastTerrainKey = '';
 
 export function dayPhase() {
@@ -249,6 +256,8 @@ export function applyDayNight() {
   const th = dayT * TAU;
   const a = Math.sin(th);
   const sp = stormPower();
+  const we = wxNow();
+  const dim = we ? we.sky : 0;                    // 0 sereno -> 0.65 tempesta
   sun.position.set(Math.cos(th) * 0.9 * 1600, a * 1600, 0.35 * 1600);
   sunMesh.position.copy(sun.position);
   sunMesh.visible = a > -0.15;
@@ -256,11 +265,11 @@ export function applyDayNight() {
   moonMesh.visible = a < 0.05;
   const t1 = clamp((a + 0.18) / 0.18, 0, 1);
   skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
-  if (sp > 0) skyC.lerp(stormSky, sp * 0.65);
+  if (sp > 0 && we) skyC.lerp(wxSkyC.set(WX_SKY[ST.storm.type] || WX_SKY.storm), sp * (0.3 + dim * 0.55));
   scene.background.copy(skyC);
   scene.fog.color.copy(skyC);
-  sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * 0.8);
-  hemi.intensity = 0.9 * (1 - sp * 0.5);
+  sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * dim * 1.2);
+  hemi.intensity = 0.9 * (1 - sp * dim * 0.7);
   moonLight.intensity = ST.night * 0.5;
   starMat.opacity = ST.night * (1 - sp);
   bloomPass.strength = 0.7 + ST.night * 0.5;
@@ -281,7 +290,7 @@ export function applySeasons() {
   if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = SEASONS[ST.seasonIdx].name; }
 }
 
-/* ---------- pioggia (tempeste) ---------- */
+/* ---------- pioggia (evento meteo: solo storm/rain hanno rain > 0) ---------- */
 const RAIN_N = 1500;
 const rainPos = new Float32Array(RAIN_N * 3);
 const rainVel = new Float32Array(RAIN_N);
@@ -299,15 +308,18 @@ scene.add(rainPts);
 
 export function updateRain(dt) {
   const sp = stormPower();
-  rainMat.opacity = sp * 0.65;
-  rainPts.visible = sp > 0.02;
+  const we = wxNow();
+  const rainK = we ? we.rain : 0;                 // siccità/caldo: niente particelle
+  rainMat.opacity = sp * 0.65 * rainK;
+  rainPts.visible = sp > 0.02 && rainK > 0.02;
   if (!rainPts.visible) return;
   const w = ST.storm.wind;
-  const wx = Math.cos(w) * 8 * sp, wz = Math.sin(w) * 8 * sp;
+  const windK = we.wind / 0.6;                    // tempesta = riferimento (invariata)
+  const dx = Math.cos(w) * 8 * sp * windK, dz = Math.sin(w) * 8 * sp * windK;
   const pos = rainGeo.attributes.position;
   for (let i = 0; i < RAIN_N; i++) {
     let y = pos.getY(i) - rainVel[i] * dt * (0.5 + sp * 0.5);
-    let x = pos.getX(i) + wx * dt, z = pos.getZ(i) + wz * dt;
+    let x = pos.getX(i) + dx * dt, z = pos.getZ(i) + dz * dt;
     if (y < 0) { y = 90; x = rand(-160, 160); z = rand(-160, 160); }
     pos.setXYZ(i, x, y, z);
   }
