@@ -66,9 +66,9 @@ export class Cell {
     this.heading = rand(0, TAU);
     this.t = traits || {};
     if (!this.t.speed) this.t = {
-      speed: this.isPred ? rand(16, 22) : this.isDec ? rand(6, 10) : rand(12, 16),
-      size: this.isDec ? rand(0.6, 0.9) : rand(0.9, 1.3),
-      sense: this.isDec ? rand(25, 40) : rand(20, 32),
+      speed: rand(...(this.isPred ? CFG.speed.pred : this.isDec ? CFG.speed.dec : CFG.speed.prey)),
+      size: rand(...(this.isDec ? CFG.size.dec : CFG.size.prey)),
+      sense: rand(...(this.isDec ? CFG.sense.dec : CFG.sense.prey)),
       eff: rand(0.8, 1.2),
       hue: this.isPred ? rand(330, 350) : this.isDec ? rand(40, 65) : rand(150, 200),
       ...traits,
@@ -190,6 +190,11 @@ export class Cell {
         pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue });
       }
     }
+    // Cap morbido: l'energia non supera mai la soglia di divisione; l'eccesso
+    // (prede mangiate con divisione bloccata da cooldown/cap) viene sprecato,
+    // altrimenti il predatore accumula centinaia di punti sopra il massimo.
+    const capE = this.isPred ? CFG.predSplitEnergy : this.isDec ? CFG.decSplit : CFG.splitEnergy;
+    if (this.energy > capE) this.energy = capE;
     // Cooldown divisione
     if (this.cooldown > 0) this.cooldown -= dt;
     const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isDec ? CFG.decSplit : CFG.splitEnergy);
@@ -209,9 +214,9 @@ export class Cell {
     this.energy /= 2;
     const mut = () => rand(-1, 1) * rand(0.05, 0.10);
     const child = new Cell(this.x + rand(-2, 2), this.z + rand(-2, 2), this.kind, {
-      speed: clamp(this.t.speed * (1 + mut()), this.isDec ? 4 : 12, this.isDec ? 20 : 40),
-      size: clamp(this.t.size * (1 + mut()), 0.6, 2.0),
-      sense: clamp(this.t.sense * (1 + mut()), 12, 45),
+      speed: clamp(this.t.speed * (1 + mut()), ...(this.isDec ? CFG.clamp.speed.dec : CFG.clamp.speed.other)),
+      size: clamp(this.t.size * (1 + mut()), ...CFG.clamp.size),
+      sense: clamp(this.t.sense * (1 + mut()), ...CFG.clamp.sense),
       eff: clamp(this.t.eff * (1 + mut()), 0.5, 2.5),
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
@@ -231,7 +236,7 @@ export class Cell {
 export function spawnOnLand() {
   for (let i = 0; i < 40; i++) {
     const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
-    if (nearRiver(x, z, 1.5)) continue;
+    if (nearRiver(x, z, 15)) continue;
     if (heightAt(x, z) < WATER_Y + 1) continue;
     return { x, z };
   }
@@ -263,8 +268,8 @@ export function clearWorld() {
 }
 export function seed() {
   clearWorld();
-  for (let i = 0; i < 14; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, 'prey')); }
-  for (let i = 0; i < 3; i++) { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); }
-  for (let i = 0; i < 4; i++) { const p = spawnOnLand(); decCells.push(new Cell(p.x, p.z, 'dec')); }
-  for (let i = 0; i < 60; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
+  for (let i = 0; i < 140; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, 'prey')); }
+  for (let i = 0; i < 30; i++) { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); }
+  for (let i = 0; i < 40; i++) { const p = spawnOnLand(); decCells.push(new Cell(p.x, p.z, 'dec')); }
+  for (let i = 0; i < 600; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
 }

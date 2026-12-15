@@ -58,7 +58,7 @@ genRivers();
    cellula/tick: precalcoliamo una griglia bilineare a cell = 0.5u e un campo
    di distanza minima ai fiumi (cell = 1u) che nearRiver consulta in O(1). */
 const HM_HALF = WORLD * 1.2;          // copertura oltre il bordo del mondo
-const HM_CELL = 0.6;
+const HM_CELL = 6.0;
 const HM_N = Math.ceil((HM_HALF * 2) / HM_CELL) + 1;
 const HMAP = new Float32Array(HM_N * HM_N);
 const RIVER_DIST = new Float32Array(HM_N * HM_N);

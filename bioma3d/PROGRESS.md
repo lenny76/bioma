@@ -1,0 +1,72 @@
+# PROGRESS — Espansione bioma3d (mondo grande + procedurale)
+
+File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
+Ultimo aggiornamento: 2026-12-15.
+
+## Obiettivo (visioneconfirmed dall'utente)
+
+Portare bioma3d verso un ecosistema **più grande e più complesso**:
+- Mondo **×10** (WORLD 170 → 1700) — confermato.
+- **Procedurizzare** la generazione di fattori ambientali (terreno/fiumi/biomi/risorse guidati dal seed).
+- **Più specie** / rete alimentare.
+- **Resa su larga scala** (gestire migliaia di entità).
+- **Dinamica ambientale** (malattie, fuoco, meteo, biomi che evolvono).
+
+L'utente ha dato autonomy: "scegli tu l'ordine, committa a intervalli regolari,
+porta a termine il più possibile da solo". → **commit autorizzati** (no push).
+
+## Piano a fasi (ordine scelto)
+
+| Fase | Obiettivo | Stato |
+|------|-----------|-------|
+| **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
+| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **IN CORSO** |
+| **2. Resa larga scala** | Instancing/ottimizzazione rendering | da fare |
+| **3. Più specie** | Rete alimentare | da fare |
+| **4. Dinamica ambientale** | Malattie, fuoco, meteo variabile | da fare |
+
+## Fase 0 — dettaglio
+
+**Problema:** il batch ×10 non committato estingue i predatori (balance: pred=0
+in ~10/14 campioni su seed 1/7/42). Causa: mondo area ×100 ma popolazioni ×10 →
+densità 1/10; il "senso" (20-32u) e la riserva energetica (~31s) non bastano a
+trovare prede 3× più lontane.
+
+**Fatto finora:**
+- [x] Diagnosi (vedi sopra).
+- [x] Refactor: move speed/sense/size + clamp di mutazione da hardcoded in
+      `entities.js` a `CFG` in `config.js` (parametri tunabili). Smoke 21/21 verde.
+- [x] Creata `temp/tune.mjs`: banco di prova che scala speed/sense/size/clamp/
+      fleeSenseBonus di un fattore `f` e misura balance su seed 1/7/42.
+- [x] Sweep `f` completato (`node temp/tune.mjs 2 3 4 5 6 8`, 840s). Esiti:
+      - f=2 OK tutti i seed, oscillazione sana (pred min 11–46, prede ~500–750).
+      - f=3 OK ma pred quasi al cap (48–49).
+      - f=4/5 OK ma pred **al cap** (50) e prede in discesa (~300–460).
+      - f=6 OK ma rischioso: prede min 90 (seed 1) — quasi crash.
+      - f=8 **FAIL**: seed 1 pred estinti (4/14), prede ~25.
+      → **f=2 vincente** (unico con oscillazione naturale e margine su tutti i seed).
+- [x] Robustezza f=2 verificata su 6 seed (1/5/7/42/99/256): pred mai 0, prede sane.
+- [x] Basati i valori ×2 in `config.js`: speed/sense/size + clamp + fleeSenseBonus(24).
+- [x] `node tests/smoke.test.mjs` → 21/21 verde.
+- [x] `node temp/check-balance.mjs` → **bilanciamento OK** (seed 1/7/42, pred mai 0).
+- [x] Commit Fase 0.
+
+**Come riprendere:**
+```bash
+cd bioma3d
+node tests/smoke.test.mjs          # deve restare 21/21
+node temp/tune.mjs 2 3 4 5 6 8     # sweep fattori (o TUNE_TOTAL=… per run brevi)
+node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored)
+```
+
+## Note tecniche
+- `temp/` è gitignored (script diagnostici). I tools di balance vivono lì.
+- Il batch ×10 attuale è **non committato** (7 file) + il refactor di Fase 0.
+- SAVE: `server/index.js` scarta save con `v !== 2` (mondo vecchio). Il world-scale
+  è cambiato → tenere conto di invalidare/aggiornare il formato save quando serve.
+- Rendering (views.js/scene.js) va adjustato alla scala ×10 nelle fasi 1-2
+  (camera/ombra già scalate nel batch; tree/rock counts ×10 già fatti).
+
+## Cronologia commit (questa espansione)
+- **Fase 0** — mondo ×10 ribilanciato (f=2): batch ×10 + speed/sense/size/clamp/
+  fleeSenseBonus ×2 in config.js + refactor range in CFG. Gate balance verde.

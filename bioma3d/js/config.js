@@ -1,18 +1,28 @@
 // Costanti globali e helper condivisi da tutti i moduli
-export const WORLD = 170;
+export const WORLD = 1700;
 export const WATER_Y = -2.2;
 export const DAY_LEN = 80;        // secondi simulati per un giorno completo
 export const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
 export const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
-export const MAX_PREY = 130, MAX_PRED = 5, MAX_DEC = 12;
+export const MAX_PREY = 1300, MAX_PRED = 50, MAX_DEC = 120;
 export const CFG = {
-  foodPerSec: 7, maxFood: 170,
+  foodPerSec: 70, maxFood: 1700,
   startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70,
   decayPrey: 2.0, decayPred: 3.2, decayDec: 1.2,
   predCooldown: 14,  // secondi minimi tra una divisione e la successiva (predatori)
   predSplitEnergy: 300,   // energia necessaria a un predatore per dividersi (vs 150 prede)
   foodEnergy: 50, preyEnergy: 40, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
   splitEnergy: 150, decSplit: 120,
+  // range dei tratti alla nascita (entities.js) — già scalati ×2 per il mondo ×10.
+  // Vincitore del sweep temp/tune.mjs: f=2 è l'unico che tiene l'oscillazione
+  // predatore/preda sana su tutti i seed (f≥4 manda i predatori al cap e le prede
+  // in crash; f=8 le estingue). Base ×2: speed/sense/size + clamp + fleeSenseBonus.
+  speed: { prey: [24, 32], pred: [32, 44], dec: [12, 20] },
+  sense: { prey: [40, 64], pred: [40, 64], dec: [50, 80] },
+  size:  { prey: [1.8, 2.6], pred: [1.8, 2.6], dec: [1.2, 1.8] },
+  // limiti di mutazione alla divisione (devono scalare coi range sopra, senò
+  // i discendenti vengono ri-troncati al vecchio ordine di grandezza)
+  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], size: [1.2, 4.0] },
   stormSeason: 1,                 // estate
   stormChance: 0.03,              // prob. per secondo in estate
   stormMin: 15, stormMax: 30,     // durata in secondi
@@ -22,7 +32,7 @@ export const CFG = {
   // carcasse (entities.js)
   maxCarcasses: 30, carcassLife: 25, carcassToFoodChance: 0.5,
   // movimento / fuga (entities.js move)
-  fleeSenseBonus: 12,             // senso extra con cui le prede notano i predatori (MAJOR-5: 6->12)
+  fleeSenseBonus: 24,             // senso extra con cui le prede notano i predatori (MAJOR-5: 6->12; ×2 mondo ×10)
   fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.7, // forza fuga e panic max = 1 + fleePanic (MAJOR-5 iter: 0.5->0.7)
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate

@@ -52,6 +52,7 @@ function loadDisk() {
   let d;
   try { d = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st) return false;
+  if (d.v !== 2) return false;                 // save di una versione precedente (es. mondo più piccolo): lo scarta
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const st = d.st;
   clearWorld();

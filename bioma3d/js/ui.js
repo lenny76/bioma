@@ -159,7 +159,7 @@ export function drawMinimap() {
   mctx.strokeStyle = '#ffffff'; mctx.lineWidth = 1.5;
   mctx.beginPath();
   mctx.moveTo(cx, cy);
-  mctx.lineTo(cx + (camera.position.x - controls.target.x) / (WORLD * 2) * 60, cy + (camera.position.z - controls.target.z) / (WORLD * 2) * 60);
+  mctx.lineTo(cx + (camera.position.x - controls.target.x) / (WORLD * 2) * 600, cy + (camera.position.z - controls.target.z) / (WORLD * 2) * 600);
   mctx.stroke();
   mctx.strokeStyle = 'rgba(255,255,255,.9)'; mctx.lineWidth = 1;
   mctx.beginPath(); mctx.arc(cx, cy, 3, 0, Math.PI * 2); mctx.stroke();
@@ -174,7 +174,7 @@ export function toggleFollow() {
   ST.followMode = !ST.followMode;
   if (ST.followMode) {
     ST.followOffset = camera.position.clone().sub(controls.target);
-    if (ST.followOffset.length() > 60) ST.followOffset.setLength(60);
+    if (ST.followOffset.length() > 300) ST.followOffset.setLength(300);
     pickFollowCell();
   } else ST.followCell = null;
   $('btn-follow').textContent = ST.followMode ? '🎥 Segui ✓' : '🎥 Segui';
@@ -208,7 +208,7 @@ function renderCellPanel() {
       ' · eff ' + c.t.eff.toFixed(2) + '</div>';
     return;
   }
-  const maxE = c.isDec ? CFG.decSplit : CFG.splitEnergy;
+  const maxE = c.isPred ? CFG.predSplitEnergy : c.isDec ? CFG.decSplit : CFG.splitEnergy;
   const pct = Math.max(0, Math.min(100, (c.energy / maxE) * 100));
   title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',85%,60%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
   const a = ST.avg || {};

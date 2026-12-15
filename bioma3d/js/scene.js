@@ -21,13 +21,13 @@ export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1b2a);
 scene.fog = new THREE.Fog(0x0d1b2a, 160, 420);
 
-export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1200);
-camera.position.set(60, 75, 150);
+export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
+camera.position.set(200, 250, 600);
 
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.maxDistance = 400;
+controls.maxDistance = 1600;
 controls.minDistance = 15;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.target.set(0, 4, 0);
@@ -39,10 +39,10 @@ export const sun = new THREE.DirectionalLight(0xffe8c0, 2.0);
 sun.position.set(90, 140, 60);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -245; sun.shadow.camera.right = 245;
-sun.shadow.camera.top = 245; sun.shadow.camera.bottom = -245;
+sun.shadow.camera.left = -1400; sun.shadow.camera.right = 1400;
+sun.shadow.camera.top = 1400; sun.shadow.camera.bottom = -1400;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 950;
+sun.shadow.camera.far = 4000;
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 const moonLight = new THREE.DirectionalLight(0x8fb8ff, 0);
@@ -173,13 +173,13 @@ export let leafMat;
   const dummy = new THREE.Object3D();
   leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), 260);
-  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, 260);
+    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), 2600);
+  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, 2600);
   trunks.castShadow = leaves.castShadow = true;
   let ti = 0;
-  for (let i = 0; i < 4000 && ti < 260; i++) {
+  for (let i = 0; i < 40000 && ti < 2600; i++) {
     const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
-    if (nearRiver(x, z, 3)) continue;
+    if (nearRiver(x, z, 30)) continue;
     const h = heightAt(x, z);
     if (h < 0.5 || h > 6) continue;
     dummy.position.set(x, h + 1.1, z);
@@ -197,10 +197,10 @@ export let leafMat;
 
   const rocks = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 60);
+    new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 600);
   rocks.castShadow = true;
   let ri = 0;
-  for (let i = 0; i < 2000 && ri < 60; i++) {
+  for (let i = 0; i < 20000 && ri < 600; i++) {
     const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
     if (nearRiver(x, z, 3)) continue;
     const h = heightAt(x, z);
@@ -249,10 +249,10 @@ export function applyDayNight() {
   const th = dayT * TAU;
   const a = Math.sin(th);
   const sp = stormPower();
-  sun.position.set(Math.cos(th) * 0.9 * 400, a * 400, 0.35 * 400);
+  sun.position.set(Math.cos(th) * 0.9 * 1600, a * 1600, 0.35 * 1600);
   sunMesh.position.copy(sun.position);
   sunMesh.visible = a > -0.15;
-  moonMesh.position.set(-sun.position.x * 1.4, Math.max(210, -sun.position.y * 1.2), -sun.position.z * 1.4);
+  moonMesh.position.set(-sun.position.x * 1.4, Math.max(800, -sun.position.y * 1.2), -sun.position.z * 1.4);
   moonMesh.visible = a < 0.05;
   const t1 = clamp((a + 0.18) / 0.18, 0, 1);
   skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
