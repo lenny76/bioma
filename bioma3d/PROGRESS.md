@@ -22,7 +22,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
 | **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
 | **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
-| **2. Resa larga scala** | Instancing/ottimizzazione rendering | da fare |
+| **2. Resa larga scala** | Instancing/ottimizzazione rendering | **PARZIALE** (cibo instanziato 1700→1 draw call; cellule da fare) |
 | **3. Più specie** | Rete alimentare | da fare |
 | **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | da fare |
 
@@ -89,6 +89,24 @@ node temp/tune.mjs 2 3 4 5 6 8     # sweep fattori (o TUNE_TOTAL=… per run bre
 node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored)
 ```
 
+## Fase 2 — Resa larga scala (PARZIALE)
+
+**Fatto:**
+- `views.js`: cibo → **un solo `InstancedMesh`** (capacità `CFG.maxFood`) invece di ~1700 mesh
+  singole: ~1700 draw call → 1. Pulsazione/rotazione per-food derivate da un phase stabile
+  (`id`) + clock di view (`viewT`), senza stato per-food né voce in viewMap. `frustumCulled=false`
+  (istanze sparse su tutto il mondo). `purgeViews` azzera il count.
+- `spdN` (glow membrana) ri-allineato al mondo ×2: range `[12,60]` invece di `[4,36]`
+  (prima i predatori saturavano a 1).
+
+**Da fare (resa cellule):** le cellule (~1470, 3-15 mesh ciascuna) sono il collo di bottiglia
+maggior residuo. Instanziare il nucleo richiede colore per-istanza + emissive per-cellula
+(`instanceColor` non copre l'emissive); la membrana è uno `ShaderMaterial` custom **senza
+supporto instancing** → va riscritto lo shader (`instanceMatrix`). Rischioso e non verificabile
+headless (serve WebGL): rimandato a un passo dedicato con test visivo.
+
+**Verifiche:** smoke 21/21 · `vite build` verde (22 moduli) · syntax check views.js.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì.
 - Il batch ×10 attuale è **non committato** (7 file) + il refactor di Fase 0.
@@ -102,3 +120,4 @@ node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored
   fleeSenseBonus ×2 in config.js + refactor range in CFG. Gate balance verde.
 - **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
   per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.
+- **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.

@@ -23,6 +23,17 @@ const flashGeo = new THREE.SphereGeometry(0.25, 6, 6);
 const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
 const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 });
 
+/* Cibo: un solo InstancedMesh (fino a maxFood istanze) invece di N mesh singole:
+   ~1700 draw call -> 1. Le variazioni per-food (pulsazione/rotazione) sono derivate
+   da un phase stabile (id) + clock di view, senza stato per-food né viewMap. */
+const foodInst = new THREE.InstancedMesh(foodGeo, foodMat, CFG.maxFood);
+foodInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+foodInst.count = 0;
+foodInst.frustumCulled = false;   // istanze sparse su tutto il mondo: niente culling sul bounding sphere
+worldGroup.add(foodInst);
+const foodDummy = new THREE.Object3D();
+let viewT = 0;                    // clock di view (pulsazione/rotazione cibo)
+
 /* ---------- stati interni ---------- */
 const viewMap = new Map();      // entità -> handle view
 let flashes = [];               // gruppi flash attivi
@@ -43,7 +54,8 @@ function ensureCellView(cell) {
   const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), cell.isPred ? 0.75 : cell.isDec ? 0.6 : 0.55));
   membrane.scale.setScalar(cell.r);
   group.add(membrane);
-  const spdN = clamp((cell.t.speed - 4) / 36, 0, 1);
+  // range对齐 al mondo ×2 (speed 12..~60 tipici): prima [4,36] saturava i predatori
+  const spdN = clamp((cell.t.speed - 12) / 48, 0, 1);
   const memGlow = 0.75 + spdN * 0.9;
   if (cell.isPred) {
     // numero e ampiezza degli spike ∝ eff: predatori efficienti più "armati"
@@ -64,16 +76,6 @@ function ensureCellView(cell) {
   viewMap.set(cell, h);
   return h;
 }
-function ensureFoodView(f) {
-  let h = viewMap.get(f);
-  if (h) return h;
-  const mesh = new THREE.Mesh(foodGeo, foodMat);
-  mesh.position.set(f.x, f.y, f.z);
-  worldGroup.add(mesh);
-  h = { type: 'food', mesh, phase: rand(0, TAU) };
-  viewMap.set(f, h);
-  return h;
-}
 function ensureCarcassView(k) {
   let h = viewMap.get(k);
   if (h) return h;
@@ -90,8 +92,6 @@ function disposeView(h) {
     worldGroup.remove(h.group);
     h.nucleus.material.dispose && h.nucleus.material.dispose();
     if (h.membrane.material && h.membrane.material.dispose) h.membrane.material.dispose();
-  } else if (h.type === 'food') {
-    worldGroup.remove(h.mesh);            // geometria/materiale condivisi: mai disposed
   } else if (h.type === 'carcass') {
     worldGroup.remove(h.mesh);
     h.mesh.material.dispose && h.mesh.material.dispose();
@@ -167,13 +167,21 @@ export function syncViews(dt) {
       h.nucleus.material.emissiveIntensity = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
     }
   }
-  // cibo: pulsazione e rotazione
+  // cibo: pulsazione e rotazione via InstancedMesh (una matrix per cibo)
+  viewT += dt;
+  let fi = 0;
   for (const f of foodList) {
-    const h = ensureFoodView(f);
-    h.phase += dt * 3;
-    h.mesh.scale.setScalar(1 + Math.sin(h.phase) * 0.15);
-    h.mesh.rotation.y += dt;
+    if (fi >= CFG.maxFood) break;
+    const ph = (f.id * 0.6180339887) % TAU;          // phase stabile per cibo
+    foodDummy.position.set(f.x, f.y, f.z);
+    foodDummy.rotation.set(0, viewT + ph, 0);
+    foodDummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15);
+    foodDummy.updateMatrix();
+    foodInst.setMatrixAt(fi, foodDummy.matrix);
+    fi++;
   }
+  foodInst.count = fi;
+  foodInst.instanceMatrix.needsUpdate = true;
   // carcasse: scala col life
   for (const k of carcasses) {
     const h = ensureCarcassView(k);
@@ -196,6 +204,7 @@ export function syncViews(dt) {
 export function purgeViews() {
   for (const [, h] of viewMap) disposeView(h);
   viewMap.clear();
+  foodInst.count = 0;           // cibo istanziato: azzera (niente mesh residue)
   for (const g of flashes) worldGroup.remove(g);
   flashPool.push(...flashes);   // flash riciclati via pool
   flashes = [];
