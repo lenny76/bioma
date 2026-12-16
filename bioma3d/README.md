@@ -1,5 +1,8 @@
 # Bioma 3D
 
+**Live:** https://lenny76.github.io/bioma/ (hosting statico: la modalità solo fa girare
+la simulazione nel browser, senza server).
+
 Simulazione di un ecosistema cellulare vivo su un terreno procedurale.
 Versione modulare — derivata da `../vita-cellulare-3d.html` (single-file storico, kept
 as reference; il successore single-file moderno è `dist/bioma.html`, sotto).
