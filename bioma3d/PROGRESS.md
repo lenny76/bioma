@@ -372,6 +372,16 @@ net "locale", mondo vivo, sim avanza, pausa, save in localStorage, load; B: fall
 automatico senza `?solo`; C: `file://` sul single-file apre e simula; zero errori JS) ·
 smoke **23/23** · ws-smoke **5/5** (modalità server invariata).
 
+## Build single-file `dist/bioma.html` (FATTO)
+`tools/make-single.mjs` (dopo `vite build`): inlina il bundle JS (con escape difensivo
+di `</script`) e il CSS dentro `dist/index.html`, rimuove l'importmap (il bundle è
+self-contained: three è dentro) → **un solo file** (~739 kB) che si apre con doppio
+clic da `file://` senza server. Script npm `build:single`. Con la modalità solo il
+file simula l'ecosistema intero: mondo vivo, save/load in localStorage.
+
+**Verifiche:** `temp/check-solo.mjs` caso C **file://** (net "locale", mondo vivo,
+zero errori JS) · smoke **23/23** · `vite build` verde.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -416,3 +426,5 @@ smoke **23/23** · ws-smoke **5/5** (modalità server invariata).
   condiviso col client; persistenza iniettata via ctx (disco server / localStorage solo).
 - **Modalità solo** — simulazione nel browser senza server: `?solo=1`, `file://` o fallback
   automatico dopo 2 fallimenti WS; save/load su localStorage; HUD "locale".
+- **Single-file** — `tools/make-single.mjs` → `dist/bioma.html` (JS+CSS inlined, doppio
+  clic da file://); script npm `build:single`; README con le tre modalità di avvio.

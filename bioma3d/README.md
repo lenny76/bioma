@@ -1,23 +1,23 @@
 # Bioma 3D
 
 Simulazione di un ecosistema cellulare vivo su un terreno procedurale.
-Versione modulare (11 file JS + test) — derivata da `../vita-cellulare-3d.html` (single-file, kept as reference).
+Versione modulare — derivata da `../vita-cellulare-3d.html` (single-file storico, kept
+as reference; il successore single-file moderno è `dist/bioma.html`, sotto).
 
 ## Come avviarla
 
-I moduli ES **richiedono un server locale** (non funzionano con doppio click su file://):
+Tre modalità, tutte funzionanti — la simulazione vive nel browser anche senza server:
 
-```bash
-cd bioma3d
-python -m http.server 8000
-# poi apri http://localhost:8000
-```
+1. **Server** (modalità storica: autosave su disco, più client simultanei):
+   `npm start` → apri `http://localhost:3000`.
+2. **Statico / GitHub Pages**: qualunque hosting statico basta — se il WebSocket non
+   arriva, dopo 2 tentativi il client parte da solo in **modalità solo** (simulazione
+   nel browser, save in localStorage). `?solo=1` la forza subito.
+3. **Single-file**: `npm run build:single` genera `dist/bioma.html` (JS+CSS inlined,
+   ~740 kB): si apre con doppio clic (`file://`) senza nessun server.
 
-oppure:
-
-```bash
-npx serve bioma3d
-```
+I sorgenti multi-file con doppio click su file:// invece non funzionano (moduli ES):
+usa una delle tre modalità sopra, o `python -m http.server 8000` per i sorgenti.
 
 ## three.js locale (offline)
 
@@ -71,7 +71,9 @@ js/views.js         meshes/materiali/pooling, syncViews/purgeViews, flash pool (
 js/persistence.js   save/load stato su localStorage (saveState/loadState/hasSaved)
 js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti + resetSim (MODEL)
 js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow, pannello cellula
+js/host.js          motore condiviso (tick + comandi) — server e client solo usano lo stesso codice
 js/main.js           avvio e loop
+tools/make-single.mjs  build single-file: dist/bioma.html con JS+CSS inlined (apre da file://)
 tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 tick, persistenza
 tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 840s di sim, campionamento popolazioni
 ```
@@ -94,6 +96,8 @@ tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 84
 - **RNG deterministico** seedato (mulberry32 in config.js): stesso seed = stessa
   simulazione; seed salvato in localStorage.biomaSeed ed esposto in ST.seed; condivisibile via URL
   (?seed=123: il link copiato dal click sul seed ne riproduce la run)
+- **Modalità solo**: senza server la simulazione gira nel browser con lo stesso motore
+  del server (`host.js`); save/load su localStorage; la HUD mostra "locale"
 - **Persistenza**: saveState()/loadState()/hasSaved() in js/persistence.js
   salvano e ripristinano l'intero mondo su localStorage, inclusi lo stato
   dell'RNG (la simulazione riprende esattamente dove era stata interrotta)

@@ -8,6 +8,7 @@
     "server": "node server/index.js",
     "dev": "node scripts/dev.mjs",
     "build": "vite build",
+    "build:single": "vite build && node tools/make-single.mjs",
     "start": "node server/index.js",
     "test": "node tests/smoke.test.mjs && node tools/check-balance.mjs"
   },
