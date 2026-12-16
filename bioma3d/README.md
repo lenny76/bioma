@@ -39,8 +39,9 @@ copia il link condivisibile (origin + pathname + ?seed=…) in clipboard.
 
 ## CI
 
-GitHub Actions (.github/workflows/ci.yml): smoke test + regressione bilanciamento
-(	ools/check-balance.mjs, seed 1/7/42). Node 22.
+GitHub Actions (.github/workflows/ci.yml): smoke test. Node 22.
+(Il gate di bilanciamento vive in `temp/`, volutamente gitignored: si esegue a mano
+prima dei commit di balance.)
 
 ## Test
 
