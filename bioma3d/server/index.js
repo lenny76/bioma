@@ -10,8 +10,9 @@ import { WebSocketServer } from 'ws';
 
 import { setSeed, getSeed, getRngState, setRngState, urlSeed } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
-import { seed, clearWorld, spawnOnLand, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
-import { sim, resetSim, startStorm, startFire, startOutbreak } from '../js/sim.js';
+import { seed, clearWorld, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
+import { resetSim } from '../js/sim.js';
+import { applyCommand, runSimTicks } from '../js/host.js';
 import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
@@ -21,7 +22,6 @@ const dataDir = process.env.BIOMA_DATA ? path.resolve(process.env.BIOMA_DATA) : 
 const saveFile = path.join(dataDir, 'world.json');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const TICK_MS = 100;          // 10 tick/s di simulazione
-const SUB_DT = 0.05;          // passo max per sub-tick (physics stabile)
 const SAVE_EVERY_MS = 30000;  // autosave su disco
 
 fs.mkdirSync(dataDir, { recursive: true });
@@ -127,35 +127,10 @@ function broadcast() {
   for (const cl of wss.clients) if (cl.readyState === 1) { try { cl.send(msg); } catch {} }
 }
 
-/* ---------- comandi dal client ---------- */
-function applyCommand(m) {
-  if (!m || typeof m !== 'object') return;
-  switch (m.cmd) {
-    case 'pause': ST.paused = !!m.v; break;
-    case 'speed': if (typeof m.v === 'number' && m.v > 0) ST.speed = m.v; break;
-    case 'storm': startStorm(typeof m.type === 'string' ? m.type : undefined); break;
-    case 'fire': startFire(); break;
-    case 'disease': startOutbreak(); break;
-    case 'food':
-      for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
-      break;
-    case 'pred': { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
-    case 'scav': { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
-    // restart del mondo: seed richiesto (m.v, 1..0xffffffff) o casuale.
-    // saveDisk immediato: al riavvio del server si riparte da questo mondo,
-    // non da quello vecchio.
-    case 'reset': {
-      let v = (typeof m.v === 'number' && m.v >= 1 && m.v <= 0xffffffff) ? (m.v >>> 0) : 0;
-      if (!v) v = ((Date.now() ^ (Math.random() * 0x100000000)) >>> 0) || 1;
-      setSeed(v);
-      resetSim();
-      saveDisk();
-      console.log(`[reset] nuovo mondo — seed #${v}`);
-    } break;
-    case 'seed': { const v = m.v >>> 0; if (v >= 1 && v <= 0xffffffff) { setSeed(v); resetSim(); } } break;
-    case 'save': saveDisk(); break;
-    case 'reload': if (loadDisk()) { worldPersisted = true; /* il broadcast successivo porta il mondo ricaricato */ } break;
-  }
+/* ---------- comandi dal client (logica in js/host.js, condivisa col client solo) ---------- */
+function handleCommand(m) {
+  // save/load iniettati: il server persiste su disco, il client solo sul localStorage
+  applyCommand(m, { save: saveDisk, load: () => { if (loadDisk()) worldPersisted = true; /* il broadcast successivo porta il mondo ricaricato */ } });
 }
 
 /* ---------- seed da URL: solo primo avvio ---------- */
@@ -215,16 +190,13 @@ wss.on('connection', ws => {
   try { ws.send(JSON.stringify(snapshot())); } catch {}
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
-    applyCommand(m);
+    handleCommand(m);
   });
 });
 
 /* ---------- loop di simulazione ---------- */
 function tick() {
-  if (!ST.paused) {
-    let rem = (TICK_MS / 1000) * ST.speed;     // secondi di sim per tick
-    while (rem > 0) { const step = Math.min(SUB_DT, rem); sim(step); rem -= step; }
-  }
+  if (!ST.paused) runSimTicks((TICK_MS / 1000) * ST.speed);   // secondi di sim per tick
   broadcast();
 }
 

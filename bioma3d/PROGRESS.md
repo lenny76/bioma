@@ -341,6 +341,17 @@ canvas verificato; **pinch due dita fa zoom**; tap su Pausa; zero errori JS) · 
 **23/23** · `vite build` verde. Caveat: il FPS reale su GPU mobile non è misurabile in
 headless (swiftshader) — la qualità adattiva è la mitigazione.
 
+## Engine condiviso `host.js` (FATTO)
+Tick e comandi del server estratti in `js/host.js` — modulo puro (browser-safe), quindi
+importabile sia dal server Node sia dal client: `runSimTicks(seconds)` (sub-tick
+SUB_DT 0.05) e `applyCommand(m, ctx)` con persistenza iniettata via `ctx` (il server:
+disco; la modalità solo: localStorage). Il server delega (`handleCommand` con ctx
+save/load disco) e il tick usa `runSimTicks`: comportamento invariato, una sola fonte
+di verità per i comandi.
+
+**Verifiche:** ws-smoke **5/5** sul server live dopo il refactor · smoke **23/23** ·
+`vite build` verde.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -381,3 +392,5 @@ headless (swiftshader) — la qualità adattiva è la mitigazione.
 - **Mobile** — qualità adattiva (DPR 1.5 + ombre 1024 su pointer coarse/schermo <700px);
   HUD compatto con righe secondarie `.m-hide`; barra controlli su una riga scorrevole
   (prima ~7 righe coprivano metà schermo e rubavano i drag al canvas); hint touch.
+- **Engine condiviso** — `host.js`: tick+comandi estratti dal server in un modulo puro
+  condiviso col client; persistenza iniettata via ctx (disco server / localStorage solo).
