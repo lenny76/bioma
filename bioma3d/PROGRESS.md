@@ -352,6 +352,26 @@ di verità per i comandi.
 **Verifiche:** ws-smoke **5/5** sul server live dopo il refactor · smoke **23/23** ·
 `vite build` verde.
 
+## Modalità solo: simulazione nel browser (FATTO)
+Senza server (hosting statico tipo GitHub Pages, o `file://`, o `?solo=1`) la simulazione
+gira nel client con lo stesso motore del server (`host.js`).
+
+**`net.js`:** `startSolo(reason)` — boot dal localStorage (`loadState`), altrimenti
+`?seed=` (mondo nuovo) o seed casuale; loop 10 tick/s identico al server; `send()` passa
+da `applyCommand` con ctx localStorage (save/load/reset aggiornano `ST.saved`);
+`interpolate()` no-op in solo (le view leggono le celle vere, che hanno già
+`isPred/isDec/isScav` come i proxy). Attivazione: `?solo=1` esplicito; `protocol file:`
+subito; altrimenti dopo **2 fallimenti WS consecutivi** (un tentativo conta una volta,
+`onerror` e/o `onclose`; `onopen` azzera il contatore — i riavvii del server restano
+tolleranti).
+**`ui.js`:** riga HUD "Server" → "locale" (verde) in solo; toast save/load "nel browser".
+**`main.js`:** `ST` nell'hook di debug (asserzioni dei test); commento aggiornato.
+
+**Verifiche:** `temp/check-solo.mjs` **11/11** (A: `?solo=1` su server statico senza WS —
+net "locale", mondo vivo, sim avanza, pausa, save in localStorage, load; B: fallback
+automatico senza `?solo`; C: `file://` sul single-file apre e simula; zero errori JS) ·
+smoke **23/23** · ws-smoke **5/5** (modalità server invariata).
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -394,3 +414,5 @@ di verità per i comandi.
   (prima ~7 righe coprivano metà schermo e rubavano i drag al canvas); hint touch.
 - **Engine condiviso** — `host.js`: tick+comandi estratti dal server in un modulo puro
   condiviso col client; persistenza iniettata via ctx (disco server / localStorage solo).
+- **Modalità solo** — simulazione nel browser senza server: `?solo=1`, `file://` o fallback
+  automatico dopo 2 fallimenti WS; save/load su localStorage; HUD "locale".

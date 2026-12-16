@@ -4,7 +4,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, pop
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
 import { pickCellAt } from './views.js';
-import { send, connected } from './net.js';
+import { send, connected, solo } from './net.js';
 import * as THREE from 'three';
 
 /* nomi dei tipi di meteo (HUD) */
@@ -33,12 +33,13 @@ export function updateHUD() {
   if (ST.fire) parts.push('🔥 Fuoco');
   $('stat-weather').textContent = parts.length ? parts.join(' · ') : 'sereno';
   $('stat-seed').textContent = '🌱 #' + ST.seed;
-  // stato del collegamento al server (riferimento in HUD, aggiornato solo al cambio)
-  if (lastNet !== connected) {
-    lastNet = connected;
+  // stato del mondo: collegato al server / solo (locale) / non collegato
+  const netState = solo ? 'solo' : connected ? 'ok' : 'bad';
+  if (lastNet !== netState) {
+    lastNet = netState;
     const el = $('stat-net');
-    el.textContent = connected ? 'collegato' : 'non collegato';
-    el.className = connected ? 'net-ok' : 'net-bad';
+    el.textContent = solo ? 'locale' : connected ? 'collegato' : 'non collegato';
+    el.className = solo || connected ? 'net-ok' : 'net-bad';
   }
   $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
   syncSpeedFromServer();   // il server è la fonte di verità per speed/paused
@@ -125,13 +126,13 @@ export function doSave() {
   const b = $('btn-save');
   b.classList.add('flash');
   setTimeout(() => b.classList.remove('flash'), 600);
-  toast('💾 Bioma salvato sul server');
+  toast(solo ? '💾 Bioma salvato nel browser' : '💾 Bioma salvato sul server');
 }
 export function doLoad() {
   send({ cmd: 'reload' });
   ST.followCell = null;
   closeCellPanel();
-  toast('📂 Bioma ricaricato dal server');
+  toast(solo ? '📂 Bioma ricaricato dal browser' : '📂 Bioma ricaricato dal server');
 }
 
 /* ---------- mini-mappa ---------- */

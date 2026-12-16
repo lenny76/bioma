@@ -1,17 +1,18 @@
-// Avvio e loop principale — il client è un RENDERER: la simulazione gira sul server.
-// Il loop locale interpola le posizioni dagli snapshot, renderizza e gestisce camera/UI.
+// Avvio e loop principale — il client è un RENDERER: con server la simulazione gira lì
+// (il loop interpola le posizioni dagli snapshot); senza server (o ?solo) parte la
+// modalità solo e la simulazione gira nel browser con lo stesso motore (host.js).
 import * as THREE from 'three';
 import { renderer, camera, controls, composer, bloomPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { connect, interpolate } from './net.js';
-import { preyCells } from './state.js';
+import { ST, preyCells } from './state.js';
 import { heightAt } from './terrain.js';
 import { WATER_Y } from './config.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, preyCells, heightAt, composer, bloomPass };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, heightAt, composer, bloomPass };
 
 connect();
 wireUI();

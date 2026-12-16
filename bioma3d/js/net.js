@@ -1,12 +1,22 @@
 // Client di rete: si connette al server di simulazione, riconcilia gli snapshot nel
 // mondo locale (entity con id stabili -> le view non vengono ricreate) e invia comandi.
-// Il client NON simula: le posizioni arrivano dal server e vengono interpolate localmente.
+// Con server il client NON simula: le posizioni arrivano dal server e vengono
+// interpolate localmente. Senza server (o con ?solo) parte la modalità solo: la
+// simulazione gira nel browser con lo stesso motore del server (js/host.js).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
+import { applyCommand, runSimTicks } from './host.js';
+import { hasSaved, loadState, saveState } from './persistence.js';
+import { seed } from './entities.js';
+import { resetSim } from './sim.js';
+import { setSeed, urlSeed } from './config.js';
 
 export let connected = false;
+export let solo = false;
 let ws = null;
+let wsFails = 0;
+const soloCtx = { save: saveState, load: () => loadState() };
 
 const maps = { prey: new Map(), pred: new Map(), dec: new Map(), scav: new Map(), food: new Map(), carc: new Map() };
 
@@ -16,22 +26,57 @@ export function wsUrl() {
 }
 
 export function connect() {
-  if (ws) return;
+  const params = new URLSearchParams(location.search);
+  if (params.has('solo')) { startSolo('?solo'); return; }
+  // da file:// non c'è alcun server: la simulazione parte subito nel browser
+  if (location.protocol === 'file:') { startSolo('file://'); return; }
+  if (ws || solo) return;
   ws = new WebSocket(wsUrl());
-  ws.onopen = () => { connected = true; };
+  // un tentativo fallito conta UNA volta (error e/o close, a seconda del browser)
+  let counted = false;
+  const fail = () => {
+    wsFails++;
+    // il server può riavviare: riprova da solo (backoff fisso). Dopo 2 fallimenti
+    // consecutivi (es. hosting statico senza server) -> modalità solo.
+    if (wsFails >= 2) startSolo('server non raggiungibile');
+    else setTimeout(connect, 2000);
+  };
+  ws.onopen = () => { wsFails = 0; connected = true; };
+  ws.onerror = () => { connected = false; if (!counted) { counted = true; fail(); } };
   ws.onclose = () => {
     connected = false; ws = null;
-    // il server può riavviare: riprova da solo (backoff fisso, snapshot già riconciliabili)
-    setTimeout(connect, 2000);
+    if (!counted) { counted = true; fail(); }
   };
-  ws.onerror = () => { connected = false; };
   ws.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { return; }
     applySnapshot(d);
   };
 }
 
+/* ---------- modalità solo: la simulazione vive nel browser ----------
+   Avvio: stato salvato in localStorage, altrimenti ?seed= (mondo nuovo) o seed casuale.
+   Loop identico al server (10 tick/s); le view leggono le celle vere direttamente
+   (niente reconcile/interpolate — sono meccanismi del renderer da snapshot). */
+export function startSolo(reason) {
+  if (solo) return;
+  solo = true;
+  connected = false;
+  if (ws) { try { ws.close(); } catch {} ws = null; }
+  if (!loadState()) {
+    const v = urlSeed(location.href);
+    if (v) { setSeed(v); resetSim(); } else seed();
+  }
+  ST.saved = hasSaved();
+  setInterval(() => { if (!ST.paused) runSimTicks((100 / 1000) * ST.speed); }, 100);
+  console.log('[bioma] modalità solo: simulazione locale nel browser' + (reason ? ` (${reason})` : ''));
+}
+
 export function send(cmd) {
+  if (solo) {
+    applyCommand(cmd, soloCtx);
+    if (cmd && (cmd.cmd === 'save' || cmd.cmd === 'reload' || cmd.cmd === 'reset')) ST.saved = hasSaved();
+    return;
+  }
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(cmd));
 }
 
@@ -100,8 +145,10 @@ function applySnapshot(d) {
   for (const ev of (d.fx || [])) fxQueue.push(ev);
 }
 
-/* interpolazione delle posizioni verso il target del server (motion smooth a 60fps) */
+/* interpolazione delle posizioni verso il target del server (motion smooth a 60fps).
+   In modalità solo le celle sono quelle vere: niente interpolazione. */
 export function interpolate(dt) {
+  if (solo) return;
   const a = 1 - Math.pow(0.0005, Math.min(dt, 0.1));
   for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
