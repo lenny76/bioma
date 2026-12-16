@@ -23,7 +23,7 @@ export function saveState() {
       rngState: getRngState(),
       st: {
         simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
-        storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
+        storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
         kills: ST.kills, starved: ST.starved, speed: ST.speed,
         storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       },
@@ -61,7 +61,7 @@ export function loadState() {
     simT: num(st.simT, ST.simT),
     seasonIdx: Math.min(3, Math.max(0, (num(st.seasonIdx, 0) | 0))),   // clamp 0..3 (SEASONS)
     seasonBlend: Math.min(1, Math.max(0, num(st.seasonBlend, 1))),
-    storms: num(st.storms, 0) | 0, generation: num(st.generation, 0) | 0,
+    storms: num(st.storms, 0) | 0, fires: num(st.fires, 0) | 0, generation: num(st.generation, 0) | 0,
     mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
     // compat: save vecchi senza `type` -> tempesta
@@ -77,7 +77,7 @@ export function loadState() {
     ST.followCell = null;          // MAJOR-3: la cellula seguita e' stata distrutta, niente camera fantasma
     if (n.seed) { setSeed(n.seed); ST.seed = getSeed(); }
     ST.simT = n.simT; ST.seasonIdx = n.seasonIdx; ST.seasonBlend = n.seasonBlend;
-    ST.storms = n.storms; ST.generation = n.generation; ST.mutations = n.mutations;
+    ST.storms = n.storms; ST.fires = n.fires; ST.generation = n.generation; ST.mutations = n.mutations;
     ST.kills = n.kills; ST.starved = n.starved; ST.speed = n.speed; ST.storm = n.storm;
     const restore = (src, list) => {
       for (const c of src) {

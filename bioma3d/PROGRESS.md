@@ -1,7 +1,7 @@
 # PROGRESS — Espansione bioma3d (mondo grande + procedurale)
 
 File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
-Ultimo aggiornamento: 2026-12-15.
+Ultimo aggiornamento: 2026-12-16.
 
 ## Obiettivo (visioneconfirmed dall'utente)
 
@@ -24,7 +24,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | **PARZIALE** (cibo instanziato 1700→1 draw call; cellule da fare) |
 | **3. Più specie** | Rete alimentare | da fare |
-| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | da fare |
+| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **PARZIALE** (fuoco FATTO; malattie da fare) |
 
 ## Fase W — Meteo variabile (FATTO)
 
@@ -54,6 +54,36 @@ autunno→pioggia, inverno→temporali. Innescato a `CFG.weather.chance`/s se no
 **Verifiche:** smoke 21/21 · `temp/check-balance.mjs` verde (pred mai 0; min prede scendono
 leggermente perché il meteo aggiunge stress — oscillazione sana) · `temp/check-weather.mjs`
 (13/14/10 eventi su seed 1/7/42, ≥2 tipi diversi) · syntax check 8/8 file.
+
+## Fase 4 — Fuoco (FATTO)
+
+Disturbo ambientale **spaziale** (a differenza del meteo che è globale): `ST.fire = {x, z, r, t, dur}`.
+Più probabile in estate (×1.5) e durante siccità/ondata (×2). Abbassa l'energia delle celle nel
+raggio (`burnDps`) e consuma cibo; le celle più deboli muoiono e **lasciano carcasse** → i
+decompositori ne beneficiano (loop ecologico chiuso).
+
+**Parametri** (`CFG.fire`): chance 0.004/s · durata 8-16s · raggio 60 · burnDps **10** (non 30:
+a 30 il fuoco sterilizzava il raggio e il gate di bilanciamento falliva su seed 1 — predatori=0;
+a 10 muoiono solo le celle sotto ~80-160 energia, come da design "le più deboli") · foodBurn 6/s.
+
+**Modelli toccati:**
+- `state.js`: `fire: null, fires: 0`.
+- `sim.js`: `startFire/fireChanceNow/updateFire/applyFireDamage`; `applyFireDamage` è chiamato
+  **prima** del tick delle celle così una cellula bruciata muore nello stesso tick (carcassa).
+  `resetSim` estingue il fuoco (transiente, non persistito).
+- `scene.js`: `updateFireVis` — nucleo arancione + PointLight pulsante + anello del raggio;
+  ramp-in/out 2s; nascosto se `ST.fire` è null.
+- `main.js`: `updateFireVis(dt)` nel loop.
+- `ui.js` + `index.html`: riga HUD "🔥 Fuochi" (contatore) + "Meteo" mostra anche `🔥 Fuoco`
+  quando attivo; pulsante 🔥 (cmd `fire`); help overlay aggiornato.
+- `server/index.js`: snapshot trasmette `fire` (transiente) e `fires`; comando `fire`;
+  `fires` persistito su disco (come `storms`), il fuoco attivo no.
+- `net.js` / `persistence.js`: riconciliazione/compat — server vecchio senza `fire` → null.
+
+**Verifiche:** smoke 21/21 · `temp/check-fire.mjs` OK (meccanica deterministica: cellula debole
+nel raggio muore→carcassa+starved, cellula identica a 800u sopravvive; occorrenza: 4/6/4 eventi
+su seed 1/7/42 in 840s) · gate balance **6 seed OK** (1/5/7/42/99/256: pred min 2-35, prede sane)
+· server boot pulito · `vite build` verde.
 
 ## Fase 0 — dettaglio
 
@@ -108,8 +138,8 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
 **Verifiche:** smoke 21/21 · `vite build` verde (22 moduli) · syntax check views.js.
 
 ## Note tecniche
-- `temp/` è gitignored (script diagnostici). I tools di balance vivono lì.
-- Il batch ×10 attuale è **non committato** (7 file) + il refactor di Fase 0.
+- `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
+  (check-balance / check-weather / check-fire / tune).
 - SAVE: `server/index.js` scarta save con `v !== 2` (mondo vecchio). Il world-scale
   è cambiato → tenere conto di invalidare/aggiornare il formato save quando serve.
 - Rendering (views.js/scene.js) va adjustato alla scala ×10 nelle fasi 1-2
@@ -121,3 +151,5 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
 - **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
   per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.
 - **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.
+- **Fase 4 (fuoco)** — disturbo ambientale spaziale: brucia celle/cibo nel raggio, morti →
+  carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.

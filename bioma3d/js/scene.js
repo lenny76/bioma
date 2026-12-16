@@ -306,6 +306,36 @@ rainPts.visible = false;
 scene.add(rainPts);
 
 
+/* ---------- fuoco (evento ambientale spaziale): nucleo + luce + anello ---------- */
+const fireCore = new THREE.Mesh(
+  new THREE.SphereGeometry(4, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
+const fireLight = new THREE.PointLight(0xff6a1a, 0, 260, 1.8);
+const fireRing = new THREE.Mesh(
+  new THREE.RingGeometry(CFG.fire.radius * 0.96, CFG.fire.radius, 64),
+  new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+fireRing.rotation.x = -Math.PI / 2;
+fireCore.visible = fireRing.visible = false;
+scene.add(fireCore, fireLight, fireRing);
+
+/* aggiorna il fuoco: ramp-in/out di 2s, pulsazione, posizione sul terreno.
+   Niente fire (ST.fire null) -> tutto nascosto (il reset estingue). */
+export function updateFireVis(dt) {
+  const f = ST.fire;
+  if (!f) { fireCore.visible = fireRing.visible = false; fireLight.intensity = 0; return; }
+  const k = clamp(Math.min(f.t, f.dur - f.t) / 2, 0, 1);      // ramp-in/out
+  const pulse = 0.85 + 0.15 * Math.sin(ST.simT * 9);
+  const y = heightAt(f.x, f.z);
+  fireCore.visible = fireRing.visible = true;
+  fireCore.position.set(f.x, y + 5, f.z);
+  fireCore.scale.setScalar(4 * k * pulse);
+  fireRing.position.set(f.x, y + 0.4, f.z);
+  fireRing.scale.setScalar(k);
+  fireRing.material.opacity = 0.35 * k;
+  fireLight.position.set(f.x, y + 12, f.z);
+  fireLight.intensity = 1200 * k * pulse;
+}
+
 export function updateRain(dt) {
   const sp = stormPower();
   const we = wxNow();

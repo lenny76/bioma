@@ -82,8 +82,11 @@ function applySnapshot(d) {
   ST.speed = st.speed ?? ST.speed;
   ST.storms = st.storms ?? 0; ST.generation = st.generation ?? 0;
   ST.mutations = st.mutations ?? 0; ST.kills = st.kills ?? 0; ST.starved = st.starved ?? 0;
+  ST.fires = st.fires ?? 0;
   ST.seed = st.seed ?? ST.seed;
   ST.storm = st.storm ? { ...st.storm, type: st.storm.type || 'storm' } : null;   // compat: server vecchio senza type
+  // compat: server vecchio senza fire -> null (nessun evento attivo)
+  ST.fire = (st.fire && isFinite(st.fire.t) && isFinite(st.fire.x)) ? { ...st.fire } : null;
   ST.saved = !!st.saved;
   if (d.avg) ST.avg = d.avg;
 

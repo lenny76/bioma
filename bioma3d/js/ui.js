@@ -20,7 +20,12 @@ export function updateHUD() {
   $('stat-kills').textContent = ST.kills;
   $('stat-starve').textContent = ST.starved;
   $('stat-storm').textContent = ST.storms;
-  $('stat-weather').textContent = ST.storm ? (WX_NAME[ST.storm.type] || '⛈️ Tempesta') : 'sereno';
+  $('stat-fire').textContent = ST.fires;
+  // meteo + fuoco: entrambi gli eventi attivi, altrimenti 'sereno'
+  const parts = [];
+  if (ST.storm) parts.push(WX_NAME[ST.storm.type] || '⛈️ Tempesta');
+  if (ST.fire) parts.push('🔥 Fuoco');
+  $('stat-weather').textContent = parts.length ? parts.join(' · ') : 'sereno';
   $('stat-seed').textContent = '🌱 #' + ST.seed;
   // stato del collegamento al server (riferimento in HUD, aggiornato solo al cambio)
   if (lastNet !== connected) {
@@ -243,6 +248,7 @@ export function wireUI() {
   $('btn-food').onclick = () => send({ cmd: 'food' });
   $('btn-pred').onclick = () => send({ cmd: 'pred' });
   $('btn-storm').onclick = () => send({ cmd: 'storm' });
+  $('btn-fire').onclick = () => send({ cmd: 'fire' });
   $('btn-follow').onclick = toggleFollow;
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset

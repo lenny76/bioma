@@ -43,6 +43,16 @@ export const CFG = {
       { storm: 1.5, rain: 0.5, drought: 0.3, heat: 0.0 },  // inverno: temporali
     ],
   },
+  // fuoco (dinamica ambientale spaziale, sim.js): disturbo localizzato che abbassa
+  // l'energia delle celle nel raggio e consuma cibo; le morti lasciano carcasse (dec benefit).
+  // Più probabile in estate/siccità (bias stagionale in sim.js).
+  fire: {
+    chance: 0.004,                // prob/s di innesco quando non c'è fuoco attivo
+    min: 8, max: 16,              // durata in secondi
+    radius: 60,                   // raggio di bruciatura (~3.5% del raggio del mondo ×10)
+    burnDps: 10,                  // energia/s persa dalle celle dentro il raggio (muoiono solo le più deboli)
+    foodBurnPerSec: 6,            // nutrienti consumati per secondo dentro il raggio
+  },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s

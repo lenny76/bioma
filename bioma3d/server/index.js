@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 import { setSeed, getSeed, getRngState, setRngState } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, spawnOnLand, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
-import { sim, resetSim, startStorm } from '../js/sim.js';
+import { sim, resetSim, startStorm, startFire } from '../js/sim.js';
 import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
@@ -34,7 +34,7 @@ function serialize() {
     rngState: getRngState(),
     st: {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
-      storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
+      storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, speed: ST.speed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
     },
@@ -60,7 +60,7 @@ function loadDisk() {
   ST.simT = num(st.simT, ST.simT);
   ST.seasonIdx = Math.min(3, Math.max(0, num(st.seasonIdx, 0) | 0));
   ST.seasonBlend = Math.min(1, Math.max(0, num(st.seasonBlend, 1)));
-  ST.storms = num(st.storms, 0) | 0; ST.generation = num(st.generation, 0) | 0;
+  ST.storms = num(st.storms, 0) | 0; ST.fires = num(st.fires, 0) | 0; ST.generation = num(st.generation, 0) | 0;
   ST.mutations = num(st.mutations, 0) | 0; ST.kills = num(st.kills, 0) | 0; ST.starved = num(st.starved, 0) | 0;
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
   ST.storm = (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
@@ -102,9 +102,11 @@ function snapshot() {
     st: {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
       paused: ST.paused, speed: ST.speed,
-      storms: ST.storms, generation: ST.generation, mutations: ST.mutations,
+      storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, seed: ST.seed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+      // il fuoco è transiente (8-16s): si trasmette ma non si persiste su disco
+      fire: ST.fire ? { x: ST.fire.x, z: ST.fire.z, r: ST.fire.r, t: ST.fire.t, dur: ST.fire.dur } : null,
       saved: fs.existsSync(saveFile),
     },
     avg: ST.avg,
@@ -127,6 +129,7 @@ function applyCommand(m) {
     case 'pause': ST.paused = !!m.v; break;
     case 'speed': if (typeof m.v === 'number' && m.v > 0) ST.speed = m.v; break;
     case 'storm': startStorm(); break;
+    case 'fire': startFire(); break;
     case 'food':
       for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
       break;

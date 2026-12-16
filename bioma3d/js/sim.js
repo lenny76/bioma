@@ -39,6 +39,54 @@ function updateWeather(dt) {
   }
 }
 
+/* fuoco (dinamica ambientale spaziale): disturbo localizzato in un punto, più
+   probabile in estate e durante siccità/ondata. Abbassa l'energia delle celle nel
+   raggio e consuma cibo; le morti (tick successivo) lasciano carcasse -> i
+   decompositori ne beneficiano. ST.fire = {x,z,r,t,dur}. */
+export function startFire() {
+  if (ST.fire) return;
+  const p = spawnOnLand();
+  ST.fire = { x: p.x, z: p.z, r: CFG.fire.radius, t: 0, dur: rand(CFG.fire.min, CFG.fire.max) };
+  ST.fires++;
+}
+function fireChanceNow() {
+  let c = CFG.fire.chance;
+  if (ST.seasonIdx === 1) c *= 1.5;                                  // estate
+  const s = ST.storm;
+  if (s && (s.type === 'drought' || s.type === 'heat')) c *= 2;      // siccità/ondata
+  return c;
+}
+function updateFire(dt) {
+  const f = ST.fire;
+  if (f) {
+    f.t += dt;
+    if (f.t >= f.dur) ST.fire = null;
+  } else if (rng() < fireChanceNow() * dt) {
+    startFire();
+  }
+}
+/* Danno nel raggio: chiamato PRIMA del tick delle celle, cosi' una cellula che
+   scende a <=0 muore nello stesso tick (il tick verifica energy<=0) e la carcassa
+   viene depositata dal loop morte. Brucia anche una frazione di cibo nel raggio. */
+function applyFireDamage(dt) {
+  const f = ST.fire;
+  if (!f) return;
+  const r2 = f.r * f.r;
+  const burn = c => {
+    const dx = c.x - f.x, dz = c.z - f.z;
+    if (dx * dx + dz * dz < r2) c.energy -= CFG.fire.burnDps * dt;
+  };
+  for (const c of preyCells) burn(c);
+  for (const c of predCells) burn(c);
+  for (const c of decCells) burn(c);
+  const burnP = CFG.fire.foodBurnPerSec * dt;          // prob di consumo per cibo nel raggio
+  for (let i = foodList.length - 1; i >= 0; i--) {
+    const fo = foodList[i];
+    const dx = fo.x - f.x, dz = fo.z - f.z;
+    if (dx * dx + dz * dz < r2 && rng() < burnP) { fo.destroy(); foodList.splice(i, 1); }
+  }
+}
+
 /* Stagioni: avanzate dal tempo di simulazione (modello, non view).
    La view (applySeasons in scene.js) si limita a consumare ST.seasonIdx/seasonBlend. */
 export function updateSeason() {
@@ -74,6 +122,7 @@ export function sim(dt) {
   ST.simT += dt;
   updateSeason();          // prima di updateWeather: il meteo pesa il tipo sulla stagione
   updateWeather(dt);
+  updateFire(dt);
   // griglia spaziale ricostruita una volta per tick (entita' mutate sopra)
   gridPrey.rebuild(preyCells);
   gridPred.rebuild(predCells);
@@ -81,6 +130,7 @@ export function sim(dt) {
   gridCarc.rebuild(carcasses);
   spawnFoodIfNeeded(dt);
   updateCarcasses(dt);
+  applyFireDamage(dt);     // prima del tick: le celle bruciate muoiono nello stesso tick
 
   for (let i = preyCells.length - 1; i >= 0; i--) {
     const c = preyCells[i];
@@ -119,6 +169,7 @@ export function resetSim() {
   ST.night = 0;
   ST.seasonIdx = 0; ST.seasonBlend = 1;
   ST.storm = null;
+  ST.fire = null;          // il fuoco è transiente: il reset lo estingue
   ST.seed = getSeed();
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
                              // altrimenti il seed mostrato non riproduce la run

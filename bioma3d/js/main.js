@@ -1,6 +1,6 @@
 // Avvio e loop principale — il client è un RENDERER: la simulazione gira sul server.
 // Il loop locale interpola le posizioni dagli snapshot, renderizza e gestisce camera/UI.
-import { renderer, camera, controls, composer, applyDayNight, applySeasons, updateRain } from './scene.js';
+import { renderer, camera, controls, composer, applyDayNight, applySeasons, updateRain, updateFireVis } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { connect, interpolate } from './net.js';
@@ -24,6 +24,7 @@ function loop(now) {
   applySeasons();
   updateHUD();
   updateRain(dt);
+  updateFireVis(dt);
   updateFollow(dt);
   mmAcc += dt;
   if (mmAcc > 0.15) { mmAcc = 0; drawMinimap(); }
