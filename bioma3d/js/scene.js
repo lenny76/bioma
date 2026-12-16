@@ -21,7 +21,9 @@ export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1b2a);
 // nebbia scala col mondo (×10): con i vecchi 160/420 il mondo intero finiva
 // dentro la nebbia (tutto del colore del cielo = scena "spenta")
-scene.fog = new THREE.Fog(0x0d1b2a, 700, 2600);
+// far spinto oltre l'orizzonte visibile: la saturazione della foschia cade all'orizzonte
+// invece di tagliare il terreno in mezzo alla vista (la "riga" diagonale)
+scene.fog = new THREE.Fog(0x0d1b2a, 1400, 4000);
 
 export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
 camera.position.set(200, 250, 600);
@@ -121,24 +123,39 @@ const cSand = new THREE.Color(0x7a6a4e), cDeep = new THREE.Color(0x274156);
 const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpC = new THREE.Color();
 function seasonPalette(h, s) {
   if (h < WATER_Y - 1) return cDeep;
-  if (h < 0.2) return cSand;
-  if (h < 4) return tmpA.set(s.grass).lerp(tmpB.set(s.grass2), clamp((h - 0.2) / 3.8, 0, 1));
+  // sabbia solo sulla battigia (linea d'acqua -> -0.8) con blend: niente anello/seam
+  // sulla piana interna (che sta a h≈0..1 e deve restare verde)
+  if (h < -0.8) return tmpA.copy(cSand).lerp(tmpB.set(s.grass), clamp((h - (WATER_Y)) / 1.4, 0, 1));
+  if (h < 4) return tmpA.set(s.grass).lerp(tmpB.set(s.grass2), clamp((h + 0.8) / 4.8, 0, 1));
   if (h < 7) return tmpA.set(s.grass2).lerp(tmpB.set(s.rock), clamp((h - 4) / 3, 0, 1));
-  return tmpA.set(s.rock).lerp(tmpB.set(s.snow), clamp((h - 7) / 2.5, 0, 1));
+  // linea della neve per stagione (in inverno scende)
+  return tmpA.set(s.rock).lerp(tmpB.set(s.snow), clamp((h - (s.snowLine ?? 7)) / 2.5, 0, 1));
 }
+const tHash = new Float32Array(tPos.count);   // hash per-vertice: accenti stagionali a chiazze
+for (let i = 0; i < tPos.count; i++) {
+  const v = Math.sin(tPos.getX(i) * 12.9898 + tPos.getZ(i) * 78.233) * 43758.5453;
+  tHash[i] = v - Math.floor(v);
+}
+const tmpD = new THREE.Color();
 function refreshTerrain(sA, sB, t) {
   const col = terrainGeo.attributes.color;
   for (let i = 0; i < tPos.count; i++) {
-    seasonPalette(tHeights[i], sA); tmpC.copy(tmpA);
-    if (t > 0) { seasonPalette(tHeights[i], sB); tmpC.lerp(tmpA, t); }
-    col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
+    const h = tHeights[i], gate = tHash[i];
+    seasonPalette(h, sA); tmpD.copy(tmpA);
+    if (sA.accent && gate > (sA.accentGate ?? 0)) tmpD.lerp(tmpB.set(sA.accent), sA.accentAmt ?? 0.4);
+    if (t > 0) {
+      seasonPalette(h, sB); tmpC.copy(tmpA);
+      if (sB.accent && gate > (sB.accentGate ?? 0)) tmpC.lerp(tmpB.set(sB.accent), sB.accentAmt ?? 0.4);
+      tmpD.lerp(tmpC, t);
+    }
+    col.setXYZ(i, tmpD.r, tmpD.g, tmpD.b);
   }
   col.needsUpdate = true;
 }
 
 /* ---------- mare ---------- */
 const water = new THREE.Mesh(
-  new THREE.CircleGeometry(WORLD * 1.45, 64),
+  new THREE.CircleGeometry(WORLD * 2.45, 96),   // r >= fog far: il bordo del mare resta saturo di foschia (niente linea)
   new THREE.MeshStandardMaterial({ color: 0x1c5a7a, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1, emissive: 0x0a2a3a, emissiveIntensity: 0.5 })
 );
 water.rotation.x = -Math.PI / 2;
@@ -259,7 +276,8 @@ export function applyDayNight() {
   moonMesh.visible = a < 0.05;
   const t1 = clamp((a + 0.18) / 0.18, 0, 1);
   skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
-  if (sp > 0 && we) skyC.lerp(wxSkyC.set(WX_SKY[ST.storm.type] || WX_SKY.storm), sp * (0.3 + dim * 0.55));
+  // il meteo tinge cielo/foschia: di notte attenuato (il terreno non virale al colore del meteo)
+  if (sp > 0 && we) skyC.lerp(wxSkyC.set(WX_SKY[ST.storm.type] || WX_SKY.storm), sp * (0.3 + dim * 0.55) * (1 - ST.night * 0.8));
   scene.background.copy(skyC);
   scene.fog.color.copy(skyC);
   sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * dim * 1.2);

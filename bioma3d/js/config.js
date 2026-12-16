@@ -88,11 +88,13 @@ export const CFG = {
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
   worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza
 };
+// base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
+// non ripingendo l'isola; snowLine abbassa la neve (solo inverno)
 export const SEASONS = [
   { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
   { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
-  { name: '🍂 Autunno',   grass: 0xa8642a, grass2: 0x8a4f22, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0 },
-  { name: '❄️ Inverno',   grass: 0xdde8ee, grass2: 0xc8d6de, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
+  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0 },
+  { name: '❄️ Inverno',   grass: 0xa9b6ae, grass2: 0x93a39b, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, accent: 0xeef4f8, accentGate: 0.6, accentAmt: 0.6, snowLine: 4.5, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
 ];
 
 /* ---------- RNG deterministico (mulberry32, stato serializzabile) ---------- */

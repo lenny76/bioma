@@ -222,6 +222,32 @@ smoke **23/23** · `vite build` verde · screenshot `temp/instancing-view.png` (
 + bloom + panel cellula aperti) · confronto bloom on/off/direct: nessun whiteout su
 SwiftShader dopo il fix del fog.
 
+## Fix "riga" + resa colore terreno (FATTO)
+
+**La "riga in mezzo"** (screenshot utente, notte+heat): diagnosi empirica con repro
+headless (save notte+heat, camera rollata 70° → layout identico) + toggle elementi
+(`temp/repro-line.mjs`, `temp/repro-toggle.mjs`): il marrone è **foschia/cielo**, non
+geometria; la "linea" è il **contorno di saturazione della foschia** visto ad angolo
+rasente, peggiorato dal **seam duro sabbia|erba a h=0.2** sul plateau dell'isola (h≈0..1).
+Fix in `scene.js`:
+- fog `700/2600` → `1400/4000` (saturazione spinta all'orizzonte, niente contorno in vista);
+- disco acqua `WORLD*1.45` → `WORLD*2.45` (il bordo del mare resta saturo di foschia);
+- `seasonPalette`: sabbia **solo sulla battigia** (h < -0.8, blend da WATER_Y su 1.4u) →
+  niente anello/seam sul plateau; erba→grass2→rock→neve con blend.
+
+**Resa colore** (richiesta utente: base verde ma cambia troppo con stagione/notte):
+- base verde **stabile** tutto l'anno; le stagioni agiscono come **accenti a chiazze**:
+  hash per-vertice (`tHash`) + `accent/accentGate/accentAmt` in `SEASONS` (config.js):
+  autunno accenti caldi 0xb0652a (gate 0.55, amt 0.5), inverno erba pallida + neve
+  (`snowLine: 4.5`, gate 0.6, amt 0.6); primavera/estate invariati.
+- tinta meteo attenuata di notte: `×(1 - night*0.8)` (il cielo resta scuro, non vira marrone).
+- notte = variazione di **luminanza**, non di tinta.
+
+**Verifica:** `temp/verify-color.mjs` (4 stati × 2 camere: notte+heat, giorno autunno/
+inverno/sereno; la stagione deriva da `simT` in sim.js, non dal save) → `temp/col-*.png`:
+orizzonte pulito, nessuna linea, accenti visibili. Save utente ripristinato dal backup
+(`temp/world-backup-v2.json`) in `finally` a ogni script.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -246,3 +272,6 @@ SwiftShader dopo il fix del fog.
 - **Fase 4 (malattie)** — contagio cellula-a-cellula: focolai ambientali + propagazione entro il
   senso, decorso guarigione/morte, tint verde, persistito come `i` (no bump versione), comando
   server `disease`, HUD/minimap/pulsante, test meccanica, tuning R0≈1 dopo gate fallito.
+- **Fix visivo** — rimossa la "riga" (fog 1400/4000, disco acqua ×2.45, seam sabbia|erba
+  spostato sulla battigia) + resa colore: base verde stabile, stagioni come accenti a
+  chiazze (tHash gate), tinta meteo attenuata di notte.
