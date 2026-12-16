@@ -133,7 +133,7 @@ function applyCommand(m) {
   switch (m.cmd) {
     case 'pause': ST.paused = !!m.v; break;
     case 'speed': if (typeof m.v === 'number' && m.v > 0) ST.speed = m.v; break;
-    case 'storm': startStorm(); break;
+    case 'storm': startStorm(typeof m.type === 'string' ? m.type : undefined); break;
     case 'fire': startFire(); break;
     case 'disease': startOutbreak(); break;
     case 'food':

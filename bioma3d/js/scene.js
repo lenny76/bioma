@@ -191,16 +191,19 @@ export let leafMat;
 {
   const dummy = new THREE.Object3D();
   leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
+  const TREE_N = 2600;
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), 2600);
-  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, 2600);
+    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), TREE_N);
+  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, TREE_N);
   trunks.castShadow = leaves.castShadow = true;
   let ti = 0;
-  for (let i = 0; i < 40000 && ti < 2600; i++) {
+  // 600k prove: la terra emersa è ~0.6% dell'area (isola bassa, max ~2u) — con
+  // 40k tentativi il loop si esauriva a ~150 alberi; così la cap si riempie davvero.
+  for (let i = 0; i < 600000 && ti < TREE_N; i++) {
     const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
     if (nearRiver(x, z, 30)) continue;
     const h = heightAt(x, z);
-    if (h < 0.5 || h > 6) continue;
+    if (h < 0.3 || h > 6) continue;
     dummy.position.set(x, h + 1.1, z);
     dummy.rotation.y = rand(0, TAU);
     dummy.scale.setScalar(rand(0.8, 1.4));
@@ -302,12 +305,15 @@ export function applySeasons() {
   if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = SEASONS[ST.seasonIdx].name; }
 }
 
-/* ---------- pioggia (evento meteo: solo storm/rain hanno rain > 0) ---------- */
-const RAIN_N = 1500;
+/* ---------- pioggia (evento meteo: solo storm/rain hanno rain > 0) ----------
+   La box di pioggia segue la camera (RAIN_R attorno a camera.x/z), non il mondo:
+   prima era fissa ±160 sull'origine → pioggia visibile solo in quella zona. */
+const RAIN_N = 3000;
+const RAIN_R = 220;
 const rainPos = new Float32Array(RAIN_N * 3);
 const rainVel = new Float32Array(RAIN_N);
 for (let i = 0; i < RAIN_N; i++) {
-  rainPos[i*3] = rand(-160, 160); rainPos[i*3+1] = rand(0, 90); rainPos[i*3+2] = rand(-160, 160);
+  rainPos[i*3] = rand(-RAIN_R, RAIN_R); rainPos[i*3+1] = rand(0, 90); rainPos[i*3+2] = rand(-RAIN_R, RAIN_R);
   rainVel[i] = rand(45, 70);
 }
 const rainGeo = new THREE.BufferGeometry();
@@ -358,11 +364,18 @@ export function updateRain(dt) {
   const w = ST.storm.wind;
   const windK = we.wind / 0.6;                    // tempesta = riferimento (invariata)
   const dx = Math.cos(w) * 8 * sp * windK, dz = Math.sin(w) * 8 * sp * windK;
+  // box di pioggia centrata sulla camera: particelle che escono (vento o
+  // spostamento della camera) oppure toccano il suolo risorgono attorno a essa
+  const cx = camera.position.x, cz = camera.position.z;
   const pos = rainGeo.attributes.position;
   for (let i = 0; i < RAIN_N; i++) {
     let y = pos.getY(i) - rainVel[i] * dt * (0.5 + sp * 0.5);
     let x = pos.getX(i) + dx * dt, z = pos.getZ(i) + dz * dt;
-    if (y < 0) { y = 90; x = rand(-160, 160); z = rand(-160, 160); }
+    if (y < 0 || Math.abs(x - cx) > RAIN_R || Math.abs(z - cz) > RAIN_R) {
+      y = 90;
+      x = cx + rand(-RAIN_R, RAIN_R);
+      z = cz + rand(-RAIN_R, RAIN_R);
+    }
     pos.setXYZ(i, x, y, z);
   }
   pos.needsUpdate = true;

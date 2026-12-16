@@ -284,6 +284,23 @@ debug `window.__bioma`.
 camera sotto una cima → clampata a heightAt+3; sott'acqua con target abbassato a -10
 → WATER_Y+3; drag verso l'orizzonte → sopra il terreno; zero errori JS) · `vite build` verde.
 
+## Vegetazione + pioggia che segue la camera (FATTO)
+Diagnosi (campionamento 57.600 punti, `temp/height-dist.mjs`): il mondo è un'isola
+bassa — **87% mare**, fascia piantabile `[0.5..6]` = **~0,3%** dell'area (terra max ~2u).
+Il loop di piazzamento (40k tentativi, rifiuto casuale) si esauriva a **~150 alberi**
+(cap 2600 mai riempita). Pioggia: box **fissa ±160 sull'origine** del mondo (~0,9%
+dell'area) e non segue la camera → visibile solo in quella zona.
+
+**Fix (`scene.js`):** alberi → 600k prove, fascia `[0.3..6]`, cap 2600 riempita davvero;
+pioggia → `RAIN_N` 1500→3000, box `RAIN_R=220` **centrata sulla camera**: particella che
+esce dal box (vento o spostamento camera) o tocca il suolo risorge attorno a essa.
+**Server:** comando `storm` accetta `type` opzionale (`{cmd:'storm', type:'rain'}`;
+fallback sicuro in `wxNow`).
+
+**Verifiche:** `temp/check-rain-veg.mjs` **6/6** (cap alberi ≥2000 + chiome allineate;
+pioggia visibile con tempesta; centrata sulla camera ≥90%; segue il teletrasporto; zero
+errori JS) · smoke **23/23** · `vite build` verde.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -316,3 +333,6 @@ camera sotto una cima → clampata a heightAt+3; sott'acqua con target abbassato
   isolati; UI/toast/help aggiornati.
 - **Clamp camera** — la telecamera non scende sotto il terreno né sotto il pelo
   dell'acqua (clamp per-frame `y ≥ max(heightAt, WATER_Y) + 3` dopo controls.update()).
+- **Vegetazione & pioggia** — alberi: 600k prove in fascia `[0.3..6]` → cap 2600 riempita
+  (prima ~150, loop esaurito); pioggia: box ±220 che segue la camera, 3000 particelle;
+  comando `storm` con `type` opzionale.
