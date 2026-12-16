@@ -22,7 +22,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
 | **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
 | **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
-| **2. Resa larga scala** | Instancing/ottimizzazione rendering | **PARZIALE** (cibo instanziato 1700→1 draw call; cellule da fare) |
+| **2. Resa larga scala** | Instancing/ottimizzazione rendering | **FATTO** (cellule in 3 InstancedMesh + cibo; picking istanziato; fog ×10 fixato) |
 | **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
 | **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **FATTO** (fuoco + malattie) |
 
@@ -188,23 +188,39 @@ node temp/tune.mjs 2 3 4 5 6 8     # sweep fattori (o TUNE_TOTAL=… per run bre
 node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored)
 ```
 
-## Fase 2 — Resa larga scala (PARZIALE)
+## Fase 2 — Resa larga scala (FATTO)
 
 **Fatto:**
-- `views.js`: cibo → **un solo `InstancedMesh`** (capacità `CFG.maxFood`) invece di ~1700 mesh
-  singole: ~1700 draw call → 1. Pulsazione/rotazione per-food derivate da un phase stabile
-  (`id`) + clock di view (`viewT`), senza stato per-food né voce in viewMap. `frustumCulled=false`
-  (istanze sparse su tutto il mondo). `purgeViews` azzera il count.
-- `spdN` (glow membrana) ri-allineato al mondo ×2: range `[12,60]` invece di `[4,36]`
-  (prima i predatori saturavano a 1).
+- `views.js` riscritto: cellule **interamente instanziate** — 3 `InstancedMesh`
+  (nucleo + membrana + spike) + cibo = **4 mesh** al posto di ~3500 (nuclei/membrane/
+  spike/cibo per cellula). `worldGroup.children`: ~3600 → ~50. Draw call/frame (frame
+  completo ombra+bloom, misurato con `info.autoReset=false`): ~360 vs ~5000 pre.
+- **Nucleo**: `MeshStandardMaterial` + `instanceColor` (diffuse per-istanza) + attributo
+  custom `iEmis` su `nucleusGeo` patchato via `onBeforeCompile` (emissive per-istanza:
+  `instanceColor` non la copre). `customProgramCacheKey` evita collisioni di cache
+  program con gli altri `MeshStandardMaterial`.
+- **Membrana**: `ShaderMaterial` istanziato (three dichiara `instanceMatrix` per
+  InstancedMesh) con `iCol`/`iAlpha` per-istanza; fresnel + pulse `uTime` globale.
+- **Spike**: un solo `InstancedMesh` (`MAX_PRED*12`); matrice cellula × matrice spike
+  locale (`lookAt` come nella creazione originale).
+- **Picking istanziato**: `pickArr[instanceId] → cellula` + `pickCellAt(hit)` in views.js;
+  `ui.js` usa `pickCellAt` nel loop dei hit (fallback legacy `userData.cell`).
+- **Bug finding — boundingSphere cache**: il renderer calcola la `boundingSphere`
+  dell'InstancedMesh al **primo frame (count=0 → sfera vuota r=-1)** e
+  `InstancedMesh.raycast` la ricalcola solo se `null` → picking morto per sempre.
+  Fix: `boundingSphere` statica che copre il mondo (`WORLD*0.75`) sulle 4 mesh.
+- **Bug finding — fog ×10**: `scene.js` aveva `Fog(…, 160, 420)` (tarato per mondo 170):
+  con WORLD 1700 ogni cosa oltre 420u svaniva nel colore cielo (scena "bianca").
+  Fix: `Fog(0x0d1b2a, 700, 2600)`. Preesistente (già nei screenshot del 16/12), non
+  causata dall'instancing.
+- `purgeViews` azzera tutti i count + `pickArr`; `viewMap` ora solo carcasse.
+- `spdN` (glow membrana) ri-allineato al mondo ×2: range `[12,60]`.
 
-**Da fare (resa cellule):** le cellule (~1470, 3-15 mesh ciascuna) sono il collo di bottiglia
-maggior residuo. Instanziare il nucleo richiede colore per-istanza + emissive per-cellula
-(`instanceColor` non copre l'emissive); la membrana è uno `ShaderMaterial` custom **senza
-supporto instancing** → va riscritto lo shader (`instanceMatrix`). Rischioso e non verificabile
-headless (serve WebGL): rimandato a un passo dedicato con test visivo.
-
-**Verifiche:** smoke 21/21 · `vite build` verde (22 moduli) · syntax check views.js.
+**Verifiche:** `temp/check-instancing-vis.mjs` **OK** (children 52, istanze
+[344,344,200,717], calls 360/frame, picking apre #cellpanel, zero errori JS) ·
+smoke **23/23** · `vite build` verde · screenshot `temp/instancing-view.png` (scena
++ bloom + panel cellula aperti) · confronto bloom on/off/direct: nessun whiteout su
+SwiftShader dopo il fix del fog.
 
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
@@ -220,6 +236,9 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
 - **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
   per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.
 - **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.
+- **Fase 2 (completata)** — cellule in 3 InstancedMesh (nucleo+membrana+spike) + cibo:
+  ~3500 mesh → 4; picking istanziato (`pickCellAt`); fix boundingSphere cache (sfera vuota
+  al primo frame uccideva il raycast) e fog ×10 (scena bianca oltre 420u).
 - **Fase 4 (fuoco)** — disturbo ambientale spaziale: brucia celle/cibo nel raggio, morti →
   carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.
 - **Fase 3 (necrofagi)** — quarta specie: mangia solo carcasse fresche (<8s), nicchia separata

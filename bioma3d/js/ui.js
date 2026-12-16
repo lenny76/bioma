@@ -3,6 +3,7 @@ import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
+import { pickCellAt } from './views.js';
 import { send, connected } from './net.js';
 import * as THREE from 'three';
 
@@ -292,9 +293,8 @@ export function wireUI() {
     ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
     const hits = ray.intersectObjects(worldGroup.children, true);
     for (const h of hits) {
-      let o = h.object;
-      while (o && !o.userData.cell) o = o.parent;
-      if (o) { openCellPanel(o.userData.cell); break; }
+      const cell = pickCellAt(h);      // istanziate -> instanceId; legacy -> userData.cell
+      if (cell) { openCellPanel(cell); break; }
     }
   });
 

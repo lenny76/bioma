@@ -1,14 +1,16 @@
 // View: tutto il rendering (three.js). Il modello (entities.js) resta headless.
 // Ogni frame, syncViews(dt):
 //   - drena la coda fx degli eventi visivi (flash burst)
-//   - crea le view mancanti delle entità vive (cellule, cibo, carcasse)
-//   - anima/aggiorna posizione, uniforms, scale
-//   - rimuove ed effettua il dispose delle view di entità morte/scomparse
-// Geometrie/materiali condivisi (mai disposed): nucleus/membrane/spike/food/carcass/flash.
-// Per-entità (disposed al destroy): materiale nucleo e membrana per-cellula, materiale carcassa.
+//   - aggiorna le InstancedMesh (cellule, cibo) e le view singole (carcasse)
+//   - rimuove le view di entità morte/scomparse (carcasse; le cellule sono instanziate)
+// Le cellule sono INTERAMENTE instanziate (fase 2): 3 InstancedMesh (nucleo +
+// membrana + spike) al posto di ~3500 mesh singole con materiali per-cellula
+// (~3500 draw call -> 3, e il shadow pass passa da ~1500 a 1). Dati per-istanza
+// in InstancedBufferAttribute (iEmis/iCol/iAlpha) + instanceColor, riscritti
+// ogni frame (colore base, tint "malato" verde, emissive, alpha notturna).
 import * as THREE from 'three';
-import { CFG, TAU, clamp, rand } from './config.js';
-import { worldGroup, membraneMaterial } from './scene.js';
+import { CFG, TAU, WORLD, clamp, rand, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav } from './config.js';
+import { worldGroup } from './scene.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
@@ -22,63 +24,95 @@ const carcassGeo = new THREE.IcosahedronGeometry(0.7, 0);
 const flashGeo = new THREE.SphereGeometry(0.25, 6, 6);
 const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
 const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 });
-const WHITE = new THREE.Color(0xffffff);          // per il tint della membrana (vedi ensureCellView)
+const WHITE = new THREE.Color(0xffffff);          // schiaritura del colore membrana
 
-/* Cibo: un solo InstancedMesh (fino a maxFood istanze) invece di N mesh singole:
-   ~1700 draw call -> 1. Le variazioni per-food (pulsazione/rotazione) sono derivate
-   da un phase stabile (id) + clock di view, senza stato per-food né viewMap. */
+/* ---------- cellule: instancing (fase 2) ----------
+   Nucleo: MeshStandardMaterial con instanceColor (diffuse, gestito da three)
+   + attributo custom iEmis per l'emissive per-istanza (instanceColor NON
+   copre l'emissive -> patch onBeforeCompile). customProgramCacheKey evita
+   collisioni di cache con gli altri MeshStandardMaterial (stessi define). */
+const MAX_CELLS = MAX_PREY + MAX_PRED + MAX_DEC + MAX_SCav;   // 1550
+
+const nucleusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+nucleusMat.customProgramCacheKey = () => 'bioma-nucleus-inst';
+nucleusMat.onBeforeCompile = shader => {
+  shader.vertexShader = 'attribute vec3 iEmis;\nvarying vec3 vIE;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvIE = iEmis;');
+  shader.fragmentShader = 'varying vec3 vIE;\n' +
+    shader.fragmentShader.replace('#include <emissivemap_fragment>', '\ttotalEmissiveRadiance = vIE;');
+};
+const nucleusInst = new THREE.InstancedMesh(nucleusGeo, nucleusMat, MAX_CELLS);
+nucleusInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+nucleusInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CELLS * 3), 3);
+nucleusInst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+nucleusGeo.setAttribute('iEmis', new THREE.InstancedBufferAttribute(new Float32Array(MAX_CELLS * 3), 3));
+nucleusInst.count = 0;
+nucleusInst.frustumCulled = false;   // istanze sparse su tutto il mondo
+nucleusInst.castShadow = true;
+worldGroup.add(nucleusInst);
+
+/* Membrana: shader custom istanziato. three dichiara gia' `instanceMatrix`
+   nel prefisso vertex per InstancedMesh; colore/alpha per-istanza via iCol/iAlpha. */
+const membraneMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader:
+    'attribute vec3 iCol; attribute float iAlpha; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha;' +
+    'void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0);' +
+    ' vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);' +
+    ' vV = normalize(cameraPosition - wp.xyz); vCol = iCol; vAlpha = iAlpha;' +
+    ' gl_Position = projectionMatrix * viewMatrix * wp; }',
+  fragmentShader:
+    'uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha;' +
+    'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6); float pulse = 0.85+0.15*sin(uTime*2.0);' +
+    ' vec3 col = vCol*(0.25+f*2.4)*pulse; gl_FragColor = vec4(col, vAlpha*(0.18+f*1.5)); }',
+  transparent: true, side: THREE.DoubleSide, depthWrite: false,
+});
+const membraneInst = new THREE.InstancedMesh(membraneGeo, membraneMat, MAX_CELLS);
+membraneInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+membraneGeo.setAttribute('iCol', new THREE.InstancedBufferAttribute(new Float32Array(MAX_CELLS * 3), 3));
+membraneGeo.setAttribute('iAlpha', new THREE.InstancedBufferAttribute(new Float32Array(MAX_CELLS), 1));
+membraneInst.count = 0;
+membraneInst.frustumCulled = false;
+worldGroup.add(membraneInst);
+
+/* Spike: solo predatori (5-12 per cellula, ∝ efficienza) -> un solo InstancedMesh. */
+const spikeInst = new THREE.InstancedMesh(spikeGeo, spikeMat, MAX_PRED * 12);
+spikeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+spikeInst.count = 0;
+spikeInst.frustumCulled = false;
+worldGroup.add(spikeInst);
+
+/* Cibo: un solo InstancedMesh (capacità maxFood) invece di ~1700 mesh singole.
+   Pulsazione/rotazione per-food derivate da un phase stabile (id) + viewT. */
 const foodInst = new THREE.InstancedMesh(foodGeo, foodMat, CFG.maxFood);
 foodInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 foodInst.count = 0;
-foodInst.frustumCulled = false;   // istanze sparse su tutto il mondo: niente culling sul bounding sphere
+foodInst.frustumCulled = false;
 worldGroup.add(foodInst);
-const foodDummy = new THREE.Object3D();
-let viewT = 0;                    // clock di view (pulsazione/rotazione cibo)
+
+/* boundingSphere statico che copre il mondo: il renderer lo calcola da solo al
+   primo frame (count=0 -> sfera vuota r=-1) e InstancedMesh.raycast lo ricalcola
+   solo se null: la sfera vuota in cache uccide il picking per sempre. Con una
+   sfera valida il test in world space passa sempre e decide il test per-istanza. */
+const worldSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), WORLD * 0.75);
+nucleusInst.boundingSphere = worldSphere.clone();
+membraneInst.boundingSphere = worldSphere.clone();
+spikeInst.boundingSphere = worldSphere.clone();
+foodInst.boundingSphere = worldSphere.clone();
+
+const dummy = new THREE.Object3D();        // matrici nucleo/membrana/cibo
+const spikeDummy = new THREE.Object3D();   // spike locali (lookAt senza genitore)
+const tmpM = new THREE.Matrix4();
+const tmpV = new THREE.Vector3();
+const colA = new THREE.Color(), colB = new THREE.Color(), colC = new THREE.Color();
+const pickArr = [];                        // slot istanza -> cellula (picking ui.js)
+let viewT = 0;                             // clock di view (rotazioni/pulsazioni)
 
 /* ---------- stati interni ---------- */
-const viewMap = new Map();      // entità -> handle view
+const viewMap = new Map();      // entità -> handle view (ora solo carcasse)
 let flashes = [];               // gruppi flash attivi
 const flashPool = [];           // gruppi flash riciclati
 
-function ensureCellView(cell) {
-  let h = viewMap.get(cell);
-  if (h) return h;
-  const hue = cell.t.hue;
-  const col = new THREE.Color().setHSL(hue / 360, 0.85, 0.6);
-  const group = new THREE.Group();
-  group.userData.cell = cell;   // il click (ui.js) risale i genitori per trovare la cellula
-  const effN = clamp((cell.t.eff - 0.5) / 2, 0, 1);
-  const nucleus = new THREE.Mesh(nucleusGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 + effN * 1.0, roughness: 0.3 }));
-  nucleus.scale.setScalar(cell.r * 0.45);
-  nucleus.castShadow = true;
-  group.add(nucleus);
-  const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(WHITE, 0.2), cell.isPred ? 0.75 : cell.isScav ? 0.68 : cell.isDec ? 0.6 : 0.55));
-  membrane.scale.setScalar(cell.r);
-  group.add(membrane);
-  // range对齐 al mondo ×2 (speed 12..~60 tipici): prima [4,36] saturava i predatori
-  const spdN = clamp((cell.t.speed - 12) / 48, 0, 1);
-  const memGlow = 0.75 + spdN * 0.9;
-  if (cell.isPred) {
-    // numero e ampiezza degli spike ∝ eff: predatori efficienti più "armati"
-    const nSpikes = 5 + Math.round(effN * 7);          // 5..12
-    const spikeScale = cell.r * 0.16;
-    const spikeHeight = cell.r * (0.45 + effN * 0.4);
-    for (let i = 0; i < nSpikes; i++) {
-      const s = new THREE.Mesh(spikeGeo, spikeMat);
-      s.scale.set(spikeScale, spikeHeight, spikeScale);
-      const a = (i / nSpikes) * TAU;
-      s.position.set(Math.cos(a) * cell.r * 0.9, Math.sin(a * 3) * cell.r * 0.25, Math.sin(a) * cell.r * 0.9);
-      s.lookAt(s.position.clone().multiplyScalar(2));
-      group.add(s);
-    }
-  }
-  worldGroup.add(group);
-  // sick/col: stato infezione + colore base, per il tint verde al contagio
-  // (transizione nel syncViews — anche la guarigione ripristina i colori).
-  h = { type: 'cell', group, nucleus, membrane, memGlow, sick: false, col: col.clone() };
-  viewMap.set(cell, h);
-  return h;
-}
 function ensureCarcassView(k) {
   let h = viewMap.get(k);
   if (h) return h;
@@ -91,14 +125,21 @@ function ensureCarcassView(k) {
 }
 
 function disposeView(h) {
-  if (h.type === 'cell') {
-    worldGroup.remove(h.group);
-    h.nucleus.material.dispose && h.nucleus.material.dispose();
-    if (h.membrane.material && h.membrane.material.dispose) h.membrane.material.dispose();
-  } else if (h.type === 'carcass') {
+  if (h.type === 'carcass') {
     worldGroup.remove(h.mesh);
     h.mesh.material.dispose && h.mesh.material.dispose();
   }
+}
+
+/* Picking (ui.js): i click su InstancedMesh restituiscono instanceId -> cellula.
+   Gli altri oggetti (flash, carcasse) non hanno cellula: il loop dei hit continua. */
+export function pickCellAt(hit) {
+  if (hit.instanceId != null && (hit.object === nucleusInst || hit.object === membraneInst)) {
+    return pickArr[hit.instanceId] || null;
+  }
+  let o = hit.object;
+  while (o && !o.userData.cell) o = o.parent;
+  return o ? o.userData.cell : null;
 }
 
 /* ---------- eventi visivi (flash burst) ---------- */
@@ -159,59 +200,109 @@ function updateFlashes(dt) {
 /* ---------- sync principale ---------- */
 export function syncViews(dt) {
   drainFx();
-  // anime cellule
+  viewT += dt;
+  membraneMat.uniforms.uTime.value = viewT;
+
+  // cellule: matrix + colore + emissive + alpha per istanza (tint malato = verde)
+  const iEmis = nucleusGeo.attributes.iEmis;
+  const iColN = nucleusInst.instanceColor;
+  const iColM = membraneGeo.attributes.iCol;
+  const iAlpha = membraneGeo.attributes.iAlpha;
+  const nightI = 0.9 * (1 + ST.night * 1.6);     // emissive nucleare di notte
+  const nightA = 1 + ST.night * 1.1;             // alpha membrana di notte
+  let ci = 0;
   for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
-      const h = ensureCellView(c);
-      h.group.position.set(c.x, heightAt(c.x, c.z) + c.r * 0.9, c.z);
-      h.group.rotation.y += dt * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8);
-      h.membrane.material.uniforms.uTime.value += dt;
-      h.membrane.material.uniforms.uAlpha.value = (c.isPred ? 0.75 : c.isScav ? 0.68 : c.isDec ? 0.6 : 0.55) * h.memGlow * (1 + ST.night * 1.1);
-      h.nucleus.material.emissiveIntensity = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
-      // tint "malato" (verde) al cambio di stato infezione; ripristino alla guarigione
+      if (ci >= MAX_CELLS) break;
+      const y = heightAt(c.x, c.z) + c.r * 0.9;
+      const rot = viewT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
+      dummy.position.set(c.x, y, c.z);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.setScalar(c.r * 0.45);         // nucleo
+      dummy.updateMatrix();
+      nucleusInst.setMatrixAt(ci, dummy.matrix);
+      dummy.scale.setScalar(c.r);                // membrana
+      dummy.updateMatrix();
+      membraneInst.setMatrixAt(ci, dummy.matrix);
       const sick = c.inf > 0;
-      if (sick !== h.sick) {
-        h.sick = sick;
-        if (sick) {
-          h.nucleus.material.color.setHSL(0.26, 0.95, 0.55);
-          h.nucleus.material.emissive.setHSL(0.26, 0.95, 0.45);
-          h.membrane.material.uniforms.uColor.value.setHSL(0.26, 0.9, 0.55);
-        } else {
-          h.nucleus.material.color.copy(h.col);
-          h.nucleus.material.emissive.copy(h.col);
-          h.membrane.material.uniforms.uColor.value.copy(h.col).lerp(WHITE, 0.2);
-        }
+      if (sick) {
+        colA.setHSL(0.26, 0.95, 0.55);           // nucleo: colore
+        colB.setHSL(0.26, 0.95, 0.45);           // nucleo: emissive
+        colC.setHSL(0.26, 0.9, 0.55);            // membrana
+      } else {
+        colA.setHSL(c.t.hue / 360, 0.85, 0.6);
+        colB.copy(colA);
+        colC.copy(colA).lerp(WHITE, 0.2);
       }
+      iColN.setXYZ(ci, colA.r, colA.g, colA.b);
+      const ei = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * nightI;
+      iEmis.setXYZ(ci, colB.r * ei, colB.g * ei, colB.b * ei);
+      iColM.setXYZ(ci, colC.r, colC.g, colC.b);
+      // glow membrana ∝ velocità (range allineato al mondo ×2: speed 12..~60)
+      const spdN = clamp((c.t.speed - 12) / 48, 0, 1);
+      const baseA = c.isPred ? 0.75 : c.isScav ? 0.68 : c.isDec ? 0.6 : 0.55;
+      iAlpha.setX(ci, baseA * (0.75 + spdN * 0.9) * nightA);
+      pickArr[ci] = c;
+      ci++;
     }
   }
+  nucleusInst.count = membraneInst.count = ci;
+  nucleusInst.instanceMatrix.needsUpdate = true;
+  iColN.needsUpdate = true;
+  iEmis.needsUpdate = true;
+  membraneInst.instanceMatrix.needsUpdate = true;
+  iColM.needsUpdate = true;
+  iAlpha.needsUpdate = true;
+
+  // spike predatori: matrice cellula × matrice spike locale (lookAt come prima)
+  let si = 0;
+  for (const c of predCells) {
+    if (si >= MAX_PRED * 12) break;
+    const effN = clamp((c.t.eff - 0.5) / 2, 0, 1);
+    const nSpikes = 5 + Math.round(effN * 7);          // 5..12
+    const spikeScale = c.r * 0.16;
+    const spikeHeight = c.r * (0.45 + effN * 0.4);
+    dummy.position.set(c.x, heightAt(c.x, c.z) + c.r * 0.9, c.z);
+    dummy.rotation.set(0, viewT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    for (let i = 0; i < nSpikes && si < MAX_PRED * 12; i++) {
+      const a = (i / nSpikes) * TAU;
+      spikeDummy.position.set(Math.cos(a) * c.r * 0.9, Math.sin(a * 3) * c.r * 0.25, Math.sin(a) * c.r * 0.9);
+      spikeDummy.scale.set(spikeScale, spikeHeight, spikeScale);
+      tmpV.copy(spikeDummy.position).multiplyScalar(2);
+      spikeDummy.lookAt(tmpV);
+      spikeDummy.updateMatrix();
+      tmpM.multiplyMatrices(dummy.matrix, spikeDummy.matrix);
+      spikeInst.setMatrixAt(si++, tmpM);
+    }
+  }
+  spikeInst.count = si;
+  spikeInst.instanceMatrix.needsUpdate = true;
+
   // cibo: pulsazione e rotazione via InstancedMesh (una matrix per cibo)
-  viewT += dt;
   let fi = 0;
   for (const f of foodList) {
     if (fi >= CFG.maxFood) break;
     const ph = (f.id * 0.6180339887) % TAU;          // phase stabile per cibo
-    foodDummy.position.set(f.x, f.y, f.z);
-    foodDummy.rotation.set(0, viewT + ph, 0);
-    foodDummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15);
-    foodDummy.updateMatrix();
-    foodInst.setMatrixAt(fi, foodDummy.matrix);
+    dummy.position.set(f.x, f.y, f.z);
+    dummy.rotation.set(0, viewT + ph, 0);
+    dummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15);
+    dummy.updateMatrix();
+    foodInst.setMatrixAt(fi, dummy.matrix);
     fi++;
   }
   foodInst.count = fi;
   foodInst.instanceMatrix.needsUpdate = true;
+
   // carcasse: scala col life
   for (const k of carcasses) {
     const h = ensureCarcassView(k);
     h.mesh.scale.setScalar(Math.max(0.2, 1 - k.life / CFG.carcassLife) * (1 + Math.sin(k.life * 4) * 0.08));
   }
   updateFlashes(dt);
-  // rimuovi le view di entità morte/scomparse
+  // rimuovi le view delle carcasse scomparse (le cellule non hanno più view)
   const alive = new Set();
-  for (const c of preyCells) alive.add(c);
-  for (const c of predCells) alive.add(c);
-  for (const c of decCells) alive.add(c);
-  for (const c of scavCells) alive.add(c);
-  for (const f of foodList) alive.add(f);
   for (const k of carcasses) alive.add(k);
   for (const [ent, h] of viewMap) {
     if (!alive.has(ent)) { disposeView(h); viewMap.delete(ent); }
@@ -222,7 +313,9 @@ export function syncViews(dt) {
 export function purgeViews() {
   for (const [, h] of viewMap) disposeView(h);
   viewMap.clear();
-  foodInst.count = 0;           // cibo istanziato: azzera (niente mesh residue)
+  nucleusInst.count = membraneInst.count = spikeInst.count = 0;
+  foodInst.count = 0;           // azzera le istanze (niente residui)
+  pickArr.length = 0;
   for (const g of flashes) worldGroup.remove(g);
   flashPool.push(...flashes);   // flash riciclati via pool
   flashes = [];

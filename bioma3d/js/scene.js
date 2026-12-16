@@ -19,7 +19,9 @@ app.appendChild(renderer.domElement);
 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1b2a);
-scene.fog = new THREE.Fog(0x0d1b2a, 160, 420);
+// nebbia scala col mondo (×10): con i vecchi 160/420 il mondo intero finiva
+// dentro la nebbia (tutto del colore del cielo = scena "spenta")
+scene.fog = new THREE.Fog(0x0d1b2a, 700, 2600);
 
 export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
 camera.position.set(200, 250, 600);
@@ -215,16 +217,8 @@ export let leafMat;
   scene.add(rocks);
 }
 
-/* ---------- shader membrana (GLSL single-line) ---------- */
-const membraneVert = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }';
-const membraneFrag = 'uniform vec3 uColor; uniform float uAlpha; uniform float uTime; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6); float pulse = 0.85+0.15*sin(uTime*2.0); vec3 col = uColor*(0.25+f*2.4)*pulse; gl_FragColor = vec4(col, uAlpha*(0.18+f*1.5)); }';
-export function membraneMaterial(color, alpha) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uAlpha: { value: alpha }, uTime: { value: 0 } },
-    vertexShader: membraneVert, fragmentShader: membraneFrag,
-    transparent: true, side: THREE.DoubleSide, depthWrite: false,
-  });
-}
+// (il shader della membrana delle cellule è in views.js: ora istanziato, con
+// colore/alpha per-istanza via attributi custom iCol/iAlpha)
 
 export const worldGroup = new THREE.Group();
 scene.add(worldGroup);
