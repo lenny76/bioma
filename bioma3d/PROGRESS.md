@@ -301,6 +301,24 @@ fallback sicuro in `wxNow`).
 pioggia visibile con tempesta; centrata sulla camera ≥90%; segue il teletrasporto; zero
 errori JS) · smoke **23/23** · `vite build` verde.
 
+## Cielo solidale alla camera (FATTO)
+La cupola delle stelle (900 punti su cupola raggio **500**, centrata sull'origine del
+mondo) era **più piccola dell'isola** (~±1580): la camera era già fuori dalla cupola alla
+posizione di partenza (~650 dall'origine) e con `maxDistance 1600` + pan la attraversava —
+stesso problema per il disco solare (~1600-1900 dall'origine) e la luna (~2000-2900).
+Il fog (near 1400) scialava inoltre i corpi celesti lontani.
+
+**Fix:** cielo solidale alla camera — in `applyDayNight` (ora chiamata **dopo**
+`controls.update()` + clamp, con la posizione finale della camera): `stars.position` =
+camera, `sunMesh`/`moonMesh` = camera + offset (si comportano come "infinitamente
+lontani": niente parallasse, la camera li attraversa mai). Cupola raggio 500→**1500**,
+size stelle 1.6→**4.0** (dimensione apparente invariata a distanza 3×), `fog: false` su
+stelle/sole/luna. Le luci (sole/luna = DirectionalLight) restano a direzione mondiale.
+
+**Verifiche:** `temp/check-sky-follow.mjs` **8/8** (cupola centrata sulla camera; raggio
+≥1000; sole/luna/stelle con delta rispetto alla camera **invariato** dopo teletrasporto a
+~4200u dall'origine; zero errori JS) · smoke **23/23** · `vite build` verde.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -336,3 +354,5 @@ errori JS) · smoke **23/23** · `vite build` verde.
 - **Vegetazione & pioggia** — alberi: 600k prove in fascia `[0.3..6]` → cap 2600 riempita
   (prima ~150, loop esaurito); pioggia: box ±220 che segue la camera, 3000 particelle;
   comando `storm` con `type` opzionale.
+- **Cielo** — stelle/sole/luna solidali alla camera (cupola raggio 500→1500, size stelle
+  1.6→4.0, `fog:false` sui celesti); `applyDayNight` spostata dopo i movimenti della camera.

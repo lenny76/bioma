@@ -66,7 +66,7 @@ composer.setSize(innerWidth, innerHeight);
 
 /* ---------- sole, luna e stelle ---------- */
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 16),
-  new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+  new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false }));
 scene.add(sunMesh);
 function makeMoonTexture() {
   const cv = document.createElement('canvas');
@@ -86,20 +86,28 @@ function makeMoonTexture() {
   return tx;
 }
 const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(4.5, 24, 24),
-  new THREE.MeshBasicMaterial({ map: makeMoonTexture() }));
+  new THREE.MeshBasicMaterial({ map: makeMoonTexture(), fog: false }));
 scene.add(moonMesh);
-const starMat = new THREE.PointsMaterial({ color: 0xd8ecff, size: 1.6, transparent: true, opacity: 0, depthWrite: false });
+// Skybox: la cupola segue la camera ogni frame (applyDayNight) — le stelle sono
+// "infinitamente lontane": niente parallasse, la camera non le attraversa mai e
+// la cupola non è legata alla scala dell'isola. Raggio 1500 con fog:false (il
+// fog near=1400 altrimenti le scialla); size 1.6→4.0 per mantenere la dimensione
+// apparente a distanza 3× maggiore.
+const STAR_R = 1500;
+const starMat = new THREE.PointsMaterial({ color: 0xd8ecff, size: 4.0, transparent: true, opacity: 0, depthWrite: false, fog: false });
+let stars;
 {
   const n = 900, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const th = rand(0, TAU), ph = rand(0.05, 1.35);
-    pos[i*3] = Math.cos(th) * Math.sin(ph) * 500;
-    pos[i*3+1] = Math.cos(ph) * 500;
-    pos[i*3+2] = Math.sin(th) * Math.sin(ph) * 500;
+    pos[i*3] = Math.cos(th) * Math.sin(ph) * STAR_R;
+    pos[i*3+1] = Math.cos(ph) * STAR_R;
+    pos[i*3+2] = Math.sin(th) * Math.sin(ph) * STAR_R;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(g, starMat));
+  stars = new THREE.Points(g, starMat);
+  scene.add(stars);
 }
 
 /* ---------- terreno 3D ---------- */
@@ -273,9 +281,13 @@ export function applyDayNight() {
   const we = wxNow();
   const dim = we ? we.sky : 0;                    // 0 sereno -> 0.65 tempesta
   sun.position.set(Math.cos(th) * 0.9 * 1600, a * 1600, 0.35 * 1600);
-  sunMesh.position.copy(sun.position);
+  // cielo solidale alla camera: i dischi visivi (sole, luna, stelle) si pongono
+  // rispetto alla camera — si comportano come "infinitamente lontani", niente
+  // parallasse e la camera li attraversa mai. Le direzioni delle luci
+  // (sun/moonLight, DirectionalLight) restano instead mondane, invariate.
+  sunMesh.position.copy(camera.position).add(sun.position);
   sunMesh.visible = a > -0.15;
-  moonMesh.position.set(-sun.position.x * 1.4, Math.max(800, -sun.position.y * 1.2), -sun.position.z * 1.4);
+  moonMesh.position.set(-sun.position.x * 1.4, Math.max(800, -sun.position.y * 1.2), -sun.position.z * 1.4).add(camera.position);
   moonMesh.visible = a < 0.05;
   const t1 = clamp((a + 0.18) / 0.18, 0, 1);
   skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
@@ -286,6 +298,7 @@ export function applyDayNight() {
   sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * dim * 1.2);
   hemi.intensity = 0.9 * (1 - sp * dim * 0.7);
   moonLight.intensity = ST.night * 0.5;
+  stars.position.copy(camera.position);
   starMat.opacity = ST.night * (1 - sp);
   bloomPass.strength = 0.7 + ST.night * 0.5;
   water.position.y = WATER_Y + Math.sin(ST.simT * 1.5) * 0.15;

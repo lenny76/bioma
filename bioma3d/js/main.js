@@ -28,7 +28,6 @@ function loop(now) {
   updateFPS(raw);
   interpolate(dt);                          // posizioni verso il target del server
   syncViews(dt);
-  applyDayNight();
   applySeasons();
   updateHUD();
   updateRain(dt);
@@ -42,6 +41,8 @@ function loop(now) {
   // corrente a ogni frame, quindi il clamp viene rispettato anche con il damping.
   const groundY = Math.max(heightAt(camera.position.x, camera.position.z), WATER_Y);
   if (camera.position.y < groundY + 3) camera.position.y = groundY + 3;
+  applyDayNight();   // dopo i movimenti della camera: il cielo (sole/luna/stelle)
+                     // è solidale alla posizione finale — niente lag durante i drag
   composer.render();
 }
 requestAnimationFrame(loop);
