@@ -22,6 +22,10 @@ export function updateHUD() {
   $('stat-starve').textContent = ST.starved;
   $('stat-storm').textContent = ST.storms;
   $('stat-fire').textContent = ST.fires;
+  let sick = 0;
+  for (const c of preyCells) if (c.inf > 0) sick++;
+  for (const c of predCells) if (c.inf > 0) sick++;
+  $('stat-sick').textContent = sick;
   // meteo + fuoco: entrambi gli eventi attivi, altrimenti 'sereno'
   const parts = [];
   if (ST.storm) parts.push(WX_NAME[ST.storm.type] || '⛈️ Tempesta');
@@ -166,6 +170,10 @@ export function drawMinimap() {
   dot(predCells, '#ff5d8f', 3);
   dot(decCells, '#c8a050', 3);
   dot(scavCells, '#f08a3c', 3);
+  // malati: puntini verdi sopra prede/predatori infette (stato, non tipo)
+  mctx.fillStyle = '#8aff4a';
+  for (const c of preyCells) if (c.inf > 0) { const [mx, my] = w2m(c); mctx.fillRect(mx - 2, my - 2, 4, 4); }
+  for (const c of predCells) if (c.inf > 0) { const [mx, my] = w2m(c); mctx.fillRect(mx - 2, my - 2, 4, 4); }
   const [cx, cy] = w2m(camera.position);
   mctx.strokeStyle = '#ffffff'; mctx.lineWidth = 1.5;
   mctx.beginPath();
@@ -230,6 +238,7 @@ function renderCellPanel() {
     '<div class="row"><span>dimensione</span><b>' + c.t.size.toFixed(2) + '</b></div>' +
     '<div class="row"><span>senso</span><b>' + c.t.sense.toFixed(0) + '</b></div>' +
     '<div class="row"><span>efficienza</span><b>' + c.t.eff.toFixed(2) + '</b></div>' +
+    (c.inf > 0 ? '<div class="row"><span>🦠 stato</span><b style="color:#8aff4a">infetta</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
     '✕ o ESC per chiudere</div>';
@@ -252,6 +261,7 @@ export function wireUI() {
   $('btn-scav').onclick = () => send({ cmd: 'scav' });
   $('btn-storm').onclick = () => send({ cmd: 'storm' });
   $('btn-fire').onclick = () => send({ cmd: 'fire' });
+  $('btn-disease').onclick = () => send({ cmd: 'disease' });
   $('btn-follow').onclick = toggleFollow;
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset

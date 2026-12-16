@@ -27,10 +27,10 @@ export function saveState() {
         kills: ST.kills, starved: ST.starved, speed: ST.speed,
         storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       },
-      prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
-      pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
-      dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
-      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
+      prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
+      pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
+      dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
+      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
       food: foodList.map(f => ({ x: f.x, z: f.z })),
       carc: carcasses.map(k => ({ x: k.x, z: k.z, life: k.life, hue: k.hue })),
       popHistory: popHistory.slice(),
@@ -85,6 +85,7 @@ export function loadState() {
       for (const c of src) {
         const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
         cell.energy = isFinite(c.e) ? c.e : cell.energy;
+        if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save senza `i` -> 0 = sano)
         if (isFinite(c.h)) cell.heading = c.h;
         list.push(cell);
       }

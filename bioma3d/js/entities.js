@@ -85,6 +85,7 @@ export class Cell {
     this.r = 1.4 * this.t.size;
     this.energy = this.isPred ? CFG.startEnergyPred : this.isScav ? CFG.startEnergyScav : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
+    this.inf = 0;                           // secondi di infezione residui (0 = sano)
     this.cooldown = 0;
     // registrazione nella griglia spaziale in base al kind (MINOR-7):
     // così divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
@@ -142,7 +143,8 @@ export class Cell {
     if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-CFG.headingJitter, CFG.headingJitter);
     const season = SEASONS[ST.seasonIdx];
     const spd = this.t.speed * season.speedMul * panic *
-      (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) * wx.speed;
+      (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) *
+      (this.inf > 0 ? CFG.disease.speedMul : 1) * wx.speed;
     let nx = this.x + Math.cos(this.heading) * spd * dt;
     let nz = this.z + Math.sin(this.heading) * spd * dt;
     if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
@@ -152,7 +154,26 @@ export class Cell {
   tick(dt) {
     const season = SEASONS[ST.seasonIdx];
     this.move(dt);
-    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * dt;
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * (this.inf > 0 ? CFG.disease.decayMul : 1) * dt;
+    // Malattie (fase 4 — dinamica ambientale): contagio tra celle dello stesso tipo
+    // entro il senso (le griglie separano già prey/pred: dec/scav non si infettano).
+    // A fine infezione: guarigione se l'energia basta, altrimenti morte (carcassa
+    // depositata dal loop in sim.js, come per la fame).
+    if (this.inf > 0) {
+      this.inf -= dt;
+      const grid = this.isPred ? gridPred : gridPrey;
+      grid.query(this.x, this.z, this.t.sense, n => {
+        if (n === this || n.dead || n.inf > 0) return;
+        if (rng() < CFG.disease.infectChance * dt) {
+          n.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
+          pushFx('flash', { x: n.x, z: n.z, hue: 95 });
+        }
+      });
+      if (this.inf <= 0) {
+        this.inf = 0;
+        if (this.energy < CFG.disease.recoverE) { this.dead = true; pushFx('flash', { x: this.x, z: this.z, hue: 95 }); }
+      }
+    }
     if (this.isScav) {
       // mangia la carcassa FRESca più vicina entro r+1 (nicchia: solo life < scavFresh;
       // le carcasse vecchie sono dei decompositori -> coesistenza)

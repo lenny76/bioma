@@ -24,7 +24,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | **PARZIALE** (cibo instanziato 1700→1 draw call; cellule da fare) |
 | **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
-| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **PARZIALE** (fuoco FATTO; malattie da fare) |
+| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **FATTO** (fuoco + malattie) |
 
 ## Fase W — Meteo variabile (FATTO)
 
@@ -84,6 +84,46 @@ a 10 muoiono solo le celle sotto ~80-160 energia, come da design "le più deboli
 nel raggio muore→carcassa+starved, cellula identica a 800u sopravvive; occorrenza: 4/6/4 eventi
 su seed 1/7/42 in 840s) · gate balance **6 seed OK** (1/5/7/42/99/256: pred min 2-35, prede sane)
 · server boot pulito · `vite build` verde.
+
+## Fase 4 — Malattie (FATTO)
+
+Contagio **cellula-a-cellula** (a differenza del fuoco che è solo danno d'area): ogni cellula
+di prede/predatori ha un timer `inf` (secondi di infezione residua, 0 = sana). Il malato:
+- consuma energia ×`decayMul` (1.9) e si muove ×`speedMul` (0.75);
+- infetta i vicini sani dello **stesso tipo** entro il senso (`infectChance`/s) — le griglie
+  separano già prey/pred, e dec/scav non si infettano;
+- a fine infezione: **guarisce** se energia ≥ `recoverE` (60), altrimenti **muore** → carcassa
+  (stesso loop del fuoco: decompositori/necrofagi beneficiano).
+
+**Focolai** (epicentro ambientale, come il fuoco): `startOutbreak()` semina `seedCount` (4)
+celle entro `seedRadius` (50) da un punto su terra; innescato a `chance`/s con lo stesso bias
+stagionale del fuoco (estate ×1.5, siccità/ondata ×2).
+
+**Tuning (lezione)**: primo valore `infectChance` 0.25 → R0 ≈ 4 con ~1 vicino sano nel senso:
+l'epidemia **saturava tutte le prede** (malati max ~1290/1300, gate: prede min crollate
+335→130) e su seed 5 i predatori si estinguevano (pred=0 in 10/14 campioni, gate FAIL).
+Abbassato a **0.06** (R0 ≈ 1: epidemia localizzata, muore da sola) + `chance` 0.003→0.0015.
+
+**Persistenza**: infezione serializzata come `i` per cellula (server serialize/snapshot/
+loadDisk + persistence.js save/load). **Niente bump di versione**: i save v3 senza `i`
+ripristinano `inf = 0` (sano). Nessun contatore cumulativo (deliberato: stato write-only).
+
+**Modelli toccati:** config.js (`CFG.disease`) · entities.js (`this.inf`, multipli in
+move/tick, blocco contagio+decorso) · sim.js (`startOutbreak/diseaseChanceNow/updateDisease`,
+chiamata in `sim()` dopo `updateFire`) · views.js (tint verde `hue 0.26` nucleo+membrana al
+cambio di stato, ripristino alla guarigione; `WHITE` condiviso) · ui.js (stat-sick, puntini
+verdi minimap, btn-disease, riga "infetta" nel pannello cellula) · index.html (riga HUD 🦠,
+legenda, pulsante, help overlay) · style.css (`b.sick`/`b.c-sick`; **fix selettori legacy**
+`.prey b`→`b.prey` ecc.: la classe sta sul `<b>` stesso, i vecchi discendenti non matchavano) ·
+server/index.js (campo `i`, comando `disease`) · net.js (proxy `inf`, riconciliazione) ·
+persistence.js (campo `i`, restore).
+
+**Verifiche:** syntax 12/12 · smoke **23/23** (nuovo test: contagio deterministico con
+`infectChance=1`+dt=1, guarigione, morte, decay da infetto) · **gate balance 6 seed OK**
+(1/7/42/5/99/256: prede min 153–366, pred min 1–34 — seed 5 OK con pred min 34 vs 0 col
+valore iniziale; malati max 202–1275 solo info) · server boot v3 · `vite build` verde ·
+verifica visiva client (`temp/check-disease-vis.mjs`: 10 focolai → HUD 144 malati,
+tint verde, zero errori JS).
 
 ## Fase 3 — Necrofagi (FATTO)
 
@@ -184,3 +224,6 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
   carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.
 - **Fase 3 (necrofagi)** — quarta specie: mangia solo carcasse fresche (<8s), nicchia separata
   dai decompositori; save v3, comando server, HUD/minimap/legenda, test meccanica, gate balance.
+- **Fase 4 (malattie)** — contagio cellula-a-cellula: focolai ambientali + propagazione entro il
+  senso, decorso guarigione/morte, tint verde, persistito come `i` (no bump versione), comando
+  server `disease`, HUD/minimap/pulsante, test meccanica, tuning R0≈1 dopo gate fallito.

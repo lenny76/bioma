@@ -40,7 +40,7 @@ function makeCell(s) {
   const isPred = s.k === 'pred', isDec = s.k === 'dec', isScav = s.k === 'scav';
   const t = s.t || {};
   const p = { id: s.id, kind: s.k, isPred, isDec, isScav, x: s.x, z: s.z, tx: s.x, tz: s.z,
-    energy: s.e, heading: s.h, t, dead: false };
+    energy: s.e, inf: s.i || 0, heading: s.h, t, dead: false };
   p.r = 1.4 * (t.size || 1);
   return p;
 }
@@ -54,7 +54,7 @@ function reconcileCells(list, arr, map) {
     seen.add(s.id);
     let p = map.get(s.id);
     if (!p) { p = makeCell(s); map.set(s.id, p); arr.push(p); }
-    else { p.tx = s.x; p.tz = s.z; p.energy = s.e; p.heading = s.h; }
+    else { p.tx = s.x; p.tz = s.z; p.energy = s.e; p.inf = s.i || 0; p.heading = s.h; }
   }
   for (let i = arr.length - 1; i >= 0; i--) {
     if (!seen.has(arr[i].id)) { arr[i].dead = true; map.delete(arr[i].id); arr.splice(i, 1); }

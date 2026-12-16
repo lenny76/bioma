@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 import { setSeed, getSeed, getRngState, setRngState } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, spawnOnLand, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
-import { sim, resetSim, startStorm, startFire } from '../js/sim.js';
+import { sim, resetSim, startStorm, startFire, startOutbreak } from '../js/sim.js';
 import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
@@ -27,7 +27,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 
 /* ---------- persistenza su disco ---------- */
 function serialize() {
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t });
+  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t });
   return {
     v: 3,                       // v3: necrofagi (save v2 scartati -> nuovo seed)
     seed: getSeed(),
@@ -70,6 +70,7 @@ function loadDisk() {
       if (!c || !isFinite(c.x) || !isFinite(c.z)) continue;
       const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
       cell.energy = isFinite(c.e) ? c.e : cell.energy;
+      if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save v3 senza `i` -> 0 = sano)
       if (isFinite(c.h)) cell.heading = c.h;
       if (c.id) { cell.id = c.id; if (c.id > maxId) maxId = c.id; }
       list.push(cell);
@@ -97,7 +98,7 @@ function loadDisk() {
 /* ---------- snapshot per i client ---------- */
 function snapshot() {
   const fx = fxQueue.splice(0, fxQueue.length);   // eventi visivi prodotti dall'ultimo tick
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t });
+  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t });
   return {
     st: {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
@@ -130,6 +131,7 @@ function applyCommand(m) {
     case 'speed': if (typeof m.v === 'number' && m.v > 0) ST.speed = m.v; break;
     case 'storm': startStorm(); break;
     case 'fire': startFire(); break;
+    case 'disease': startOutbreak(); break;
     case 'food':
       for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
       break;

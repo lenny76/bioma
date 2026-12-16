@@ -206,6 +206,39 @@ ok('necrofagi: mangiano solo carcasse FRESche (nicchia separata dai decompositor
   seed();
 });
 
+ok('malattie: contagio tra prede + decorso (guarigione/morte/decay)', () => {
+  clearWorld();
+  ST.storm = null;                        // niente eventi meteo che alterino il decay
+  const D = cfg.CFG.disease;
+  const mk = (x, inf, e) => {
+    const c = new Cell(x, 0, 'prey', { speed: 0.01, size: 2, sense: 200, eff: 1, hue: 160 });
+    c.inf = inf; c.energy = e; preyCells.push(c); return c;
+  };
+  // contagio: infectChance temporaneamente 1 + dt=1 -> probabilità 1: deterministico
+  const oldIC = D.infectChance;
+  D.infectChance = 1;
+  const sick = mk(0, 30, 140);            // infetto, energia alta (sopravvive al tick)
+  const healthy = mk(6, 0, 90);           // sana, entro il senso (200) del malato
+  sick.tick(1);
+  assert.ok(healthy.inf > 0, 'una preda sana vicina deve infettarsi');
+  D.infectChance = oldIC;
+  sick.destroy(); healthy.destroy();      // via dalla griglia: niente interferenze
+  // decay da infetto ~decayMul volte più veloce (celle lontane: nessun contagio)
+  const a = mk(1000, 0, 100), b = mk(1400, 10, 100);
+  for (let i = 0; i < 10; i++) { a.tick(0.1); b.tick(0.1); }
+  assert.ok((100 - b.energy) > (100 - a.energy) * 1.5, 'decay da infetto deve essere maggiore');
+  // guarigione: fine infezione con energia >= recoverE -> viva e inf=0
+  const rec = mk(0, 0.5, 120);
+  rec.tick(0.6);
+  assert.ok(!rec.dead && rec.inf === 0, 'con energia deve guarire (inf=0, viva)');
+  // morte: fine infezione con energia < recoverE -> muore
+  const die = mk(0, 0.5, 20);
+  die.tick(0.6);
+  assert.ok(die.dead, 'senza energia deve morire a fine infezione');
+  // pulizia: risemina il mondo per i test successivi
+  clearWorld(); seed();
+});
+
 ok('MAJOR-1: a cap l\'accumulatore cibo non cresce (niente burst al rilascio)', () => {
   resetSim();
   cfg.setSeed(99);

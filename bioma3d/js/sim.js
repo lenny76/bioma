@@ -3,6 +3,7 @@ import { CFG, rand, rng, TAU, DAY_LEN, SEASON_LEN, clamp, getSeed, setSeed } fro
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
+import { pushFx } from './fx.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
@@ -88,6 +89,41 @@ function applyFireDamage(dt) {
   }
 }
 
+/* malattie (dinamica ambientale): un focolaio (epicentro su terra) infetta poche
+   celle di prede/predatori; il contagio poi si propaga cellula-a-cellula nel tick
+   (entities.js). Stesso bias stagionale del fuoco: più probabile in estate e
+   durante siccità/ondata. Nessun contatore cumulativo: l'infezione vive nella
+   cellula (c.inf, persistito come `i`). */
+export function startOutbreak() {
+  const p = spawnOnLand();
+  const r2 = CFG.disease.seedRadius * CFG.disease.seedRadius;
+  let n = 0;
+  const infectNear = list => {
+    for (const c of list) {
+      if (n >= CFG.disease.seedCount) return;
+      if (c.inf > 0) continue;
+      const dx = c.x - p.x, dz = c.z - p.z;
+      if (dx * dx + dz * dz < r2) {
+        c.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
+        n++;
+        pushFx('flash', { x: c.x, z: c.z, hue: 95 });
+      }
+    }
+  };
+  infectNear(preyCells);
+  infectNear(predCells);
+}
+function diseaseChanceNow() {
+  let c = CFG.disease.chance;
+  if (ST.seasonIdx === 1) c *= 1.5;                                  // estate
+  const s = ST.storm;
+  if (s && (s.type === 'drought' || s.type === 'heat')) c *= 2;      // siccità/ondata
+  return c;
+}
+function updateDisease(dt) {
+  if (rng() < diseaseChanceNow() * dt) startOutbreak();
+}
+
 /* Stagioni: avanzate dal tempo di simulazione (modello, non view).
    La view (applySeasons in scene.js) si limita a consumare ST.seasonIdx/seasonBlend. */
 export function updateSeason() {
@@ -125,6 +161,7 @@ export function sim(dt) {
   updateSeason();          // prima di updateWeather: il meteo pesa il tipo sulla stagione
   updateWeather(dt);
   updateFire(dt);
+  updateDisease(dt);
   // griglia spaziale ricostruita una volta per tick (entita' mutate sopra)
   gridPrey.rebuild(preyCells);
   gridPred.rebuild(predCells);

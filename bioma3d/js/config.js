@@ -53,6 +53,25 @@ export const CFG = {
     burnDps: 10,                  // energia/s persa dalle celle dentro il raggio (muoiono solo le più deboli)
     foodBurnPerSec: 6,            // nutrienti consumati per secondo dentro il raggio
   },
+  // malattie (fase 4 — dinamica ambientale): contagio cellula-a-cellula tra prede e
+  // predatori (solo dello stesso tipo). Il malato consuma energia più in fretta e si
+  // muove piano; a fine infezione guarisce se l'energia basta, altrimenti muore (e la
+  // carcassa va ai decompositori — stesso loop del fuoco). Focolaio = epicentro in un
+  // punto che infetta poche celle; il contagio poi si propaga (entities.js).
+  disease: {
+    chance: 0.0015,             // prob/s di innescare un focolaio (bias stagionale in sim.js)
+    seedCount: 4,               // celle infette per focolaio
+    seedRadius: 50,             // raggio attorno all'epicentro del focolaio
+    // prob/s di infettare un vicino sano entro il senso. Tenuta bassa: con ~1 vicino
+    // sano nel senso e ~20s di infezione, 0.06 dà R0 ≈ 1 (epidemia localizzata).
+    // A 0.25 (primo valore) R0 ≈ 4: saturava TUTTE le prede e su seed 5 i predatori
+    // si estinguevano (gate balance fallito).
+    infectChance: 0.06,
+    durMin: 14, durMax: 24,     // durata dell'infezione (s)
+    decayMul: 1.9,              // decay dell'energia moltiplicato da infetto
+    speedMul: 0.75,             // velocità moltiplicata da infetto
+    recoverE: 60,               // energia a fine infezione per guarire (sotto -> morte)
+  },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s

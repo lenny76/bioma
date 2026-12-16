@@ -22,6 +22,7 @@ const carcassGeo = new THREE.IcosahedronGeometry(0.7, 0);
 const flashGeo = new THREE.SphereGeometry(0.25, 6, 6);
 const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
 const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 });
+const WHITE = new THREE.Color(0xffffff);          // per il tint della membrana (vedi ensureCellView)
 
 /* Cibo: un solo InstancedMesh (fino a maxFood istanze) invece di N mesh singole:
    ~1700 draw call -> 1. Le variazioni per-food (pulsazione/rotazione) sono derivate
@@ -51,7 +52,7 @@ function ensureCellView(cell) {
   nucleus.scale.setScalar(cell.r * 0.45);
   nucleus.castShadow = true;
   group.add(nucleus);
-  const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), cell.isPred ? 0.75 : cell.isScav ? 0.68 : cell.isDec ? 0.6 : 0.55));
+  const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(WHITE, 0.2), cell.isPred ? 0.75 : cell.isScav ? 0.68 : cell.isDec ? 0.6 : 0.55));
   membrane.scale.setScalar(cell.r);
   group.add(membrane);
   // range对齐 al mondo ×2 (speed 12..~60 tipici): prima [4,36] saturava i predatori
@@ -72,7 +73,9 @@ function ensureCellView(cell) {
     }
   }
   worldGroup.add(group);
-  h = { type: 'cell', group, nucleus, membrane, memGlow };
+  // sick/col: stato infezione + colore base, per il tint verde al contagio
+  // (transizione nel syncViews — anche la guarigione ripristina i colori).
+  h = { type: 'cell', group, nucleus, membrane, memGlow, sick: false, col: col.clone() };
   viewMap.set(cell, h);
   return h;
 }
@@ -165,6 +168,20 @@ export function syncViews(dt) {
       h.membrane.material.uniforms.uTime.value += dt;
       h.membrane.material.uniforms.uAlpha.value = (c.isPred ? 0.75 : c.isScav ? 0.68 : c.isDec ? 0.6 : 0.55) * h.memGlow * (1 + ST.night * 1.1);
       h.nucleus.material.emissiveIntensity = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
+      // tint "malato" (verde) al cambio di stato infezione; ripristino alla guarigione
+      const sick = c.inf > 0;
+      if (sick !== h.sick) {
+        h.sick = sick;
+        if (sick) {
+          h.nucleus.material.color.setHSL(0.26, 0.95, 0.55);
+          h.nucleus.material.emissive.setHSL(0.26, 0.95, 0.45);
+          h.membrane.material.uniforms.uColor.value.setHSL(0.26, 0.9, 0.55);
+        } else {
+          h.nucleus.material.color.copy(h.col);
+          h.nucleus.material.emissive.copy(h.col);
+          h.membrane.material.uniforms.uColor.value.copy(h.col).lerp(WHITE, 0.2);
+        }
+      }
     }
   }
   // cibo: pulsazione e rotazione via InstancedMesh (una matrix per cibo)

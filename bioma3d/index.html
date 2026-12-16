@@ -33,6 +33,7 @@
   <div class="row"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
   <div class="row"><span>Eventi meteo</span><b id="stat-storm">0</b></div>
   <div class="row" title="Fuochi avvenuti (disturbo localizzato: brucia celle e cibo nel raggio)"><span>🔥 Fuochi</span><b id="stat-fire">0</b></div>
+  <div class="row" title="Cellule infette: il contagio passa ai vicini entro il senso; a fine infezione guariscono se hanno energia, altrimenti muoiono"><span>🦠 Malati</span><b id="stat-sick" class="sick">0</b></div>
   <div class="row" title="Evento ambientale attivo (effetti su cibo/decay/velocità)"><span>Meteo</span><b id="stat-weather">sereno</b></div>
   <div class="row"><span>FPS</span><b id="stat-fps">–</b></div>
   <div class="row avg" title="Media tratti prede: velocità · efficienza · dimensione"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
@@ -46,6 +47,7 @@
   <div><span class="dot" style="background:#ff5d8f;color:#ff5d8f"></span>predatore — caccia le prede</div>
   <div><span class="dot" style="background:#c8a050;color:#c8a050"></span>decompositore — ricicla i morti</div>
   <div><span class="dot" style="background:#f08a3c;color:#f08a3c"></span>necrofago — carcasse fresche</div>
+  <div><span class="dot" style="background:#8aff4a;color:#8aff4a"></span>malato — contagio in corso (verde)</div>
   <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
   <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = pannello info</div>
 </div>
@@ -75,6 +77,7 @@
   <button id="btn-scav" title="Aggiungi un necrofago">🟠 + Necrofago</button>
   <button id="btn-storm">⛈ Tempesta</button>
   <button id="btn-fire" title="Innesca un fuoco (disturbo localizzato)">🔥 Fuoco</button>
+  <button id="btn-disease" title="Innesca un focolaio (contagio tra prede e predatori)">🦠 Focolaio</button>
   <button id="btn-follow">🎥 Segui</button>
   <button id="btn-save">💾 Salva</button>
   <button id="btn-load">📂 Carica</button>
@@ -92,6 +95,7 @@
     <p><b class="c-scav">🟠 Necrofagi</b> — veloci e con largo senso: trovano le carcasse da lontano e divorano solo quelle <b>fresche</b> (appena morte). I decompositori riciclano anche quelle vecchie: nicchia separata, coesistono competendo sul tempo.</p>
     <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
     <p><b class="c-storm">🔥 Fuochi</b> — disturbi localizzati (più probabili in estate e durante la siccità): bruciano energia e cibo nel raggio; le celle più deboli muoiono e lasciano carcasse per i decompositori. Si può forzare con il pulsante 🔥.</p>
+    <p><b class="c-sick">🦠 Malattie</b> — i focolai infettano prede e predatori in un punto; poi il contagio passa ai vicini entro il senso. Il malato consuma energia più in fretta e si muove piano: a fine infezione guarisce se ha energia, altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e durante siccità/ondata. Pulsante 🦠 per forzarne uno.</p>
   </div>
   <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato (✕ o ESC per chiudere, la simulazione continua) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> risemina il bioma · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
   <button id="btn-close-help">✕ Chiudi</button>
