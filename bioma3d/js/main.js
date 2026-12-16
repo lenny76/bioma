@@ -7,10 +7,11 @@ import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from '
 import { connect, interpolate } from './net.js';
 import { preyCells } from './state.js';
 import { heightAt } from './terrain.js';
+import { WATER_Y } from './config.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, scene, renderer, worldGroup, preyCells, heightAt, composer, bloomPass };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, preyCells, heightAt, composer, bloomPass };
 
 connect();
 wireUI();
@@ -36,6 +37,11 @@ function loop(now) {
   mmAcc += dt;
   if (mmAcc > 0.15) { mmAcc = 0; drawMinimap(); }
   controls.update();
+  // La camera non scende sotto il terreno (né sotto il pelo dell'acqua): clamp
+  // DOPO controls.update() e updateFollow() — OrbitControls riparte dalla posizione
+  // corrente a ogni frame, quindi il clamp viene rispettato anche con il damping.
+  const groundY = Math.max(heightAt(camera.position.x, camera.position.z), WATER_Y);
+  if (camera.position.y < groundY + 3) camera.position.y = groundY + 3;
   composer.render();
 }
 requestAnimationFrame(loop);

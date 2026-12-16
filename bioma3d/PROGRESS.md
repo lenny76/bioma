@@ -271,6 +271,19 @@ BIOMA_DATA: seed URL generato al primo avvio, reset casuale/esplicito + save v3
 immediato, popolazione ripartita, seed URL ignorato con mondo persistito, un solo
 apply per avvio) · smoke **23/23** · `vite build` verde · syntax `server/index.js` ok.
 
+## Clamp camera sotto il terreno (FATTO)
+
+La camera (OrbitControls, `maxPolarAngle 0.49π`) stava sopra il piano del *target* ma
+poteva scendere sotto le cime (pan/zoom/follow, target o offset bassi): clamp per-frame
+in `main.js` **dopo** `controls.update()`/`updateFollow()` — `y ≥ max(heightAt(x,z),
+WATER_Y) + 3`. OrbitControls riparte dalla posizione corrente a ogni frame, quindi il
+clamp è rispettato anche con damping e in follow mode. `controls` aggiunto all'hook
+debug `window.__bioma`.
+
+**Verifiche:** `temp/check-camera-clamp.mjs` **4/4** (server isolato + Chrome headless:
+camera sotto una cima → clampata a heightAt+3; sott'acqua con target abbassato a -10
+→ WATER_Y+3; drag verso l'orizzonte → sopra il terreno; zero errori JS) · `vite build` verde.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -301,3 +314,5 @@ apply per avvio) · smoke **23/23** · `vite build` verde · syntax `server/inde
 - **Seed & restart** — `?seed=` rispettato solo al primo avvio (mondo generato col seed
   scelto); ↺ Reset = nuovo mondo con seed casuale + save immediato; BIOMA_DATA per test
   isolati; UI/toast/help aggiornati.
+- **Clamp camera** — la telecamera non scende sotto il terreno né sotto il pelo
+  dell'acqua (clamp per-frame `y ≥ max(heightAt, WATER_Y) + 3` dopo controls.update()).
