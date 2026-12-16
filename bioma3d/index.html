@@ -26,20 +26,20 @@
   <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>
   <div class="row"><span>🟤 Decompositori</span><b id="stat-dec">0</b></div>
   <div class="row" title="Necrofagi: mangiano solo carcasse fresche (nicchia separata dai decompositori)"><span>🟠 Necrofagi</span><b id="stat-scav" class="scav">0</b></div>
-  <div class="row"><span>Nutrienti</span><b id="stat-food">0</b></div>
-  <div class="row"><span>Generazioni</span><b id="stat-gen">0</b></div>
-  <div class="row"><span>Mutazioni + decomposizione</span><b id="stat-mut">0</b></div>
-  <div class="row"><span>Morti (predazione)</span><b id="stat-kills">0</b></div>
-  <div class="row"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
-  <div class="row"><span>Eventi meteo</span><b id="stat-storm">0</b></div>
-  <div class="row" title="Fuochi avvenuti (disturbo localizzato: brucia celle e cibo nel raggio)"><span>🔥 Fuochi</span><b id="stat-fire">0</b></div>
-  <div class="row" title="Cellule infette: il contagio passa ai vicini entro il senso; a fine infezione guariscono se hanno energia, altrimenti muoiono"><span>🦠 Malati</span><b id="stat-sick" class="sick">0</b></div>
+  <div class="row m-hide"><span>Nutrienti</span><b id="stat-food">0</b></div>
+  <div class="row m-hide"><span>Generazioni</span><b id="stat-gen">0</b></div>
+  <div class="row m-hide"><span>Mutazioni + decomposizione</span><b id="stat-mut">0</b></div>
+  <div class="row m-hide"><span>Morti (predazione)</span><b id="stat-kills">0</b></div>
+  <div class="row m-hide"><span>Morti (fame)</span><b id="stat-starve">0</b></div>
+  <div class="row m-hide"><span>Eventi meteo</span><b id="stat-storm">0</b></div>
+  <div class="row m-hide" title="Fuochi avvenuti (disturbo localizzato: brucia celle e cibo nel raggio)"><span>🔥 Fuochi</span><b id="stat-fire">0</b></div>
+  <div class="row m-hide" title="Cellule infette: il contagio passa ai vicini entro il senso; a fine infezione guariscono se hanno energia, altrimenti muoiono"><span>🦠 Malati</span><b id="stat-sick" class="sick">0</b></div>
   <div class="row" title="Evento ambientale attivo (effetti su cibo/decay/velocità)"><span>Meteo</span><b id="stat-weather">sereno</b></div>
   <div class="row"><span>FPS</span><b id="stat-fps">–</b></div>
-  <div class="row avg" title="Media tratti prede: velocità · efficienza · dimensione"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
-  <div class="row avg" title="Media predatore (velocità · efficienza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
-  <canvas id="spark" width="220" height="46"></canvas>
-  <canvas id="minimap" width="140" height="140"></canvas>
+  <div class="row avg m-hide" title="Media tratti prede: velocità · efficienza · dimensione"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
+  <div class="row avg m-hide" title="Media predatore (velocità · efficienza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
+  <canvas id="spark" class="m-hide" width="220" height="46"></canvas>
+  <canvas id="minimap" class="m-hide" width="140" height="140"></canvas>
 </div>
 
 <div id="legend">
@@ -62,7 +62,7 @@
 <div id="toast"></div>
 
 <div id="bottombar">
-  <div id="hint">trascina per ruotare · rotella per zoom · F = segue · spazio = pausa · Ctrl+S = salva</div>
+  <div id="hint">trascina per ruotare · pizzica o rotella per zoom · due dita = pan</div>
   <div id="controls">
     <button id="btn-pause">⏸ Pausa</button>
   <label>velocità <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1"></label>

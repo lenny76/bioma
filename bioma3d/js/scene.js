@@ -10,8 +10,11 @@ import { heightAt, baseHeight, rivers, nearRiver } from './terrain.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
+// mobile (pointer coarse o schermo piccolo): DPR 1.5 e ombre 1024 — bloom +
+// PCFSoftShadow a DPR 2 costano cari FPS sulle GPU mobili
+const isMobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700;
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -42,7 +45,7 @@ scene.add(hemi);
 export const sun = new THREE.DirectionalLight(0xffe8c0, 2.0);
 sun.position.set(90, 140, 60);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
 sun.shadow.camera.left = -1400; sun.shadow.camera.right = 1400;
 sun.shadow.camera.top = 1400; sun.shadow.camera.bottom = -1400;
 sun.shadow.camera.near = 1;

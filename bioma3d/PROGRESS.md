@@ -319,6 +319,28 @@ stelle/sole/luna. Le luci (sole/luna = DirectionalLight) restano a direzione mon
 ≥1000; sole/luna/stelle con delta rispetto alla camera **invariato** dopo teletrasporto a
 ~4200u dall'origine; zero errori JS) · smoke **23/23** · `vite build` verde.
 
+## Supporto mobile Chrome (FATTO)
+Il touch era già nativo (pointer events + OrbitControls con pinch/pan, `wsUrl`
+protocol-aware), ma il layout da desktop copriva lo schermo: `#controls` (13 bottoni +
+slider + preset) andava in wrap su ~7 righe (~metà viewport a 412px) e i drag/touch
+aterravano sui bottoni invece che sul canvas; HUD con 20 righe + spark + minimap
+occupava troppo; DPR 2 + ombre 2048² + PCFSoft costano cari sulle GPU mobili.
+
+**Fix:** qualità adattiva in `scene.js` (`isMobile` = pointer coarse o schermo <700px:
+DPR cap 1.5, shadow map 1024); media query ≤700px in `style.css` — righe secondarie HUD
+(`.m-hide`) nascoste, HUD compatto, **barra controlli su UNA riga scorrevole
+orizzontale** (`flex-wrap: nowrap; overflow-x: auto`, scrollbar nascosta), target tattili
+più grandi (bottoni 9×13, close 30px), hint.touch ("trascina · pizzica o rotella · due
+dita = pan"); `index.html` — righe secondarie + spark + minimap con `m-hide`, hint
+riscritto per il touch.
+
+**Verifiche:** `temp/check-mobile.mjs` **13/13** (emulazione Pixel 7 412×915 DPR 2.625
+touch: canvas a viewport; HUD <45%; righe secondarie/legend nascoste; DPR ≤1.5;
+controlli su una riga <70px e bottombar <15%; **drag touch ruota la camera** su punto
+canvas verificato; **pinch due dita fa zoom**; tap su Pausa; zero errori JS) · smoke
+**23/23** · `vite build` verde. Caveat: il FPS reale su GPU mobile non è misurabile in
+headless (swiftshader) — la qualità adattiva è la mitigazione.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
@@ -356,3 +378,6 @@ stelle/sole/luna. Le luci (sole/luna = DirectionalLight) restano a direzione mon
   comando `storm` con `type` opzionale.
 - **Cielo** — stelle/sole/luna solidali alla camera (cupola raggio 500→1500, size stelle
   1.6→4.0, `fog:false` sui celesti); `applyDayNight` spostata dopo i movimenti della camera.
+- **Mobile** — qualità adattiva (DPR 1.5 + ombre 1024 su pointer coarse/schermo <700px);
+  HUD compatto con righe secondarie `.m-hide`; barra controlli su una riga scorrevole
+  (prima ~7 righe coprivano metà schermo e rubavano i drag al canvas); hint touch.
