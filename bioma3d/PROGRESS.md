@@ -23,7 +23,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 | **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
 | **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | **PARZIALE** (cibo instanziato 1700→1 draw call; cellule da fare) |
-| **3. Più specie** | Rete alimentare | da fare |
+| **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
 | **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **PARZIALE** (fuoco FATTO; malattie da fare) |
 
 ## Fase W — Meteo variabile (FATTO)
@@ -85,6 +85,35 @@ nel raggio muore→carcassa+starved, cellula identica a 800u sopravvive; occorre
 su seed 1/7/42 in 840s) · gate balance **6 seed OK** (1/5/7/42/99/256: pred min 2-35, prede sane)
 · server boot pulito · `vite build` verde.
 
+## Fase 3 — Necrofagi (FATTO)
+
+Quarta specie (`kind 'scav'`, arancione `#f08a3c`): necrofagi che mangiano **solo carcasse
+fresche** (`life < CFG.scavFresh = 8s`). Nicchia separata dai decompositori (che riciclano
+anche le carcasse vecchie) → coesistenza senza competere sullo stesso pasto. Tratti: i più
+veloci (`speed [28,40]`) e col senso più largo (`[70,110]`, clamp dedicato `senseScav [40,130]`
+perché il clamp globale [24,90] troncherebbe); size `[1.4,2.0]`, eff `[0.8,1.2]`, hue rand(15,35).
+
+**Economia:** startEnergyScav 80 · decayScav 2.4 · scavSplit 140 (cap + divisione) · gain =
+carcassEnergy(50)×eff · MAX_SCav 80 · seed 25 esemplari. I morti **lasciano carcassa** (animali,
+come prede/predatori; i decompositori no). Immigrazione: solo sotto respawnScavBelow=3 **e con
+carcasse presenti** (altrimenti morirebbero subito), rate 0.6/s. Nessuna griglia dedicata:
+nessuno li caccia, loro cercano carcasse via gridCarc (inseguimento filtrato su fresche).
+
+**Modelli toccati:** config.js (parametri) · state.js (scavCells + avg.scavSpeed) · sim.js
+(tick loop con dropCarcass, fuoco brucia anche loro, respawn, medie) · entities.js (isScav,
+trait/energy/grid-insert, move solo carcasse fresche, tick mangia fresche, cap/divide/senseClamp,
+seed 25) · views.js (alpha membrana 0.68, rotazione 1.1, alive set) · ui.js (stat-scav, minimap,
+KIND_LABEL, maxE, btn-scav) · index.html (riga HUD, legenda, pulsante, help overlay) ·
+style.css (`.scav b`, `b.c-scav`) · persistence.js (KINDS + save/load scav) ·
+server/index.js (serialize/snapshot/loadDisk + comando `scav` + **save v:2→v:3**: i save vecchi
+senza la specie vengono scartati → riparte da un nuovo seed) · net.js (map scav, riconciliazione,
+interpolazione).
+
+**Verifiche:** syntax 11/11 · smoke **22/22** (nuovo test meccanica: carcassa fresca mangiata
++energia, carcassa vecchia intatta, decay solo) · gate balance **6 seed OK** (1/7/42/5/99/256:
+prede min 335–815, pred min 1–36, necrofagi min 1–3) · server boot v3 · `vite build` verde ·
+verifica visiva client (HUD 63 necrofagi, legenda/pulsante/minimap ok, zero errori JS).
+
 ## Fase 0 — dettaglio
 
 **Problema:** il batch ×10 non committato estingue i predatori (balance: pred=0
@@ -140,8 +169,8 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
-- SAVE: `server/index.js` scarta save con `v !== 2` (mondo vecchio). Il world-scale
-  è cambiato → tenere conto di invalidare/aggiornare il formato save quando serve.
+- SAVE: `server/index.js` scarta save con `v !== 3` (v2 = mondo senza necrofagi). Ogni nuova
+  specie/meccanica persistente bumpa la versione → save vecchi scartati, riparte da seed nuovo.
 - Rendering (views.js/scene.js) va adjustato alla scala ×10 nelle fasi 1-2
   (camera/ombra già scalate nel batch; tree/rock counts ×10 già fatti).
 
@@ -153,3 +182,5 @@ headless (serve WebGL): rimandato a un passo dedicato con test visivo.
 - **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.
 - **Fase 4 (fuoco)** — disturbo ambientale spaziale: brucia celle/cibo nel raggio, morti →
   carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.
+- **Fase 3 (necrofagi)** — quarta specie: mangia solo carcasse fresche (<8s), nicchia separata
+  dai decompositori; save v3, comando server, HUD/minimap/legenda, test meccanica, gate balance.

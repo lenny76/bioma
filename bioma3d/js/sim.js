@@ -1,6 +1,6 @@
 // Logica di simulazione: tempo, tempeste, cellule, migrazioni, statistiche tratti
 import { CFG, rand, rng, TAU, DAY_LEN, SEASON_LEN, clamp, getSeed, setSeed } from './config.js';
-import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 
@@ -79,6 +79,7 @@ function applyFireDamage(dt) {
   for (const c of preyCells) burn(c);
   for (const c of predCells) burn(c);
   for (const c of decCells) burn(c);
+  for (const c of scavCells) burn(c);
   const burnP = CFG.fire.foodBurnPerSec * dt;          // prob di consumo per cibo nel raggio
   for (let i = foodList.length - 1; i >= 0; i--) {
     const fo = foodList[i];
@@ -116,6 +117,7 @@ export function updateAverages() {
   a.predSpeed = mean(predCells, 'speed');
   a.predEff = mean(predCells, 'eff');
   a.decSpeed = mean(decCells, 'speed');
+  a.scavSpeed = mean(scavCells, 'speed');
 }
 
 export function sim(dt) {
@@ -147,6 +149,12 @@ export function sim(dt) {
     c.tick(dt);
     if (c.dead) { c.destroy(); decCells.splice(i, 1); }
   }
+  // i necrofagi sono animali: anche morti lasciano una carcassa (come prede/predatori)
+  for (let i = scavCells.length - 1; i >= 0; i--) {
+    const c = scavCells[i];
+    c.tick(dt);
+    if (c.dead) { dropCarcass(c); c.destroy(); scavCells.splice(i, 1); }
+  }
 
   // immigrazioni: prey quasi estinte, decompositori solo se c'è cibo morto
   if (preyCells.length < CFG.respawnPreyBelow && rng() < dt * CFG.respawnPreyRate) {
@@ -156,6 +164,11 @@ export function sim(dt) {
   if (decCells.length < CFG.respawnDecBelow && rng() < dt * CFG.respawnDecRate && carcasses.length > 0) {
     const p = spawnOnLand();
     decCells.push(new Cell(p.x, p.z, 'dec'));
+  }
+  // necrofagi: immigrazione solo se c'è carcassa da mangiare (altrimenti morirebbero subito)
+  if (scavCells.length < CFG.respawnScavBelow && rng() < dt * CFG.respawnScavRate && carcasses.length > 0) {
+    const p = spawnOnLand();
+    scavCells.push(new Cell(p.x, p.z, 'scav'));
   }
   // medie tratti ogni ~1s di simulazione
   avgAcc += dt;

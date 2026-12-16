@@ -1,14 +1,14 @@
 // Client di rete: si connette al server di simulazione, riconcilia gli snapshot nel
 // mondo locale (entity con id stabili -> le view non vengono ricreate) e invia comandi.
 // Il client NON simula: le posizioni arrivano dal server e vengono interpolate localmente.
-import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
 
 export let connected = false;
 let ws = null;
 
-const maps = { prey: new Map(), pred: new Map(), dec: new Map(), food: new Map(), carc: new Map() };
+const maps = { prey: new Map(), pred: new Map(), dec: new Map(), scav: new Map(), food: new Map(), carc: new Map() };
 
 export function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -37,9 +37,9 @@ export function send(cmd) {
 
 /* ---------- proxy entità (campi letti dalla view) ---------- */
 function makeCell(s) {
-  const isPred = s.k === 'pred', isDec = s.k === 'dec';
+  const isPred = s.k === 'pred', isDec = s.k === 'dec', isScav = s.k === 'scav';
   const t = s.t || {};
-  const p = { id: s.id, kind: s.k, isPred, isDec, x: s.x, z: s.z, tx: s.x, tz: s.z,
+  const p = { id: s.id, kind: s.k, isPred, isDec, isScav, x: s.x, z: s.z, tx: s.x, tz: s.z,
     energy: s.e, heading: s.h, t, dead: false };
   p.r = 1.4 * (t.size || 1);
   return p;
@@ -93,6 +93,7 @@ function applySnapshot(d) {
   reconcileCells(d.prey || [], preyCells, maps.prey);
   reconcileCells(d.pred || [], predCells, maps.pred);
   reconcileCells(d.dec || [], decCells, maps.dec);
+  reconcileCells(d.scav || [], scavCells, maps.scav);
   reconcileStatic(d.food || [], foodList, maps.food, makeFood);
   reconcileStatic(d.carc || [], carcasses, maps.carc, makeCarc);
 
@@ -102,7 +103,7 @@ function applySnapshot(d) {
 /* interpolazione delle posizioni verso il target del server (motion smooth a 60fps) */
 export function interpolate(dt) {
   const a = 1 - Math.pow(0.0005, Math.min(dt, 0.1));
-  for (const list of [preyCells, predCells, decCells]) {
+  for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
       c.x += (c.tx - c.x) * a;
       c.z += (c.tz - c.z) * a;

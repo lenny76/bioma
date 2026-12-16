@@ -13,7 +13,7 @@ html, body { height: 100%; overflow: hidden; background: #0a1420; font-family: '
 #hud .sub { color: #5d8f88; font-size: 10.5px; margin-bottom: 10px; }
 .row { display: flex; justify-content: space-between; margin: 3px 0; }
 .row b { color: #d7fff5; font-weight: 600; }
-.prey b { color: #7ff5d2; } .pred b { color: #ff7fae; }
+.prey b { color: #7ff5d2; } .pred b { color: #ff7fae; } .scav b { color: #f5a35a; }
 .season b { color: #ffd88a; }
 #hud b.net-ok { color: #7ff5d2; } #hud b.net-bad { color: #ff7fae; }
 #spark { display: block; margin-top: 8px; width: 100%; height: 46px; border-radius: 6px; background: rgba(0,0,0,.35); }
@@ -84,7 +84,7 @@ html, body { height: 100%; overflow: hidden; background: #0a1420; font-family: '
 }
 #overlay .tip { grid-column: 1 / -1; text-align: center; border-style: dashed; }
 #overlay b.c-prey { color: #4df0c0; } #overlay b.c-pred { color: #ff5d8f; }
-#overlay b.c-dec { color: #c8a050; } #overlay b.c-storm { color: #9fc4e8; }
+#overlay b.c-dec { color: #c8a050; } #overlay b.c-scav { color: #f08a3c; } #overlay b.c-storm { color: #9fc4e8; }
 #overlay .tip { color: #7fbfb4; }
 #btn-close-help {
   grid-column: 1 / -1; justify-self: center; margin-top: 2px;

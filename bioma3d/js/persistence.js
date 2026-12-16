@@ -1,11 +1,11 @@
 // Persistenza su localStorage: save/load dello stato della simulazione.
 // Questo modulo non importa three.js direttamente (solo le classi di entities).
-import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { Cell, Food, Carcass, clearWorld } from './entities.js';
 import { setSeed, getSeed, getRngState, setRngState } from './config.js';
 
 const KEY = 'bioma3d.save.v1';
-const KINDS = ['prey', 'pred', 'dec'];
+const KINDS = ['prey', 'pred', 'dec', 'scav'];
 
 function hasStorage() { try { return typeof localStorage !== 'undefined' && localStorage; } catch { return null; } }
 
@@ -30,6 +30,7 @@ export function saveState() {
       prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
       pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
       dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
+      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t })),
       food: foodList.map(f => ({ x: f.x, z: f.z })),
       carc: carcasses.map(k => ({ x: k.x, z: k.z, life: k.life, hue: k.hue })),
       popHistory: popHistory.slice(),
@@ -67,6 +68,7 @@ export function loadState() {
     // compat: save vecchi senza `type` -> tempesta
     storm: (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
     prey: arr(d.prey).filter(okCell), pred: arr(d.pred).filter(okCell), dec: arr(d.dec).filter(okCell),
+    scav: arr(d.scav).filter(okCell),
     food: arr(d.food).filter(f => f && isFinite(f.x) && isFinite(f.z)),
     carc: arr(d.carc).filter(k => k && isFinite(k.x) && isFinite(k.z)),   // carcass assente -> []
     popHistory: arr(d.popHistory).filter(v => typeof v === 'number' && isFinite(v)),
@@ -90,6 +92,7 @@ export function loadState() {
     restore(n.prey, preyCells);
     restore(n.pred, predCells);
     restore(n.dec, decCells);
+    restore(n.scav, scavCells);
     for (const f of n.food) foodList.push(new Food(f.x, f.z));
     for (const k of n.carc) { const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40); c.life = num(k.life, 0); carcasses.push(c); }
     popHistory.push(...n.popHistory);

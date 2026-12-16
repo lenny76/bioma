@@ -1,6 +1,6 @@
 // HUD (statistiche, grafico, mini-mappa), controlli, interazione, camera-follow
 import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
-import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
 import { send, connected } from './net.js';
@@ -14,6 +14,7 @@ export function updateHUD() {
   $('stat-prey').textContent = preyCells.length;
   $('stat-pred').textContent = predCells.length;
   $('stat-dec').textContent = decCells.length;
+  $('stat-scav').textContent = scavCells.length;
   $('stat-food').textContent = foodList.length;
   $('stat-gen').textContent = ST.generation;
   $('stat-mut').textContent = ST.mutations;
@@ -164,6 +165,7 @@ export function drawMinimap() {
   dot(preyCells, '#4df0c0', 3);
   dot(predCells, '#ff5d8f', 3);
   dot(decCells, '#c8a050', 3);
+  dot(scavCells, '#f08a3c', 3);
   const [cx, cy] = w2m(camera.position);
   mctx.strokeStyle = '#ffffff'; mctx.lineWidth = 1.5;
   mctx.beginPath();
@@ -201,7 +203,7 @@ export function updateFollow(dt) {
 
 /* ---------- pannello info cellula (click): riquadro a lato, la sim continua ---------- */
 let panelCell = null, panelAcc = 0;
-const KIND_LABEL = { prey: '🟢 PREDA', pred: '🔴 PREDATORE', dec: '🟤 DECOMPOSITORE' };
+const KIND_LABEL = { prey: '🟢 PREDA', pred: '🔴 PREDATORE', dec: '🟤 DECOMPOSITORE', scav: '🟠 NECROFAGO' };
 // panelAcc = ora: il primo refresh live parte ~250ms dopo l'apertura (niente double-render)
 export function openCellPanel(cell) { panelCell = cell; panelAcc = performance.now(); renderCellPanel(); }
 export function closeCellPanel() { panelCell = null; $('cellpanel').classList.remove('show'); }
@@ -217,7 +219,7 @@ function renderCellPanel() {
       ' · eff ' + c.t.eff.toFixed(2) + '</div>';
     return;
   }
-  const maxE = c.isPred ? CFG.predSplitEnergy : c.isDec ? CFG.decSplit : CFG.splitEnergy;
+  const maxE = c.isPred ? CFG.predSplitEnergy : c.isScav ? CFG.scavSplit : c.isDec ? CFG.decSplit : CFG.splitEnergy;
   const pct = Math.max(0, Math.min(100, (c.energy / maxE) * 100));
   title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',85%,60%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
   const a = ST.avg || {};
@@ -247,6 +249,7 @@ export function wireUI() {
   });
   $('btn-food').onclick = () => send({ cmd: 'food' });
   $('btn-pred').onclick = () => send({ cmd: 'pred' });
+  $('btn-scav').onclick = () => send({ cmd: 'scav' });
   $('btn-storm').onclick = () => send({ cmd: 'storm' });
   $('btn-fire').onclick = () => send({ cmd: 'fire' });
   $('btn-follow').onclick = toggleFollow;

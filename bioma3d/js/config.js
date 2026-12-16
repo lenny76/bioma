@@ -4,25 +4,25 @@ export const WATER_Y = -2.2;
 export const DAY_LEN = 80;        // secondi simulati per un giorno completo
 export const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
 export const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
-export const MAX_PREY = 1300, MAX_PRED = 50, MAX_DEC = 120;
+export const MAX_PREY = 1300, MAX_PRED = 50, MAX_DEC = 120, MAX_SCav = 80;
 export const CFG = {
   foodPerSec: 70, maxFood: 1700,
-  startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70,
-  decayPrey: 2.0, decayPred: 3.2, decayDec: 1.2,
+  startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70, startEnergyScav: 80,
+  decayPrey: 2.0, decayPred: 3.2, decayDec: 1.2, decayScav: 2.4,
   predCooldown: 14,  // secondi minimi tra una divisione e la successiva (predatori)
   predSplitEnergy: 300,   // energia necessaria a un predatore per dividersi (vs 150 prede)
   foodEnergy: 50, preyEnergy: 40, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
-  splitEnergy: 150, decSplit: 120,
+  splitEnergy: 150, decSplit: 120, scavSplit: 140,
   // range dei tratti alla nascita (entities.js) — già scalati ×2 per il mondo ×10.
   // Vincitore del sweep temp/tune.mjs: f=2 è l'unico che tiene l'oscillazione
   // predatore/preda sana su tutti i seed (f≥4 manda i predatori al cap e le prede
   // in crash; f=8 le estingue). Base ×2: speed/sense/size + clamp + fleeSenseBonus.
-  speed: { prey: [24, 32], pred: [32, 44], dec: [12, 20] },
-  sense: { prey: [40, 64], pred: [40, 64], dec: [50, 80] },
-  size:  { prey: [1.8, 2.6], pred: [1.8, 2.6], dec: [1.2, 1.8] },
+  speed: { prey: [24, 32], pred: [32, 44], scav: [28, 40], dec: [12, 20] },
+  sense: { prey: [40, 64], pred: [40, 64], scav: [70, 110], dec: [50, 80] },
+  size:  { prey: [1.8, 2.6], pred: [1.8, 2.6], scav: [1.4, 2.0], dec: [1.2, 1.8] },
   // limiti di mutazione alla divisione (devono scalare coi range sopra, senò
   // i discendenti vengono ri-troncati al vecchio ordine di grandezza)
-  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], size: [1.2, 4.0] },
+  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0] },
   // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
   // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
   // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.
@@ -56,6 +56,10 @@ export const CFG = {
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
+  respawnScavBelow: 3, respawnScavRate: 0.6,    // soglia necrofagi e rate/s (solo se ci sono carcasse)
+  // necrofagi (fase 3 — nuova specie): mangiano solo carcasse FRESche (life < scavFresh);
+  // i decompositori riciclano anche quelle vecchie -> nicchia separata, coesistenza.
+  scavFresh: 8,                                 // secondi in cui una carcassa è "fresca" per i necrofagi
   // carcasse (entities.js)
   maxCarcasses: 30, carcassLife: 25, carcassToFoodChance: 0.5,
   // movimento / fuga (entities.js move)

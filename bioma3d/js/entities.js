@@ -2,10 +2,10 @@
 // Questo modulo è il MODEL: nessuna dipendenza three.js o di scene.js.
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
-import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, rand, rng, TAU, clamp } from './config.js';
+import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav, rand, rng, TAU, clamp } from './config.js';
 import { heightAt, nearRiver } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
-import { ST, preyCells, predCells, decCells, foodList, carcasses, popHistory } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
 
 /* ---------- id entità (stabili per la sincronizzazione server->client) ---------- */
@@ -67,28 +67,30 @@ function wxFx() {
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
-    this.kind = kind;                          // 'prey' | 'pred' | 'dec'
+    this.kind = kind;                          // 'prey' | 'pred' | 'dec' | 'scav'
     this.isPred = kind === 'pred';
     this.isDec = kind === 'dec';
+    this.isScav = kind === 'scav';
     this.x = x; this.z = z;
     this.heading = rand(0, TAU);
     this.t = traits || {};
     if (!this.t.speed) this.t = {
-      speed: rand(...(this.isPred ? CFG.speed.pred : this.isDec ? CFG.speed.dec : CFG.speed.prey)),
-      size: rand(...(this.isDec ? CFG.size.dec : CFG.size.prey)),
-      sense: rand(...(this.isDec ? CFG.sense.dec : CFG.sense.prey)),
+      speed: rand(...(this.isPred ? CFG.speed.pred : this.isScav ? CFG.speed.scav : this.isDec ? CFG.speed.dec : CFG.speed.prey)),
+      size: rand(...(this.isScav ? CFG.size.scav : this.isDec ? CFG.size.dec : CFG.size.prey)),
+      sense: rand(...(this.isScav ? CFG.sense.scav : this.isDec ? CFG.sense.dec : CFG.sense.prey)),
       eff: rand(0.8, 1.2),
-      hue: this.isPred ? rand(330, 350) : this.isDec ? rand(40, 65) : rand(150, 200),
+      hue: this.isPred ? rand(330, 350) : this.isScav ? rand(15, 35) : this.isDec ? rand(40, 65) : rand(150, 200),
       ...traits,
     };
     this.r = 1.4 * this.t.size;
-    this.energy = this.isPred ? CFG.startEnergyPred : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
+    this.energy = this.isPred ? CFG.startEnergyPred : this.isScav ? CFG.startEnergyScav : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
     this.cooldown = 0;
     // registrazione nella griglia spaziale in base al kind (MINOR-7):
     // così divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
+    // (i necrofagi non stanno in griglie: nessuno li caccia, loro cercano carcasse)
     if (this.isPred) gridPred.insert(this);
-    else if (!this.isDec) gridPrey.insert(this);
+    else if (!this.isDec && !this.isScav) gridPrey.insert(this);
   }
   move(dt) {
     let ax = 0, az = 0;
@@ -104,10 +106,11 @@ export class Cell {
       });
       if (this._tgt && best < S) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
       this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
-    } else if (this.isDec) {
+    } else if (this.isDec || this.isScav) {
       let best = Infinity;
       gridCarc.query(this.x, this.z, S, k => {
         if (k.eaten) return;
+        if (this.isScav && k.life >= CFG.scavFresh) return;   // i necrofagi inseguono solo carcasse fresche
         const d = Math.hypot(k.x - this.x, k.z - this.z);
         if (d < best) { best = d; this._tgt = k; }
       });
@@ -149,8 +152,26 @@ export class Cell {
   tick(dt) {
     const season = SEASONS[ST.seasonIdx];
     this.move(dt);
-    this.energy -= (this.isPred ? CFG.decayPred : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * dt;
-    if (this.isDec) {
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * dt;
+    if (this.isScav) {
+      // mangia la carcassa FRESca più vicina entro r+1 (nicchia: solo life < scavFresh;
+      // le carcasse vecchie sono dei decompositori -> coesistenza)
+      let best = null, bd = Infinity;
+      gridCarc.query(this.x, this.z, this.r + 1.0, k => {
+        if (k.eaten || k.life >= CFG.scavFresh) return;
+        const d = Math.hypot(k.x - this.x, k.z - this.z);
+        if (d < this.r + 1.0 && d < bd) { bd = d; best = k; }
+      });
+      if (best) {
+        best.eaten = true;
+        this.energy += CFG.carcassEnergy * this.t.eff;
+        ST.mutations++;
+        pushFx('flash', { x: best.x, z: best.z, hue: 50 });
+        const i = carcasses.indexOf(best);
+        if (i >= 0) carcasses.splice(i, 1);
+        best.destroy();
+      }
+    } else if (this.isDec) {
       // mangia la carcassa più vicina entro r+1 (query su griglia)
       let best = null, bd = Infinity;
       gridCarc.query(this.x, this.z, this.r + 1.0, k => {
@@ -201,17 +222,17 @@ export class Cell {
     // Cap morbido: l'energia non supera mai la soglia di divisione; l'eccesso
     // (prede mangiate con divisione bloccata da cooldown/cap) viene sprecato,
     // altrimenti il predatore accumula centinaia di punti sopra il massimo.
-    const capE = this.isPred ? CFG.predSplitEnergy : this.isDec ? CFG.decSplit : CFG.splitEnergy;
+    const capE = this.isPred ? CFG.predSplitEnergy : this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy;
     if (this.energy > capE) this.energy = capE;
     // Cooldown divisione
     if (this.cooldown > 0) this.cooldown -= dt;
-    const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isDec ? CFG.decSplit : CFG.splitEnergy);
+    const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy);
     if (this.energy >= splitThresh) this.divide();
     if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
   }
   divide() {
-    const list = this.isPred ? predCells : this.isDec ? decCells : preyCells;
-    const cap = this.isPred ? MAX_PRED : this.isDec ? MAX_DEC : MAX_PREY;
+    const list = this.isPred ? predCells : this.isScav ? scavCells : this.isDec ? decCells : preyCells;
+    const cap = this.isPred ? MAX_PRED : this.isScav ? MAX_SCav : this.isDec ? MAX_DEC : MAX_PREY;
     if (list.length >= cap) { this.energy *= 0.995; return; }
     // i predatori hanno un cooldown tra divisioni: la dinamica, non il cap,
     // bilancia l'ecosistema (vedi TODO item 1)
@@ -224,7 +245,7 @@ export class Cell {
     const child = new Cell(this.x + rand(-2, 2), this.z + rand(-2, 2), this.kind, {
       speed: clamp(this.t.speed * (1 + mut()), ...(this.isDec ? CFG.clamp.speed.dec : CFG.clamp.speed.other)),
       size: clamp(this.t.size * (1 + mut()), ...CFG.clamp.size),
-      sense: clamp(this.t.sense * (1 + mut()), ...CFG.clamp.sense),
+      sense: clamp(this.t.sense * (1 + mut()), ...(this.isScav ? CFG.clamp.senseScav : CFG.clamp.sense)),
       eff: clamp(this.t.eff * (1 + mut()), 0.5, 2.5),
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
@@ -235,7 +256,7 @@ export class Cell {
   destroy() {
     // deregistrazione dalla griglia (MINOR-7): la cellula non deve più essere bersaglio
     if (this.isPred) gridPred.remove(this);
-    else if (!this.isDec) gridPrey.remove(this);
+    else if (!this.isDec && !this.isScav) gridPrey.remove(this);
     this.dead = true;
   }
 }
@@ -266,9 +287,10 @@ export function clearWorld() {
   for (const c of preyCells) c.destroy();
   for (const c of predCells) c.destroy();
   for (const c of decCells) c.destroy();
+  for (const c of scavCells) c.destroy();
   for (const f of foodList) f.destroy();
   for (const k of carcasses) k.destroy();
-  preyCells.length = 0; predCells.length = 0; decCells.length = 0;
+  preyCells.length = 0; predCells.length = 0; decCells.length = 0; scavCells.length = 0;
   foodList.length = 0; carcasses.length = 0;
   fxQueue.length = 0;                        // svuota gli eventi visivi in sospeso
   ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0;
@@ -279,5 +301,6 @@ export function seed() {
   for (let i = 0; i < 140; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, 'prey')); }
   for (let i = 0; i < 30; i++) { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); }
   for (let i = 0; i < 40; i++) { const p = spawnOnLand(); decCells.push(new Cell(p.x, p.z, 'dec')); }
+  for (let i = 0; i < 25; i++) { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); }
   for (let i = 0; i < 600; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
 }

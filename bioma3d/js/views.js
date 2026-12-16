@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, rand } from './config.js';
 import { worldGroup, membraneMaterial } from './scene.js';
-import { ST, preyCells, predCells, decCells, foodList, carcasses } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
 
@@ -51,7 +51,7 @@ function ensureCellView(cell) {
   nucleus.scale.setScalar(cell.r * 0.45);
   nucleus.castShadow = true;
   group.add(nucleus);
-  const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), cell.isPred ? 0.75 : cell.isDec ? 0.6 : 0.55));
+  const membrane = new THREE.Mesh(membraneGeo, membraneMaterial(col.clone().lerp(new THREE.Color(0xffffff), 0.2), cell.isPred ? 0.75 : cell.isScav ? 0.68 : cell.isDec ? 0.6 : 0.55));
   membrane.scale.setScalar(cell.r);
   group.add(membrane);
   // range对齐 al mondo ×2 (speed 12..~60 tipici): prima [4,36] saturava i predatori
@@ -157,13 +157,13 @@ function updateFlashes(dt) {
 export function syncViews(dt) {
   drainFx();
   // anime cellule
-  for (const list of [preyCells, predCells, decCells]) {
+  for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
       const h = ensureCellView(c);
       h.group.position.set(c.x, heightAt(c.x, c.z) + c.r * 0.9, c.z);
-      h.group.rotation.y += dt * (c.isPred ? 1.5 : 0.8);
+      h.group.rotation.y += dt * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8);
       h.membrane.material.uniforms.uTime.value += dt;
-      h.membrane.material.uniforms.uAlpha.value = (c.isPred ? 0.75 : c.isDec ? 0.6 : 0.55) * h.memGlow * (1 + ST.night * 1.1);
+      h.membrane.material.uniforms.uAlpha.value = (c.isPred ? 0.75 : c.isScav ? 0.68 : c.isDec ? 0.6 : 0.55) * h.memGlow * (1 + ST.night * 1.1);
       h.nucleus.material.emissiveIntensity = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * (0.9 * (1 + ST.night * 1.6));
     }
   }
@@ -193,6 +193,7 @@ export function syncViews(dt) {
   for (const c of preyCells) alive.add(c);
   for (const c of predCells) alive.add(c);
   for (const c of decCells) alive.add(c);
+  for (const c of scavCells) alive.add(c);
   for (const f of foodList) alive.add(f);
   for (const k of carcasses) alive.add(k);
   for (const [ent, h] of viewMap) {

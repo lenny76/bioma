@@ -25,6 +25,7 @@
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
   <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>
   <div class="row"><span>🟤 Decompositori</span><b id="stat-dec">0</b></div>
+  <div class="row" title="Necrofagi: mangiano solo carcasse fresche (nicchia separata dai decompositori)"><span>🟠 Necrofagi</span><b id="stat-scav" class="scav">0</b></div>
   <div class="row"><span>Nutrienti</span><b id="stat-food">0</b></div>
   <div class="row"><span>Generazioni</span><b id="stat-gen">0</b></div>
   <div class="row"><span>Mutazioni + decomposizione</span><b id="stat-mut">0</b></div>
@@ -44,6 +45,7 @@
   <div><span class="dot" style="background:#4df0c0;color:#4df0c0"></span>prede — mangiano nutrienti</div>
   <div><span class="dot" style="background:#ff5d8f;color:#ff5d8f"></span>predatore — caccia le prede</div>
   <div><span class="dot" style="background:#c8a050;color:#c8a050"></span>decompositore — ricicla i morti</div>
+  <div><span class="dot" style="background:#f08a3c;color:#f08a3c"></span>necrofago — carcasse fresche</div>
   <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
   <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = pannello info</div>
 </div>
@@ -70,6 +72,7 @@
   </span>
   <button id="btn-food">☄ Pioggia</button>
   <button id="btn-pred">🔴 + Predatore</button>
+  <button id="btn-scav" title="Aggiungi un necrofago">🟠 + Necrofago</button>
   <button id="btn-storm">⛈ Tempesta</button>
   <button id="btn-fire" title="Innesca un fuoco (disturbo localizzato)">🔥 Fuoco</button>
   <button id="btn-follow">🎥 Segui</button>
@@ -86,6 +89,7 @@
     <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
     <p><b class="c-pred">🔴 Predatori</b> — più veloci, ma muoiono di fame se non cacciano. Una preda = +50 energia. Anche loro si dividono (max 10).</p>
     <p><b class="c-dec">🟤 Decompositori</b> — riciclano i morti: ogni cellula caduca lascia una carcassa che possono mangiare (+50 energia). Se non la consumano, dopo 25s i nutrienti tornano nel terreno come cibo.</p>
+    <p><b class="c-scav">🟠 Necrofagi</b> — veloci e con largo senso: trovano le carcasse da lontano e divorano solo quelle <b>fresche</b> (appena morte). I decompositori riciclano anche quelle vecchie: nicchia separata, coesistono competendo sul tempo.</p>
     <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
     <p><b class="c-storm">🔥 Fuochi</b> — disturbi localizzati (più probabili in estate e durante la siccità): bruciano energia e cibo nel raggio; le celle più deboli muoiono e lasciano carcasse per i decompositori. Si può forzare con il pulsante 🔥.</p>
   </div>

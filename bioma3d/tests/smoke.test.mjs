@@ -111,7 +111,7 @@ ok('urlSeed: uint32 max accettato', () => {
 
 /* ---------- 3. modello puro (nessun three/scene) ---------- */
 console.log('modello puro');
-const { ST, preyCells, predCells, decCells, foodList, carcasses } = await import(pathToFileURL(path.join(root, 'js/state.js')).href);
+const { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } = await import(pathToFileURL(path.join(root, 'js/state.js')).href);
 const { gridPrey, gridPred, gridFood, gridCarc } = await import(pathToFileURL(path.join(root, 'js/grid.js')).href);
 const { Cell, Food, Carcass, seed, spawnFoodIfNeeded, clearWorld } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
 const { sim, resetSim, updateAverages } = await import(pathToFileURL(path.join(root, 'js/sim.js')).href);
@@ -152,7 +152,7 @@ ok('pushFx: gli eventi flash entrano in fxQueue', () => {
 console.log('simulazione headless (300 tick)');
 ok('seed iniziale: popolazioni presenti', () => {
   resetSim();
-  assert.ok(preyCells.length > 0 && predCells.length > 0 && decCells.length > 0);
+  assert.ok(preyCells.length > 0 && predCells.length > 0 && decCells.length > 0 && scavCells.length > 0);
   assert.ok(foodList.length > 0);
 });
 ok('300 tick senza crash, popolazione > 0', () => {
@@ -173,9 +173,37 @@ ok('griglia coerente con le prede', () => {
 });
 ok('media tratti aggiornata (ST.avg)', () => {
   updateAverages();
-  for (const k of ['preySpeed', 'preyEff', 'preySize', 'predSpeed', 'predEff', 'decSpeed']) {
+  for (const k of ['preySpeed', 'preyEff', 'preySize', 'predSpeed', 'predEff', 'decSpeed', 'scavSpeed']) {
     assert.ok(typeof ST.avg[k] === 'number' && isFinite(ST.avg[k]), 'ST.avg.' + k + ' non numerica');
   }
+});
+
+ok('necrofagi: mangiano solo carcasse FRESche (nicchia separata dai decompositori)', () => {
+  clearWorld();
+  ST.storm = null;                       // niente eventi meteo che alterino il decay
+  const scav = new Cell(0, 0, 'scav', { speed: 0.01, size: 2, sense: 200, eff: 1, hue: 25 });
+  scavCells.push(scav);
+  const e0 = scav.energy;
+  // carcassa FRESca (life=0) a distanza 2 (< r+1): deve essere mangiata
+  const fresh = new Carcass(2, 0, 40);
+  carcasses.push(fresh);
+  gridCarc.rebuild(carcasses);
+  scav.tick(1 / 30);
+  assert.ok(fresh.eaten, 'carcassa fresca deve essere mangiata');
+  assert.ok(scav.energy >= e0 + cfg.CFG.carcassEnergy * scav.t.eff - 1, 'energia deve salire col pasto');
+  assert.ok(carcasses.length === 0, 'carcassa mangiata rimossa dalla lista');
+  // carcassa VECCHIA (life > scavFresh): i necrofagi non la toccano (è dei decompositori)
+  const e1 = scav.energy;
+  const old = new Carcass(500, 0, 40);
+  old.life = cfg.CFG.scavFresh + 5;
+  carcasses.push(old);
+  gridCarc.rebuild(carcasses);
+  scav.tick(1 / 30);
+  assert.ok(!old.eaten, 'carcassa vecchia non va mangiata dai necrofagi');
+  assert.ok(scav.energy < e1, 'senza pasto l\'energia scende solo per decay');
+  old.destroy();
+  // pulizia: risemina il mondo per i test successivi
+  seed();
 });
 
 ok('MAJOR-1: a cap l\'accumulatore cibo non cresce (niente burst al rilascio)', () => {
@@ -194,15 +222,16 @@ console.log('persistence.js');
 const { saveState, loadState, hasSaved } = await import(pathToFileURL(path.join(root, 'js/persistence.js')).href);
 ok('save/load round-trip', () => {
   assert.ok(hasSaved() === false || typeof hasSaved() === 'boolean');
-  const np = preyCells.length, nd = decCells.length, nf = foodList.length;
+  const np = preyCells.length, nd = decCells.length, ns = scavCells.length, nf = foodList.length;
   const seedBefore = cfg.getSeed();
   saveState();
   assert.ok(hasSaved(), 'dopo save deve esserci un salvataggio');
   // corrompiamo le popolazioni e ricarichiamo
-  preyCells.length = 0; decCells.length = 0; foodList.length = 0;
+  preyCells.length = 0; decCells.length = 0; scavCells.length = 0; foodList.length = 0;
   assert.ok(loadState() === true, 'loadState deve ritornare true');
   assert.strictEqual(preyCells.length, np);
   assert.strictEqual(decCells.length, nd);
+  assert.strictEqual(scavCells.length, ns);
   assert.strictEqual(foodList.length, nf);
   assert.strictEqual(cfg.getSeed(), seedBefore);
 });

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 import { setSeed, getSeed, getRngState, setRngState } from '../js/config.js';
-import { ST, preyCells, predCells, decCells, foodList, carcasses } from '../js/state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, spawnOnLand, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { sim, resetSim, startStorm, startFire } from '../js/sim.js';
 import { fxQueue } from '../js/fx.js';
@@ -29,7 +29,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 function serialize() {
   const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, h: c.heading, t: c.t });
   return {
-    v: 2,
+    v: 3,                       // v3: necrofagi (save v2 scartati -> nuovo seed)
     seed: getSeed(),
     rngState: getRngState(),
     st: {
@@ -38,7 +38,7 @@ function serialize() {
       kills: ST.kills, starved: ST.starved, speed: ST.speed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
     },
-    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell),
+    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell), scav: scavCells.map(cell),
     food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
     carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
   };
@@ -52,7 +52,7 @@ function loadDisk() {
   let d;
   try { d = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st) return false;
-  if (d.v !== 2) return false;                 // save di una versione precedente (es. mondo più piccolo): lo scarta
+  if (d.v !== 3) return false;                 // save di una versione precedente (mondo più piccolo / senza necrofagi): lo scarta
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const st = d.st;
   clearWorld();
@@ -75,7 +75,7 @@ function loadDisk() {
       list.push(cell);
     }
   };
-  restore(d.prey, preyCells); restore(d.pred, predCells); restore(d.dec, decCells);
+  restore(d.prey, preyCells); restore(d.pred, predCells); restore(d.dec, decCells); restore(d.scav, scavCells);
   for (const f of (Array.isArray(d.food) ? d.food : [])) {
     if (!f || !isFinite(f.x) || !isFinite(f.z)) continue;
     const food = new Food(f.x, f.z);
@@ -110,7 +110,7 @@ function snapshot() {
       saved: fs.existsSync(saveFile),
     },
     avg: ST.avg,
-    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell),
+    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell), scav: scavCells.map(cell),
     food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
     carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
     fx,
@@ -134,6 +134,7 @@ function applyCommand(m) {
       for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
       break;
     case 'pred': { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
+    case 'scav': { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
     case 'reset': resetSim(); break;
     case 'seed': { const v = m.v >>> 0; if (v >= 1 && v <= 0xffffffff) { setSeed(v); resetSim(); } } break;
     case 'save': saveDisk(); break;
