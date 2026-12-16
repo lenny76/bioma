@@ -269,14 +269,14 @@ export function wireUI() {
     closeCellPanel();                      // idem per il pannello info
     send({ cmd: 'reset' });
     updateHUD(); drawMinimap();
-    toast('↺ Bioma resettato');
+    toast('↺ Nuovo mondo — seed casuale');
   };
   $('btn-save').onclick = doSave;
   $('btn-load').onclick = doLoad;
   refreshLoadBtn();
   $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
     const link = location.origin + location.pathname + '?seed=' + ST.seed;
-    try { await navigator.clipboard.writeText(link); toast('🌱 Link copiato — seed #' + ST.seed); }
+    try { await navigator.clipboard.writeText(link); toast('🌱 Link copiato — seed #' + ST.seed + ' · valido al primo avvio del server'); }
     catch { toast('🌱 Link per seed #' + ST.seed + ': ' + link); }
   };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');

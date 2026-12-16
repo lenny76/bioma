@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { setSeed, getSeed, getRngState, setRngState } from '../js/config.js';
+import { setSeed, getSeed, getRngState, setRngState, urlSeed } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, spawnOnLand, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { sim, resetSim, startStorm, startFire, startOutbreak } from '../js/sim.js';
@@ -16,7 +16,8 @@ import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
 const projRoot = path.dirname(here);                          // bioma3d/
-const dataDir = path.join(projRoot, 'data');                   // bioma3d/data
+// BIOMA_DATA: cartella dati isolata per test/scratch (default: bioma3d/data)
+const dataDir = process.env.BIOMA_DATA ? path.resolve(process.env.BIOMA_DATA) : path.join(projRoot, 'data');
 const saveFile = path.join(dataDir, 'world.json');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const TICK_MS = 100;          // 10 tick/s di simulazione
@@ -43,8 +44,11 @@ function serialize() {
     carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
   };
 }
+// worldPersisted: in questo avvio un mondo valido è stato caricato dal disco o salvato.
+// Finché è false il mondo è "nuovo" e ?seed= dall'URL lo genera col seed scelto.
+let worldPersisted = false;
 function saveDisk() {
-  try { fs.writeFileSync(saveFile, JSON.stringify(serialize())); }
+  try { fs.writeFileSync(saveFile, JSON.stringify(serialize())); worldPersisted = true; }
   catch (e) { console.error('[save]', e.message); }
 }
 function loadDisk() {
@@ -137,11 +141,37 @@ function applyCommand(m) {
       break;
     case 'pred': { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
     case 'scav': { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
-    case 'reset': resetSim(); break;
+    // restart del mondo: seed richiesto (m.v, 1..0xffffffff) o casuale.
+    // saveDisk immediato: al riavvio del server si riparte da questo mondo,
+    // non da quello vecchio.
+    case 'reset': {
+      let v = (typeof m.v === 'number' && m.v >= 1 && m.v <= 0xffffffff) ? (m.v >>> 0) : 0;
+      if (!v) v = ((Date.now() ^ (Math.random() * 0x100000000)) >>> 0) || 1;
+      setSeed(v);
+      resetSim();
+      saveDisk();
+      console.log(`[reset] nuovo mondo — seed #${v}`);
+    } break;
     case 'seed': { const v = m.v >>> 0; if (v >= 1 && v <= 0xffffffff) { setSeed(v); resetSim(); } } break;
     case 'save': saveDisk(); break;
-    case 'reload': if (loadDisk()) { /* il broadcast successivo porta il mondo ricaricato */ } break;
+    case 'reload': if (loadDisk()) { worldPersisted = true; /* il broadcast successivo porta il mondo ricaricato */ } break;
   }
+}
+
+/* ---------- seed da URL: solo primo avvio ---------- */
+// ?seed=N (da richiesta HTTP o upgrade WS) genera un mondo nuovo con quel seed
+// SOLO se in questo avvio non c'è ancora un mondo persistito: "scelgo un seed
+// e viene generato". Se il mondo persiste il parametro è ignorato (il mondo
+// continua; per ricominciare da zero c'è il comando reset).
+let urlSeedUsed = false;
+function applyUrlSeed(rawUrl) {
+  if (urlSeedUsed || worldPersisted) return;
+  const v = urlSeed(rawUrl);
+  if (!v) return;
+  setSeed(v);
+  resetSim();
+  urlSeedUsed = true;
+  console.log(`[seed] primo avvio: mondo nuovo da URL #${v}`);
 }
 
 /* ---------- static file server (client) ---------- */
@@ -167,6 +197,7 @@ function serveStatic(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  applyUrlSeed(req.url);                          // ?seed=honored solo al primo avvio
   if (req.url === '/ws' || (req.headers.upgrade && req.url === '/ws')) {
     // gestito dal WebSocketServer via upgrade
     return;
@@ -174,6 +205,7 @@ const server = http.createServer((req, res) => {
   serveStatic(req, res);
 });
 server.on('upgrade', (req, socket, head) => {
+  applyUrlSeed(req.url);                          // idem se il seed arriva sull'upgrade WS
   const url = (req.url || '').split('?')[0];
   if (url !== '/ws') { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
@@ -197,7 +229,8 @@ function tick() {
 }
 
 /* ---------- avvio ---------- */
-if (!loadDisk()) seed();                        // mondo persistente o nuovo
+worldPersisted = loadDisk();                    // mondo persistente o nuovo
+if (!worldPersisted) seed();
 const simTimer = setInterval(tick, TICK_MS);
 const saveTimer = setInterval(saveDisk, SAVE_EVERY_MS);
 server.listen(PORT, () => console.log(`[bioma] server :${PORT} — client su /  ws su /ws`));

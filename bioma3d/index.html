@@ -19,7 +19,7 @@
 
 <div id="hud">
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
-  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-seed" title="click: copia il link condivisibile (?seed=…)">🌱 #—</span></div>
+  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-seed" title="click: copia il link condivisibile (?seed=…) — genera un mondo nuovo solo al primo avvio del server (senza save)">🌱 #—</span></div>
   <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
   <div class="row" title="collegamento WebSocket al server di simulazione"><span>🖥 Server</span><b id="stat-net">…</b></div>
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
@@ -81,7 +81,7 @@
   <button id="btn-follow">🎥 Segui</button>
   <button id="btn-save">💾 Salva</button>
   <button id="btn-load">📂 Carica</button>
-  <button id="btn-reset">↺ Reset</button>
+  <button id="btn-reset" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-help">?</button>
   </div>
 </div>
@@ -97,7 +97,7 @@
     <p><b class="c-storm">🔥 Fuochi</b> — disturbi localizzati (più probabili in estate e durante la siccità): bruciano energia e cibo nel raggio; le celle più deboli muoiono e lasciano carcasse per i decompositori. Si può forzare con il pulsante 🔥.</p>
     <p><b class="c-sick">🦠 Malattie</b> — i focolai infettano prede e predatori in un punto; poi il contagio passa ai vicini entro il senso. Il malato consuma energia più in fretta e si muove piano: a fine infezione guarisce se ha energia, altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e durante siccità/ondata. Pulsante 🦠 per forzarne uno.</p>
   </div>
-  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato (✕ o ESC per chiudere, la simulazione continua) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> risemina il bioma · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato (✕ o ESC per chiudere, la simulazione continua) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo</p>
   <button id="btn-close-help">✕ Chiudi</button>
 </div>
 

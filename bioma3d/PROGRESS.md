@@ -3,7 +3,7 @@
 File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
 Ultimo aggiornamento: 2026-12-16.
 
-## Obiettivo (visioneconfirmed dall'utente)
+## Obiettivo (visione confermata dall'utente)
 
 Portare bioma3d verso un ecosistema **più grande e più complesso**:
 - Mondo **×10** (WORLD 170 → 1700) — confermato.
@@ -63,7 +63,7 @@ raggio (`burnDps`) e consuma cibo; le celle più deboli muoiono e **lasciano car
 decompositori ne beneficiano (loop ecologico chiuso).
 
 **Parametri** (`CFG.fire`): chance 0.004/s · durata 8-16s · raggio 60 · burnDps **10** (non 30:
-a 30 il fuoco sterilizzava il raggio e il gate di bilanciamento falliva su seed 1 — predatori=0;
+a 30 il fuoco sterilizzava il raggio e il gate di bilanciamento sarebbe fallito su seed 1 — predatori=0;
 a 10 muoiono solo le celle sotto ~80-160 energia, come da design "le più deboli") · foodBurn 6/s.
 
 **Modelli toccati:**
@@ -183,7 +183,7 @@ trovare prede 3× più lontane.
 **Come riprendere:**
 ```bash
 cd bioma3d
-node tests/smoke.test.mjs          # deve restare 21/21
+node tests/smoke.test.mjs          # deve restare 23/23
 node temp/tune.mjs 2 3 4 5 6 8     # sweep fattori (o TUNE_TOTAL=… per run brevi)
 node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored)
 ```
@@ -248,12 +248,35 @@ inverno/sereno; la stagione deriva da `simT` in sim.js, non dal save) → `temp/
 orizzonte pulito, nessuna linea, accenti visibili. Save utente ripristinato dal backup
 (`temp/world-backup-v2.json`) in `finally` a ogni script.
 
+## Seed da URL + restart mondo (FATTO)
+
+`?seed=` nell'URL era un **parametro morto** dopo il refactoring "sim headless su Node":
+il server non leggeva la query string, il client seedava solo il proprio RNG (poi
+sovrascritto dallo snapshot del server: `ST.seed = st.seed ?? ST.seed` in net.js) e la UI
+mostrava il seed del server. Ora:
+- **Primo avvio**: il server applica `?seed=` (da richiesta HTTP o upgrade WS, via
+  `applyUrlSeed`) solo se in quell'avvio non c'è un mondo persistito — gate
+  `worldPersisted` (falso finché nessun loadDisk è riuscito e nessun saveDisk è
+  avvenuto) + `urlSeedUsed` (una sola applicazione per avvio) → "scelgo un seed e
+  viene generato". Con mondo persistente il parametro è ignorato (il mondo continua).
+- **Reset = nuovo mondo**: il pulsante ↺ Reset invia `{cmd:'reset'}` → seed casuale
+  (o esplicito `m.v`, 1..0xffffffff) + `resetSim()` + **saveDisk immediato** (al
+  riavvio del server si riparte dal mondo nuovo, non da quello vecchio).
+- **BIOMA_DATA** env: cartella dati isolata per i test (default `data/`).
+- UI: toast del 🌱 precisa che il seed è valido al primo avvio del server; title di
+  `stat-seed`/`btn-reset` e help overlay aggiornati; toast reset → "Nuovo mondo — seed casuale".
+
+**Verifiche:** `temp/check-seed-reset.mjs` **12/12** (server isolato porta 3199 +
+BIOMA_DATA: seed URL generato al primo avvio, reset casuale/esplicito + save v3
+immediato, popolazione ripartita, seed URL ignorato con mondo persistito, un solo
+apply per avvio) · smoke **23/23** · `vite build` verde · syntax `server/index.js` ok.
+
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
 - SAVE: `server/index.js` scarta save con `v !== 3` (v2 = mondo senza necrofagi). Ogni nuova
   specie/meccanica persistente bumpa la versione → save vecchi scartati, riparte da seed nuovo.
-- Rendering (views.js/scene.js) va adjustato alla scala ×10 nelle fasi 1-2
+- Rendering (views.js/scene.js) va adattato alla scala ×10 nelle fasi 1-2
   (camera/ombra già scalate nel batch; tree/rock counts ×10 già fatti).
 
 ## Cronologia commit (questa espansione)
@@ -262,9 +285,6 @@ orizzonte pulito, nessuna linea, accenti visibili. Save utente ripristinato dal 
 - **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
   per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.
 - **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.
-- **Fase 2 (completata)** — cellule in 3 InstancedMesh (nucleo+membrana+spike) + cibo:
-  ~3500 mesh → 4; picking istanziato (`pickCellAt`); fix boundingSphere cache (sfera vuota
-  al primo frame uccideva il raycast) e fog ×10 (scena bianca oltre 420u).
 - **Fase 4 (fuoco)** — disturbo ambientale spaziale: brucia celle/cibo nel raggio, morti →
   carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.
 - **Fase 3 (necrofagi)** — quarta specie: mangia solo carcasse fresche (<8s), nicchia separata
@@ -272,6 +292,12 @@ orizzonte pulito, nessuna linea, accenti visibili. Save utente ripristinato dal 
 - **Fase 4 (malattie)** — contagio cellula-a-cellula: focolai ambientali + propagazione entro il
   senso, decorso guarigione/morte, tint verde, persistito come `i` (no bump versione), comando
   server `disease`, HUD/minimap/pulsante, test meccanica, tuning R0≈1 dopo gate fallito.
+- **Fase 2 (completata)** — cellule in 3 InstancedMesh (nucleo+membrana+spike) + cibo:
+  ~3500 mesh → 4; picking istanziato (`pickCellAt`); fix boundingSphere cache (sfera vuota
+  al primo frame uccideva il raycast) e fog ×10 (scena bianca oltre 420u).
 - **Fix visivo** — rimossa la "riga" (fog 1400/4000, disco acqua ×2.45, seam sabbia|erba
   spostato sulla battigia) + resa colore: base verde stabile, stagioni come accenti a
   chiazze (tHash gate), tinta meteo attenuata di notte.
+- **Seed & restart** — `?seed=` rispettato solo al primo avvio (mondo generato col seed
+  scelto); ↺ Reset = nuovo mondo con seed casuale + save immediato; BIOMA_DATA per test
+  isolati; UI/toast/help aggiornati.
