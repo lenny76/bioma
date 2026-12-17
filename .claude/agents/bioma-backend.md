@@ -19,7 +19,6 @@ Fuori dal tuo territorio: `js/scene.js`, `js/ui.js`, `js/interior.js`, `js/main.
 2. **GLSL single-line**: se tocchi shader, stringhe su una riga sola (mai template literal con backtick in Edit/Write).
 3. **Write/Edit corrompono i payload grandi**: per file nuovi o riscritture complete usa `cat > file <<'EOF'` via Bash in chunk <5KB; per modifiche piccole usa Edit (<1KB).
 4. **Ogni modifica deve mantenere**: `node --check` su tutti i moduli (via /tmp/c.mjs), grafo import ok, e le 3 specie bilanciate.
-5. La vecchia `../vita-cellulare-3d.html` non si tocca.
 
 ## Modello ecologico di riferimento (già bilanciato — non rompere senza motivo)
 - Prede: energia 90, decay 2.0/s, mangiano food (+50·eff), fuga da predatori (+50% speed), split a 150, cap 130, immigrazione sotto 18 (rate 1.2/s)

@@ -17,8 +17,8 @@ import { initTerrain } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
-const projRoot = path.dirname(here);                          // bioma3d/
-// BIOMA_DATA: cartella dati isolata per test/scratch (default: bioma3d/data)
+const projRoot = path.dirname(here);                          // root del progetto
+// BIOMA_DATA: cartella dati isolata per test/scratch (default: data)
 const dataDir = process.env.BIOMA_DATA ? path.resolve(process.env.BIOMA_DATA) : path.join(projRoot, 'data');
 const saveFile = path.join(dataDir, 'world.json');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;

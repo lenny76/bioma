@@ -1,0 +1,18 @@
+# build & deps
+node_modules/
+dist/
+
+# runtime / scratch
+data/
+temp/
+
+# local editor/tool settings
+.claude/settings.local.json
+.vscode/settings.local.json
+
+# logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store

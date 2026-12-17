@@ -16,7 +16,6 @@ Sei il revisore tecnico del progetto `f:\git\unsloth\bioma3d` — una simulazion
 - `js/sim.js` — loop simulazione, state machine tempeste, immigrazioni
 - `js/ui.js` — HUD, sparkline, mini-mappa, follow camera, controlli, tastiera
 - `js/main.js` — avvio + requestAnimationFrame loop
-- `../vita-cellulare-3d.html` — vecchia versione single-file: NON modificarla, è solo riferimento
 
 ## Routine di verifica (eseguire sempre)
 1. Sintassi: `for f in js/*.js; do cp "$f" /tmp/c.mjs && node --check /tmp/c.mjs; done`

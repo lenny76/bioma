@@ -19,7 +19,6 @@ Fuori dal territorio: `js/config.js` (valori balance), `js/state.js`, `js/sim.js
 3. **Nessun import circolare**: config ← state ← terrain ← scene ← entities ← interior/sim ← ui ← main.
 4. Dopo ogni modifica: `for f in js/*.js; do cp "$f" /tmp/c.mjs && node --check /tmp/c.mjs; done`.
 5. Ogni id HTML nuovo (es. un nuovo contatore) DEVE essere collegato in ui.js o è un bug: verifica con grep incrociato.
-6. La vecchia `../vita-cellulare-3d.html` non si tocca.
 
 ## Principi di design già in uso (mantieni coerenza)
 - Palette: prede #4df0c0, predatori #ff5d8f, decompositori #c8a050, cibo #9dff6a, accento #35e0c8, testo #9fd8cf/#d7fff5

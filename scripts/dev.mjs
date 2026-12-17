@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // scripts/
-const root = path.dirname(here);                              // bioma3d/
+const root = path.dirname(here);                              // root del progetto
 const procs = [];
 
 function run(name, cmd, args) {

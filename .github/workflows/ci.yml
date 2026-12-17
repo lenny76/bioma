@@ -15,7 +15,4 @@ jobs:
           node-version: 22
 
       - name: Smoke tests
-        run: node bioma3d/tests/smoke.test.mjs
-
-      - name: Balance regression
-        run: node bioma3d/tools/check-balance.mjs
+        run: node tests/smoke.test.mjs

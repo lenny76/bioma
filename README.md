@@ -4,8 +4,8 @@
 la simulazione nel browser, senza server).
 
 Simulazione di un ecosistema cellulare vivo su un terreno procedurale.
-Versione modulare — derivata da `../vita-cellulare-3d.html` (single-file storico, kept
-as reference; il successore single-file moderno è `dist/bioma.html`, sotto).
+Versione modulare — derivata dal singolo file storico `vita-cellulare-3d.html` (rimosso
+dal repo; il successore single-file moderno è `dist/bioma.html`, sotto).
 
 ## Come avviarla
 
