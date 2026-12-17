@@ -1,7 +1,7 @@
 // HUD (statistiche, grafico, mini-mappa), controlli, interazione, camera-follow
 import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
-import { rivers, heightAt } from './terrain.js';
+import { rivers, heightAt, onTerrainChanged } from './terrain.js';
 import { camera, controls, renderer, worldGroup } from './scene.js';
 import { pickCellAt } from './views.js';
 import { send, connected, solo } from './net.js';
@@ -139,6 +139,8 @@ export function doLoad() {
 const mm = $('minimap'), mctx = mm.getContext('2d');
 const MMW = 140;
 let mmBg = null;
+// cambio seed: il background della mini-mappa (heightmap + fiumi) va ridisegnato
+onTerrainChanged(() => { mmBg = null; });
 function buildMinimapBg() {
   const S = 35;
   const off = document.createElement('canvas');

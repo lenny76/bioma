@@ -5,12 +5,12 @@
 // simulazione gira nel browser con lo stesso motore del server (js/host.js).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
-import { heightAt } from './terrain.js';
+import { heightAt, initTerrain } from './terrain.js';
 import { applyCommand, runSimTicks } from './host.js';
 import { hasSaved, loadState, saveState } from './persistence.js';
 import { seed } from './entities.js';
 import { resetSim } from './sim.js';
-import { setSeed, urlSeed } from './config.js';
+import { setSeed, getSeed, urlSeed } from './config.js';
 
 export let connected = false;
 export let solo = false;
@@ -64,7 +64,9 @@ export function startSolo(reason) {
   if (ws) { try { ws.close(); } catch {} ws = null; }
   if (!loadState()) {
     const v = urlSeed(location.href);
-    if (v) { setSeed(v); resetSim(); } else seed();
+    // ?seed=: mondo nuovo — initTerrain rigenera terreno/fiumi/biomi per quel
+    // seed (idempotente: se config.js ha già risolto lo stesso seed è un no-op)
+    if (v) { setSeed(v); initTerrain(getSeed()); resetSim(); } else seed();
   }
   ST.saved = hasSaved();
   setInterval(() => { if (!ST.paused) runSimTicks((100 / 1000) * ST.speed); }, 100);
@@ -128,6 +130,14 @@ function applySnapshot(d) {
   ST.storms = st.storms ?? 0; ST.generation = st.generation ?? 0;
   ST.mutations = st.mutations ?? 0; ST.kills = st.kills ?? 0; ST.starved = st.starved ?? 0;
   ST.fires = st.fires ?? 0;
+  // seed del mondo: se il server ne ha uno diverso dal nostro (reset/seed
+  // remoti, o primo snapshot dopo che il server ha caricato un save), il
+  // terreno va rigenerato — è funzione pura del seed e l'hook di terrain.js
+  // ricostruisce scena (scene.js) e mini-mappa (ui.js).
+  if (typeof st.seed === 'number' && st.seed !== getSeed()) {
+    setSeed(st.seed >>> 0);
+    initTerrain(getSeed());
+  }
   ST.seed = st.seed ?? ST.seed;
   ST.storm = st.storm ? { ...st.storm, type: st.storm.type || 'storm' } : null;   // compat: server vecchio senza type
   // compat: server vecchio senza fire -> null (nessun evento attivo)

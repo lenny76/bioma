@@ -76,6 +76,12 @@ export const CFG = {
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
   respawnScavBelow: 3, respawnScavRate: 0.6,    // soglia necrofagi e rate/s (solo se ci sono carcasse)
+  // Valvola predatori (sim.js): i predatori NON hanno respawn in natura — senza
+  // questa, l'estinzione è permanente e il gate (predatori>=1) fallisce su ogni
+  // seed. Immigrano solo quando le prede sono sopra una soglia (altrimenti
+  // arriverebbero a morire di fame e trascinerebbero le prede al floor).
+  respawnPredBelow: 6, respawnPredRate: 0.8,    // soglia predatori e rate/s
+  predImmigrantPrey: 50,                        // prede minime per accogliere un predatore
   // necrofagi (fase 3 — nuova specie): mangiano solo carcasse FRESche (life < scavFresh);
   // i decompositori riciclano anche quelle vecchie -> nicchia separata, coesistenza.
   scavFresh: 8,                                 // secondi in cui una carcassa è "fresca" per i necrofagi
@@ -115,6 +121,18 @@ export function rng() {
   let t = Math.imul(_state ^ (_state >>> 15), 1 | _state);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+/* RNG mulberry32 LOCALE (stesso algoritmo, flusso indipendente): pergenerazioni
+   deterministiche dal seed (terreno/fiumi in terrain.js, vegetazione in
+   scene.js) senza toccare il flusso RNG di simulazione (_state sopra). */
+export function localRng(seed) {
+  let a = (seed >>> 0) || 1;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 // Seed iniziale: da URL (?seed=123, condivisibile) > localStorage > random.
 // urlSeed() e pura (nessun DOM): cosi i test la esercitano headless.

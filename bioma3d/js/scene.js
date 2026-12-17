@@ -4,9 +4,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $ } from './config.js';
+import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $, getSeed, localRng } from './config.js';
 import { ST } from './state.js';
-import { heightAt, baseHeight, rivers, nearRiver } from './terrain.js';
+import { heightAt, baseHeight, rivers, nearRiver, moistureAt, terrainSeed, onTerrainChanged } from './terrain.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -119,43 +119,56 @@ const terrainGeo = new THREE.PlaneGeometry(TSIZE, TSIZE, SEG, SEG);
 terrainGeo.rotateX(-Math.PI / 2);
 const tPos = terrainGeo.attributes.position;
 const tHeights = new Float32Array(tPos.count);
+const tHash = new Float32Array(tPos.count);   // hash per-vertice: accenti stagionali a chiazze
+const tMoist = new Float32Array(tPos.count);  // umidità per-vertice (X/Z fissi: valida anche dopo rebuildWorld)
 for (let i = 0; i < tPos.count; i++) {
-  const h = heightAt(tPos.getX(i), tPos.getZ(i));
-  tHeights[i] = h;
-  tPos.setY(i, h);
+  const v = Math.sin(tPos.getX(i) * 12.9898 + tPos.getZ(i) * 78.233) * 43758.5453;
+  tHash[i] = v - Math.floor(v);
 }
+/* (ri)posiziona i vertici sul heightmap corrente e rinfresca l'umidità
+   per-vertice — chiamata al load e da rebuildWorld quando il seed cambia
+   (la topologia fissa non cambia mai; X/Z dei vertici sono fissi) */
+function rebuildTerrainHeights() {
+  for (let i = 0; i < tPos.count; i++) {
+    const h = heightAt(tPos.getX(i), tPos.getZ(i));
+    tHeights[i] = h;
+    tPos.setY(i, h);
+    tMoist[i] = moistureAt(tPos.getX(i), tPos.getZ(i));
+  }
+  tPos.needsUpdate = true;
+  terrainGeo.computeVertexNormals();
+}
+rebuildTerrainHeights();
 terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tPos.count * 3), 3));
-terrainGeo.computeVertexNormals();
 const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
 terrain.receiveShadow = true;
 scene.add(terrain);
 
 const cSand = new THREE.Color(0x7a6a4e), cDeep = new THREE.Color(0x274156);
+const cDry = new THREE.Color(0x8a7f4a);   // bioma arido: erba tendente al secco (fase 1)
 const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpC = new THREE.Color();
-function seasonPalette(h, s) {
+/* m = umidità [0,1] del vertice (campo seedato, terrain.js): le bande d'erba
+   viraano verso il secco dove il bioma è arido — chiazze procedurali stabili
+   (la base verde resta: il bias è soft, max ~35%) */
+function seasonPalette(h, s, m = 1) {
   if (h < WATER_Y - 1) return cDeep;
   // sabbia solo sulla battigia (linea d'acqua -> -0.8) con blend: niente anello/seam
   // sulla piana interna (che sta a h≈0..1 e deve restare verde)
   if (h < -0.8) return tmpA.copy(cSand).lerp(tmpB.set(s.grass), clamp((h - (WATER_Y)) / 1.4, 0, 1));
-  if (h < 4) return tmpA.set(s.grass).lerp(tmpB.set(s.grass2), clamp((h + 0.8) / 4.8, 0, 1));
-  if (h < 7) return tmpA.set(s.grass2).lerp(tmpB.set(s.rock), clamp((h - 4) / 3, 0, 1));
+  if (h < 4) return tmpA.set(s.grass).lerp(tmpB.set(s.grass2), clamp((h + 0.8) / 4.8, 0, 1)).lerp(cDry, (1 - m) * 0.35);
+  if (h < 7) return tmpA.set(s.grass2).lerp(tmpB.set(s.rock), clamp((h - 4) / 3, 0, 1)).lerp(cDry, (1 - m) * 0.18);
   // linea della neve per stagione (in inverno scende)
   return tmpA.set(s.rock).lerp(tmpB.set(s.snow), clamp((h - (s.snowLine ?? 7)) / 2.5, 0, 1));
-}
-const tHash = new Float32Array(tPos.count);   // hash per-vertice: accenti stagionali a chiazze
-for (let i = 0; i < tPos.count; i++) {
-  const v = Math.sin(tPos.getX(i) * 12.9898 + tPos.getZ(i) * 78.233) * 43758.5453;
-  tHash[i] = v - Math.floor(v);
 }
 const tmpD = new THREE.Color();
 function refreshTerrain(sA, sB, t) {
   const col = terrainGeo.attributes.color;
   for (let i = 0; i < tPos.count; i++) {
-    const h = tHeights[i], gate = tHash[i];
-    seasonPalette(h, sA); tmpD.copy(tmpA);
+    const h = tHeights[i], gate = tHash[i], m = tMoist[i];
+    seasonPalette(h, sA, m); tmpD.copy(tmpA);
     if (sA.accent && gate > (sA.accentGate ?? 0)) tmpD.lerp(tmpB.set(sA.accent), sA.accentAmt ?? 0.4);
     if (t > 0) {
-      seasonPalette(h, sB); tmpC.copy(tmpA);
+      seasonPalette(h, sB, m); tmpC.copy(tmpA);
       if (sB.accent && gate > (sB.accentGate ?? 0)) tmpC.lerp(tmpB.set(sB.accent), sB.accentAmt ?? 0.4);
       tmpD.lerp(tmpC, t);
     }
@@ -174,50 +187,74 @@ water.position.y = WATER_Y;
 scene.add(water);
 
 /* ---------- nastro d'acqua dei fiumi ---------- */
-for (const pts of rivers) {
-  const verts = [], idx = [];
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)];
-    let dx = q.x - o.x, dz = q.z - o.z;
-    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const y = baseHeight(p.x, p.z) - 0.9;
-    verts.push(p.x - dz * 2.4, y, p.z + dx * 2.4, p.x + dz * 2.4, y, p.z - dx * 2.4);
-    if (i < pts.length - 1) idx.push(i*2, i*2+1, i*2+2, i*2+1, i*2+3, i*2+2);
+const ribbonMat = new THREE.MeshStandardMaterial({
+  color: 0x2a7a9a, transparent: true, opacity: 0.85, roughness: 0.2,
+  emissive: 0x0a2a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide
+});
+let ribbonMeshes = [];
+/* (ri)genera i nastri dei fiumi: al cambio seed i vecchi mesh vengono rimossi
+   e le geometrie dispose (il materiale è condiviso, vive con la scena) */
+function rebuildRivers() {
+  for (const m of ribbonMeshes) { scene.remove(m); m.geometry.dispose(); }
+  ribbonMeshes = [];
+  for (const pts of rivers) {
+    const verts = [], idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)];
+      let dx = q.x - o.x, dz = q.z - o.z;
+      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const y = baseHeight(p.x, p.z) - 0.9;
+      verts.push(p.x - dz * 2.4, y, p.z + dx * 2.4, p.x + dz * 2.4, y, p.z - dx * 2.4);
+      if (i < pts.length - 1) idx.push(i*2, i*2+1, i*2+2, i*2+1, i*2+3, i*2+2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const ribbon = new THREE.Mesh(g, ribbonMat);
+    scene.add(ribbon);
+    ribbonMeshes.push(ribbon);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const ribbon = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color: 0x2a7a9a, transparent: true, opacity: 0.85, roughness: 0.2,
-    emissive: 0x0a2a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide
-  }));
-  scene.add(ribbon);
 }
+rebuildRivers();
 refreshTerrain(SEASONS[0], SEASONS[0], 0);
 
-/* ---------- vegetazione ---------- */
+/* ---------- vegetazione (biomi: la densità segue l'umidità) ----------
+   Mesh instanced creati una volta; buildVegetation() li ripopola (matrici +
+   count) al load e a ogni cambio seed — nessuna ricreazione, nessun leak.
+   RNG LOCALE seedato (localRng): la vegetazione è funzione pura del seed e
+   NON consuma il flusso RNG di simulazione. Densità: bias soft su moistureAt
+   (alberi nelle zone umide, radi nelle aride) con rilassamento dopo 300k prove
+   così la cap TREE_N si riempie comunque. */
 export let leafMat;
-{
-  const dummy = new THREE.Object3D();
-  leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
-  const TREE_N = 2600;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), TREE_N);
-  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, TREE_N);
-  trunks.castShadow = leaves.castShadow = true;
+const dummy = new THREE.Object3D();
+leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
+const TREE_N = 2600;
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
+  new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), TREE_N);
+const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, TREE_N);
+trunks.castShadow = leaves.castShadow = true;
+const rocks = new THREE.InstancedMesh(
+  new THREE.DodecahedronGeometry(1, 0),
+  new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 600);
+rocks.castShadow = true;
+function buildVegetation() {
+  const rnd = localRng((terrainSeed() ^ 0x51633e25) | 0);
   let ti = 0;
   // 600k prove: la terra emersa è ~0.6% dell'area (isola bassa, max ~2u) — con
   // 40k tentativi il loop si esauriva a ~150 alberi; così la cap si riempie davvero.
   for (let i = 0; i < 600000 && ti < TREE_N; i++) {
-    const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
+    const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
     if (nearRiver(x, z, 30)) continue;
     const h = heightAt(x, z);
     if (h < 0.3 || h > 6) continue;
+    // bioma: le prove nelle zone aride vengono scartate (bias soft), ma dopo
+    // 300k il bias si rilassa per garantirsi che la cap si riempia
+    if (i < 300000 && rnd() > 0.3 + 0.7 * moistureAt(x, z)) continue;
     dummy.position.set(x, h + 1.1, z);
-    dummy.rotation.y = rand(0, TAU);
-    dummy.scale.setScalar(rand(0.8, 1.4));
+    dummy.rotation.y = rnd() * TAU;
+    dummy.scale.setScalar(0.8 + rnd() * 0.6);
     dummy.updateMatrix();
     trunks.setMatrixAt(ti, dummy.matrix);
     dummy.position.y = h + 3.6 * dummy.scale.y;
@@ -226,27 +263,34 @@ export let leafMat;
     ti++;
   }
   trunks.count = leaves.count = ti;
-  scene.add(trunks, leaves);
-
-  const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 600);
-  rocks.castShadow = true;
   let ri = 0;
   for (let i = 0; i < 20000 && ri < 600; i++) {
-    const x = rand(-WORLD * 1.2, WORLD * 1.2), z = rand(-WORLD * 1.2, WORLD * 1.2);
+    const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
     if (nearRiver(x, z, 3)) continue;
     const h = heightAt(x, z);
     if (h < 2.5) continue;
     dummy.position.set(x, h + 0.2, z);
-    dummy.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
-    dummy.scale.setScalar(rand(0.5, 1.8));
+    dummy.rotation.set(rnd() * TAU, rnd() * TAU, rnd() * TAU);
+    dummy.scale.setScalar(0.5 + rnd() * 1.3);
     dummy.updateMatrix();
     rocks.setMatrixAt(ri++, dummy.matrix);
   }
   rocks.count = ri;
-  scene.add(rocks);
 }
+buildVegetation();
+scene.add(trunks, leaves, rocks);
+
+/* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidità,
+   fiumi, vegetazione, colorazione stagionale) sul terreno corrente. Registrata
+   come hook di terrain.js: ogni initTerrain(seed) con seed diverso la richiama
+   automaticamente. Il server non importa scene.js: nessun overhead. */
+export function rebuildWorld() {
+  rebuildTerrainHeights();   // vertici Y + tMoist (X/Z fissi, validi sempre)
+  rebuildRivers();
+  buildVegetation();
+  refreshTerrain(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
+}
+onTerrainChanged(rebuildWorld);
 
 // (il shader della membrana delle cellule è in views.js: ora istanziato, con
 // colore/alpha per-istanza via attributi custom iCol/iAlpha)

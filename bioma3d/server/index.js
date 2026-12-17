@@ -13,6 +13,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } fr
 import { seed, clearWorld, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { resetSim } from '../js/sim.js';
 import { applyCommand, runSimTicks } from '../js/host.js';
+import { initTerrain } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
@@ -60,7 +61,7 @@ function loadDisk() {
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const st = d.st;
   clearWorld();
-  if (d.seed) { setSeed(d.seed >>> 0); ST.seed = getSeed(); }
+  if (d.seed) { setSeed(d.seed >>> 0); ST.seed = getSeed(); initTerrain(getSeed()); }   // il mondo procedurale segue il seed del save
   ST.simT = num(st.simT, ST.simT);
   ST.seasonIdx = Math.min(3, Math.max(0, num(st.seasonIdx, 0) | 0));
   ST.seasonBlend = Math.min(1, Math.max(0, num(st.seasonBlend, 1)));
@@ -129,8 +130,10 @@ function broadcast() {
 
 /* ---------- comandi dal client (logica in js/host.js, condivisa col client solo) ---------- */
 function handleCommand(m) {
+  const isReset = m && m.cmd === 'reset';
   // save/load iniettati: il server persiste su disco, il client solo sul localStorage
   applyCommand(m, { save: saveDisk, load: () => { if (loadDisk()) worldPersisted = true; /* il broadcast successivo porta il mondo ricaricato */ } });
+  if (isReset) console.log(`[reset] nuovo mondo #${getSeed()}`);
 }
 
 /* ---------- seed da URL: solo primo avvio ---------- */
@@ -144,6 +147,7 @@ function applyUrlSeed(rawUrl) {
   const v = urlSeed(rawUrl);
   if (!v) return;
   setSeed(v);
+  initTerrain(getSeed());   // mondo procedurale nuovo per questo seed (terreno/fiumi/biomi)
   resetSim();
   urlSeedUsed = true;
   console.log(`[seed] primo avvio: mondo nuovo da URL #${v}`);

@@ -69,6 +69,11 @@ ok('rebuild sostituisce il contenuto', () => {
 /* ---------- 2. config.js RNG deterministico ---------- */
 console.log('config.js RNG');
 const cfg = await import(pathToFileURL(path.join(root, 'js/config.js')).href);
+// mondo procedurale deterministico per i test: seed fisso + initTerrain (fase 1:
+// il terreno è funzione pura del seed — ogni setSeed del mondo va accompagnato)
+cfg.setSeed(4242);
+const terrain = await import(pathToFileURL(path.join(root, 'js/terrain.js')).href);
+terrain.initTerrain(4242);
 ok('stesso seed -> stessa sequenza', () => {
   cfg.setSeed(12345);
   const s1 = Array.from({ length: 50 }, () => cfg.rng());
@@ -242,6 +247,7 @@ ok('malattie: contagio tra prede + decorso (guarigione/morte/decay)', () => {
 ok('MAJOR-1: a cap l\'accumulatore cibo non cresce (niente burst al rilascio)', () => {
   resetSim();
   cfg.setSeed(99);
+  terrain.initTerrain(99);               // mondo nuovo per il seed (come host.js su 'seed')
   for (let i = 0; i < 10; i++) spawnFoodIfNeeded(10);       // saturazione prolungata a cap
   assert.strictEqual(foodList.length, cfg.CFG.maxFood, 'cap non raggiunto');
   for (let i = 0; i < 5; i++) foodList.pop().destroy();     // 5 posti liberi

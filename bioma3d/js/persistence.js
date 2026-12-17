@@ -3,6 +3,7 @@
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { Cell, Food, Carcass, clearWorld } from './entities.js';
 import { setSeed, getSeed, getRngState, setRngState } from './config.js';
+import { initTerrain } from './terrain.js';
 
 const KEY = 'bioma3d.save.v1';
 const KINDS = ['prey', 'pred', 'dec', 'scav'];
@@ -77,7 +78,7 @@ export function loadState() {
   try {
     clearWorld();
     ST.followCell = null;          // MAJOR-3: la cellula seguita e' stata distrutta, niente camera fantasma
-    if (n.seed) { setSeed(n.seed); ST.seed = getSeed(); }
+    if (n.seed) { setSeed(n.seed); ST.seed = getSeed(); initTerrain(getSeed()); }   // il mondo procedurale segue il seed del save
     ST.simT = n.simT; ST.seasonIdx = n.seasonIdx; ST.seasonBlend = n.seasonBlend;
     ST.storms = n.storms; ST.fires = n.fires; ST.generation = n.generation; ST.mutations = n.mutations;
     ST.kills = n.kills; ST.starved = n.starved; ST.speed = n.speed; ST.storm = n.storm;

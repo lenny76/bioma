@@ -1,7 +1,7 @@
 // Logica di simulazione: tempo, tempeste, cellule, migrazioni, statistiche tratti
 import { CFG, rand, rng, TAU, DAY_LEN, SEASON_LEN, clamp, getSeed, setSeed } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
-import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, Cell } from './entities.js';
+import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, spawnNearFood, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { pushFx } from './fx.js';
 
@@ -193,9 +193,10 @@ export function sim(dt) {
     if (c.dead) { dropCarcass(c); c.destroy(); scavCells.splice(i, 1); }
   }
 
-  // immigrazioni: prey quasi estinte, decompositori solo se c'è cibo morto
+  // immigrazioni: prey quasi estinte (accanto al cibo per non morire al rientro),
+  // decompositori solo se c'è cibo morto
   if (preyCells.length < CFG.respawnPreyBelow && rng() < dt * CFG.respawnPreyRate) {
-    const p = spawnOnLand();
+    const p = spawnNearFood();
     preyCells.push(new Cell(p.x, p.z, 'prey'));
   }
   if (decCells.length < CFG.respawnDecBelow && rng() < dt * CFG.respawnDecRate && carcasses.length > 0) {
@@ -206,6 +207,13 @@ export function sim(dt) {
   if (scavCells.length < CFG.respawnScavBelow && rng() < dt * CFG.respawnScavRate && carcasses.length > 0) {
     const p = spawnOnLand();
     scavCells.push(new Cell(p.x, p.z, 'scav'));
+  }
+  // valvola predatori: senza respawn l'estinzione è permanente (gate pred>=1 fallisce
+  // su ogni seed). Immigrano solo se le prede sono sopra soglia — altrimenti
+  // arriverebbero a morire di fame e trascinerebbero le prede al floor.
+  if (predCells.length < CFG.respawnPredBelow && preyCells.length > CFG.predImmigrantPrey && rng() < dt * CFG.respawnPredRate) {
+    const p = spawnNearFood();
+    predCells.push(new Cell(p.x, p.z, 'pred'));
   }
   // medie tratti ogni ~1s di simulazione
   avgAcc += dt;

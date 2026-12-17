@@ -3,7 +3,7 @@
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
 import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav, rand, rng, TAU, clamp } from './config.js';
-import { heightAt, nearRiver } from './terrain.js';
+import { heightAt, nearRiver, moistureAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
@@ -64,6 +64,10 @@ function wxFx() {
 }
 
 /* ---------- cellule ---------- */
+/* offsets di direzione provati al rimbalzo da un ostacolo (radianti, in ordine
+   di lontananza dalla direzione voluta: ±46°, ±92°, ±132°, 180°). La prima
+   direzione aperta vince → la cellula scivola lungo l'ostacolo. */
+const OPEN_OFFSETS = [0.8, -0.8, 1.6, -1.6, 2.3, -2.3, Math.PI];
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
@@ -148,7 +152,25 @@ export class Cell {
     let nx = this.x + Math.cos(this.heading) * spd * dt;
     let nz = this.z + Math.sin(this.heading) * spd * dt;
     if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
-    else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.6, 1.4); }
+    else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) {
+      // Rimbalzo da acqua/fiume: NON congelare la cellula. L'attrazione (cibo
+      // oltre l'acqua, fuga) ri-punterebbe la stessa cella bloccata a ogni tick
+      // e la rotazione casuale verrebbe sovrascrita subito dopo: la cellula
+      // vibra sul posto e muore di fame a pochi passi dal cibo (misurato: 44%
+      // delle prede ferme sul nuovo terreno seedato). Si sceglie invece la
+      // direzione APERTA più vicina a quella voluta — la cellula scivola lungo
+      // l'ostacolo verso il proprio obiettivo. Se tutte chiuse: rotazione casuale.
+      const step = spd * dt;
+      let found = false;
+      for (let i = 0; i < OPEN_OFFSETS.length; i++) {
+        const h = this.heading + OPEN_OFFSETS[i] + rand(-0.12, 0.12);
+        const tx = this.x + Math.cos(h) * step, tz = this.z + Math.sin(h) * step;
+        if (heightAt(tx, tz) >= WATER_Y + 0.6 && !nearRiver(tx, tz, 0.5)) {
+          this.heading = h; nx = tx; nz = tz; found = true; break;
+        }
+      }
+      if (!found) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.6, 1.4); }
+    }
     this.x = nx; this.z = nz;
   }
   tick(dt) {
@@ -290,6 +312,59 @@ export function spawnOnLand() {
     if (heightAt(x, z) < WATER_Y + 1) continue;
     return { x, z };
   }
+  // fallback: griglia di ricerca (stessa logica di spawnFoodOnLand)
+  for (let x = -WORLD * 0.9; x <= WORLD * 0.9; x += 25) {
+    for (let z = -WORLD * 0.9; z <= WORLD * 0.9; z += 25) {
+      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+    }
+  }
+  return { x: 0, z: 0 };
+}
+/* Spawn ancorato al cibo: le immigrazioni (prede) appaiono accanto a un nutriente
+   invece che in un punto casuale — così chi rientra mangia subito e la
+   popolazione cresce davvero, invece di morire in una zona già pascolata (che
+   tiene il respawn inchiodato al floor). Fallback a spawnOnLand se non c'è cibo. */
+export function spawnNearFood() {
+  if (foodList.length > 0) {
+    const f = foodList[(rng() * foodList.length) | 0];
+    return { x: f.x + rand(-10, 10), z: f.z + rand(-10, 10) };
+  }
+  return spawnOnLand();
+}
+/* Risorse follow i biomi (fase 1 — ambiente procedurale): il cibo si concentra
+   nelle zone umide (moistureAt, campo seedato in terrain.js). Bias SOFT:
+   accettazione ∝ umidità con rapporto max 2:1 (0.5+0.5m) — il cibo segue i
+   biomi ma non crea deserti alimentari (un bias 4:1 leave il 65% della terra
+   senza cibo nel senso delle prede: al calare della densità le prede non
+   foraggiano più e l'ecosistema collassa al floor di respawn). Dopo 30
+   tentativi il bias è rilassato; fallback finale: griglia di ricerca (maiuscolo
+   {x:0,z:0} potrebbe essere inondato → cibo inaccessibile che riempie il cap). */
+export function spawnFoodOnLand() {
+  /* Copertura uniforme (fix Allee): il cibo si deposita dove c'è MENO cibo
+    (gap-filling), con un leggero tie-break verso le zone umide. Senza questo il
+    overgrazing del boom delle prede "congela" deserti alimentari quando il cap
+    blocca lo spawn: al calare della densità le prede non foraggiano più e il
+    sistema resta inchiodato al floor di respawn (effetto Allee). Il bias di
+    umidità resta ma come preferenza, non come filtro che crea deserti. */
+  let best = null, bestScore = Infinity;
+  for (let i = 0; i < 40; i++) {
+    const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
+    if (nearRiver(x, z, 15)) continue;
+    if (heightAt(x, z) < WATER_Y + 1) continue;
+    let local = 0;
+    gridFood.query(x, z, 45, f => { if (!f.eaten) local++; });
+    const score = local - 2 * moistureAt(x, z);   // zone vuote prioritarie, +tie-break umido
+    if (score < bestScore) { bestScore = score; best = { x, z }; }
+    if (local === 0) break;                        // gap trovato: spawn qui e basta
+  }
+  if (best) return best;
+  // fallback deterministico: scansiona una griglia grossolana e prende il primo
+  // punto valido (raro; la griglia trova terra se esiste)
+  for (let x = -WORLD * 0.9; x <= WORLD * 0.9; x += 25) {
+    for (let z = -WORLD * 0.9; z <= WORLD * 0.9; z += 25) {
+      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+    }
+  }
   return { x: 0, z: 0 };
 }
 let foodAcc = 0;
@@ -300,7 +375,7 @@ export function spawnFoodIfNeeded(dt) {
   if (foodList.length >= CFG.maxFood) { foodAcc = Math.min(foodAcc, 1); return; }
   while (foodAcc >= 1 && foodList.length < CFG.maxFood) {
     foodAcc--;
-    const p = spawnOnLand();
+    const p = spawnFoodOnLand();
     foodList.push(new Food(p.x, p.z));
   }
 }
@@ -315,7 +390,11 @@ export function clearWorld() {
   foodList.length = 0; carcasses.length = 0;
   fxQueue.length = 0;                        // svuota gli eventi visivi in sospeso
   ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0;
+  ST.storms = 0; ST.fires = 0;
   popHistory.length = 0;
+  foodAcc = 0;                               // riproducibilità: l'accumulatore cibo è
+                                             // stato di modulo — senza azzerarlo, run multi-seed
+                                             // nello stesso processo si contaminate (caos)
 }
 export function seed() {
   clearWorld();
