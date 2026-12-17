@@ -403,7 +403,8 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
 
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
-  (check-balance / check-weather / check-fire / tune).
+  (check-balance / check-weather / check-fire / tune); `npm test` li usa
+  (smoke + check-balance) ma non essendo tracciati la CI resta smoke-only.
 - Aggiornare il repo GitHub: `git push` (origin = `lenny76/bioma`, main tracciato).
 - SAVE: `server/index.js` scarta save con `v !== 3` (v2 = mondo senza necrofagi). Ogni nuova
   specie/meccanica persistente bumpa la versione → save vecchi scartati, riparte da seed nuovo.
@@ -488,6 +489,10 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   e scartato: su GL software il resolve produce chiazze quadrate sull'overlap
   membrana+nucleo (misurato, temp/diag-issue3e.mjs) — peggio dell'aliasing.
   Verifica: temp/check-issue3-vis.mjs (screenshot lontano/costa + assert), gate
-  smoke/balance/seed-reset verdi. Nota: check-instancing-vis fallisce su soglie
-  strutturali stale (600+ carcasse a steady-state nel mondo persistito): stesso
-  esito col codice vecchio, non regressione di #3.
+  smoke/balance/seed-reset verdi. Follow-up gate: check-instancing-vis falliva
+  perché leggeva il mondo persistito (~600 carcasse a steady-state, mesh
+  individuali legittime di fase 4 — stesso esito col codice vecchio, non
+  regressione): ora il server del check parte con BIOMA_DATA su dir isolata →
+  mondo fresh e le soglie rigide tornano deterministiche (60 children, 422 call).
+  package.json "test" puntava a tools/check-balance.mjs (tool poi spostato
+  in temp/): path corretto → npm test verde (smoke 23/23 + balance 3/3).
