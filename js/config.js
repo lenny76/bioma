@@ -4,14 +4,25 @@ export const WATER_Y = -2.2;
 export const DAY_LEN = 80;        // secondi simulati per un giorno completo
 export const SEASON_LEN = 70;     // secondi per stagione (anno = 280s)
 export const RIVER_W = 7;         // semi-larghezza del fiume scolpito nel terreno
-export const MAX_PREY = 1300, MAX_PRED = 50, MAX_DEC = 120, MAX_SCav = 80;
+export const MAX_PREY = 2000, MAX_PRED = 140, MAX_DEC = 120, MAX_SCav = 80;
 export const CFG = {
-  foodPerSec: 70, maxFood: 1700,
+  // #2: cibo — la proposta (110/3000) misurata porta prede a ~840 di media (cap
+  // 2000 mai toccato): la risposta e' sub-lineare perche' il collo di bottiglia e'
+  // il churn da fame (46-104 morti/s), non la quantita' di cibo. Sweep (temp/sweep-food*.mjs,
+  // seed 1/7/42): 200/5000 + metabolismo/crowd rivisti porta prede a ~1600 di media
+  // (min 697-929, picchi ~2000). maxFood 5000 = buffer anti-inverno (foodMul 0.3).
+  foodPerSec: 200, maxFood: 5000,
   startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70, startEnergyScav: 80,
-  decayPrey: 2.0, decayPred: 3.2, decayDec: 1.2, decayScav: 2.4,
-  predCooldown: 14,  // secondi minimi tra una divisione e la successiva (predatori)
-  predSplitEnergy: 300,   // energia necessaria a un predatore per dividersi (vs 150 prede)
-  foodEnergy: 50, preyEnergy: 40, carcassEnergy: 50,   // MAJOR-5: preyEnergy 80->50 (predatori non dominanti)
+  // #2: decayPrey 2.0->1.5 — il lever piu' efficace sul numero di prede (sweep:
+  // decay 1.5 con meno cibo batte decay 2.0 con piu' cibo). decayPred 3.2->2.6
+  // (pop predatore piu' densa, meno valanga di mortalita').
+  decayPrey: 1.5, decayPred: 2.6, decayDec: 1.2, decayScav: 2.4,
+  predCooldown: 9,   // #2: 14->9 (cap piu' alto, colonizzazione piu' rapida)
+  predSplitEnergy: 220,   // #2: 300->220 (soglia divisione scalata col nuovo cap)
+  // #2: foodEnergy 50->65 — introito prede per cella di cibo (+30%): alza la
+  // capacita' di carico delle prede senza toccare la rete predatoria (preyEnergy
+  // 40->50 = gain predatore per preda, come da proposta).
+  foodEnergy: 65, preyEnergy: 50, carcassEnergy: 50,
   splitEnergy: 150, decSplit: 120, scavSplit: 140,
   // range dei tratti alla nascita (entities.js) — già scalati ×2 per il mondo ×10.
   // Vincitore del sweep temp/tune.mjs: f=2 è l'unico che tiene l'oscillazione
@@ -80,13 +91,16 @@ export const CFG = {
   },
   // crowding — regolazione per densità (fix overshoot, robustezza ecosistema): la
   // competizione locale aumenta il decay delle prede. Senza questo la popolazione
-  // sale al cap (1300), oltre la capacità di foraggiamento (limitata dal movimento
+  // sale al cap, oltre la capacità di foraggiamento (limitata dal movimento
   // verso il cibo): al cap una frazione muore di fame cronicamente (starved+
   // 200-370/30s misurati), il sistema si indebolisce e al primo shock (epidemia +
   // inverno) crasha sotto la soglia della valvola predatori → predatori estinti →
   // gate fallito (seed 9/14). Il crowding tiene la densità sotto l'overshoot: ogni
   // seed trova la propria capacità di carico invece di schiacciare tutto al cap.
-  crowd: { r: 60, threshold: 10, k: 0.08 },
+  // #2: soglia scalata sulla nuova scala di densita' (10 -> 20) e k 0.08 -> 0.06:
+  // con prede ~1600 la vecchia soglia schiacciava il decay nelle zone fitte; la
+  // combo (sweep round 2) tiene prede min 697+ su tutti i seed di riferimento.
+  crowd: { r: 60, threshold: 20, k: 0.06 },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
@@ -95,7 +109,7 @@ export const CFG = {
   // questa, l'estinzione è permanente e il gate (predatori>=1) fallisce su ogni
   // seed. Immigrano solo quando le prede sono sopra una soglia (altrimenti
   // arriverebbero a morire di fame e trascinerebbero le prede al floor).
-  respawnPredBelow: 6, respawnPredRate: 0.8,    // soglia predatori e rate/s
+  respawnPredBelow: 16, respawnPredRate: 1.2,   // #2: 6->16 e 0.8->1.2 (cap pred 140: la valvola riattiva prima e piu' in fretta)
   predImmigrantPrey: 50,                        // prede minime per accogliere un predatore
   // necrofagi (fase 3 — nuova specie): mangiano solo carcasse FRESche (life < scavFresh);
   // i decompositori riciclano anche quelle vecchie -> nicchia separata, coesistenza.

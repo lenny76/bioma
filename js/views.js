@@ -31,7 +31,7 @@ const WHITE = new THREE.Color(0xffffff);          // schiaritura del colore memb
    + attributo custom iEmis per l'emissive per-istanza (instanceColor NON
    copre l'emissive -> patch onBeforeCompile). customProgramCacheKey evita
    collisioni di cache con gli altri MeshStandardMaterial (stessi define). */
-const MAX_CELLS = MAX_PREY + MAX_PRED + MAX_DEC + MAX_SCav;   // 1550
+const MAX_CELLS = MAX_PREY + MAX_PRED + MAX_DEC + MAX_SCav;   // somma dei cap (scala coi MAX_* in config.js)
 
 const nucleusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
 nucleusMat.customProgramCacheKey = () => 'bioma-nucleus-inst';

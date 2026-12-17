@@ -1,7 +1,7 @@
 # PROGRESS — Espansione bioma3d (mondo grande + procedurale)
 
 File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
-Ultimo aggiornamento: 2026-12-16.
+Ultimo aggiornamento: 2026-12-17.
 
 ## Obiettivo (visione confermata dall'utente)
 
@@ -21,7 +21,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 |------|-----------|-------|
 | **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
 | **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
-| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **FATTO** (terreno/biomi/risorse seed-driven; fiumi: fix sorgente in corso) |
+| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **FATTO** (terreno/biomi/risorse seed-driven; fiumi: fix issue #1 — 1-3 fiumi/seed) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | **FATTO** (cellule in 3 InstancedMesh + cibo; picking istanziato; fog ×10 fixato) |
 | **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
 | **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **FATTO** (fuoco + malattie) |
@@ -454,3 +454,23 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   (.claude/.github) inside, .gitignore alla root, path CI `tests/`, via vita-cellulare
   e worktree baseline; remota resettata da zero (force-push) + `origin` configurato:
   pubblicare è ormai solo `git push`.
+- **Fiumi (#1, `129652a`)** — prima 0 fiumi su tutti i seed (soglia sorgente ≥3
+  irraggiungibile: terreno max ~1.2). Fix: best-of-K=200 sorgenti (quota min 0.35,
+  spread), gradiente su scala larga (e=16: pendenza isola→mare invece del rumore fbm
+  locale), stall-guard, 6 tentativi, soglia lunghezza 12 punti → 1-3 fiumi/seed
+  (48-172u). + perf: `buildPrecomputed` con loop invertito (segmenti→celle):
+  200-950ms → 61-100ms, griglie identiche (verificato su 10 seed).
+- **Bilinear (`84b7033`)** — peso corner v01 `tx*tz` → `(1-tx)*tz`: sull'ultima riga
+  della griglia `heightAt` restituiva 0 e la frangia costiera era sottostimata
+  ("terra fantasma"). Trovato con la verifica di equivalenza del loop invertito.
+- **Ribilanciamento (#2)** — target issue: prey ~2000, predatori più densi (~140),
+  food ~3000. La proposta testata com'è (foodPerSec 110/maxFood 3000) porta prede a
+  ~840 di media: il collo di bottiglia misurato è il churn da fame (46-104 morti/s,
+  vita media 10-22s), non la quantità di cibo — risposta sub-lineare (cibo ×2.2 →
+  prede ×1.47). Due sweep (temp/sweep-food*.mjs, seed 1/7/42) individuano i lever:
+  `decayPrey` 2.0→1.5 (il più efficace), `foodEnergy` 50→65 (introito prede),
+  `crowd` 10/0.08→20/0.06 (pena densità sulla nuova scala), `foodPerSec` 110→200,
+  `maxFood` 3000→5000 (buffer anti-inverno). Da proposta: MAX_PREY 2000, MAX_PRED 140,
+  predSplitEnergy 220, decayPred 2.6, predCooldown 9, preyEnergy 50, respawnPredBelow 16,
+  respawnPredRate 1.2, seed() prey 140→250 / food 600→1000. Risultato: prede ~1600 di
+  media (min 697-929, picchi ~2000 = cap), predatori densi a 140, gate verde.

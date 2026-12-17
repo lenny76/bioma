@@ -414,9 +414,11 @@ export function clearWorld() {
 }
 export function seed() {
   clearWorld();
-  for (let i = 0; i < 140; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, 'prey')); }
+  // #2: spawn iniziali sulla nuova scala (prey 140->250, food 600->1000):
+  // il mondo parte gia' denso abbastanza da sostenere il cap piu' alto.
+  for (let i = 0; i < 250; i++) { const p = spawnOnLand(); preyCells.push(new Cell(p.x, p.z, 'prey')); }
   for (let i = 0; i < 30; i++) { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); }
   for (let i = 0; i < 40; i++) { const p = spawnOnLand(); decCells.push(new Cell(p.x, p.z, 'dec')); }
   for (let i = 0; i < 25; i++) { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); }
-  for (let i = 0; i < 600; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
+  for (let i = 0; i < 1000; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
 }
