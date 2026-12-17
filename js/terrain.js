@@ -185,7 +185,7 @@ function bilinear(grid, x, z) {
   const tx = Math.max(0, Math.min(1, fx - ix)), tz = Math.max(0, Math.min(1, fz - iz));
   const i = iz * HM_N + ix;
   const v00 = grid[i], v10 = grid[i + 1], v01 = grid[i + HM_N], v11 = grid[i + HM_N + 1];
-  return v00 * (1 - tx) * (1 - tz) + v10 * tx * (1 - tz) + v01 * tx * tz + v11 * tx * tz;
+  return v00 * (1 - tx) * (1 - tz) + v10 * tx * (1 - tz) + v01 * (1 - tx) * tz + v11 * tx * tz;
 }
 
 function segDist(px, pz, ax, az, bx, bz) {
