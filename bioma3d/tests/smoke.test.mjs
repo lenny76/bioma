@@ -228,10 +228,13 @@ ok('malattie: contagio tra prede + decorso (guarigione/morte/decay)', () => {
   assert.ok(healthy.inf > 0, 'una preda sana vicina deve infettarsi');
   D.infectChance = oldIC;
   sick.destroy(); healthy.destroy();      // via dalla griglia: niente interferenze
-  // decay da infetto ~decayMul volte più veloce (celle lontane: nessun contagio)
+  // decay da infetto ~decayMul volte più veloce (celle lontane: nessun contagio,
+  // e nessuna interferenza da crowding — sono isolate, gridPrey non le ravvisa).
+  // La soglia deriva da decayMul così il test resta valido se il parametro viene
+  // ritoccato (1.9 in origine; ora 1.4 per rendere l'epidemia sopravvivibile).
   const a = mk(1000, 0, 100), b = mk(1400, 10, 100);
   for (let i = 0; i < 10; i++) { a.tick(0.1); b.tick(0.1); }
-  assert.ok((100 - b.energy) > (100 - a.energy) * 1.5, 'decay da infetto deve essere maggiore');
+  assert.ok((100 - b.energy) > (100 - a.energy) * (D.decayMul - 0.2), 'decay da infetto deve essere maggiore');
   // guarigione: fine infezione con energia >= recoverE -> viva e inf=0
   const rec = mk(0, 0.5, 120);
   rec.tick(0.6);

@@ -21,7 +21,7 @@ porta a termine il più possibile da solo". → **commit autorizzati** (no push)
 |------|-----------|-------|
 | **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
 | **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
-| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **DIFFERITA** (rischiosa: mesh client + sync seed) |
+| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **FATTO** (terreno/biomi/risorse seed-driven; fiumi: fix sorgente in corso) |
 | **2. Resa larga scala** | Instancing/ottimizzazione rendering | **FATTO** (cellule in 3 InstancedMesh + cibo; picking istanziato; fog ×10 fixato) |
 | **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
 | **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **FATTO** (fuoco + malattie) |
@@ -89,7 +89,7 @@ su seed 1/7/42 in 840s) · gate balance **6 seed OK** (1/5/7/42/99/256: pred min
 
 Contagio **cellula-a-cellula** (a differenza del fuoco che è solo danno d'area): ogni cellula
 di prede/predatori ha un timer `inf` (secondi di infezione residua, 0 = sana). Il malato:
-- consuma energia ×`decayMul` (1.9) e si muove ×`speedMul` (0.75);
+- consuma energia ×`decayMul` (1.4) e si muove ×`speedMul` (0.75);
 - infetta i vicini sani dello **stesso tipo** entro il senso (`infectChance`/s) — le griglie
   separano già prey/pred, e dec/scav non si infettano;
 - a fine infezione: **guarisce** se energia ≥ `recoverE` (60), altrimenti **muore** → carcassa
@@ -100,9 +100,17 @@ celle entro `seedRadius` (50) da un punto su terra; innescato a `chance`/s con l
 stagionale del fuoco (estate ×1.5, siccità/ondata ×2).
 
 **Tuning (lezione)**: primo valore `infectChance` 0.25 → R0 ≈ 4 con ~1 vicino sano nel senso:
-l'epidemia **saturava tutte le prede** (malati max ~1290/1300, gate: prede min crollate
-335→130) e su seed 5 i predatori si estinguevano (pred=0 in 10/14 campioni, gate FAIL).
-Abbassato a **0.06** (R0 ≈ 1: epidemia localizzata, muore da sola) + `chance` 0.003→0.0015.
+l'epidemia **saturava tutte le prede** (malati max ~1290/1300) e su seed 5 i predatori si
+estinguevano. Abbassato a 0.06 (R0 ≈ 1) + `chance` 0.003→0.0015. **Ma l'assunzione "~1 vicino
+sano" crolla a densità da cap**: quando le prede schiacciano il cap (1300, addensate) i vicini
+sani nel senso esplodono → R0 ≫ 1 → epidemia che satura a prescindere da `infectChance`. Due
+effetti letali combinati: (a) epidemia saturante + `decayMul` 1.9 prosciugava energia e le prede
+**morivano di fame DURANTE l'infezione** (misurato: starved+ 660, kills 0 su seed 5/15/22/25 — la
+malattia non uccideva di per sé, innescava la fame); (b) la popolazione indebolita crashava al primo
+shock (inverno) sotto la soglia della valvola predatori → predatori estinti → gate FAIL. Fix
+pacchetto (misurato con `temp/explore-disease.mjs` + crowding sotto): `decayMul` 1.9→**1.4**
+(epidemia sopravvivibile: minPrey 124-236) + `infectChance` 0.06→**0.04** (top combo: salva 5/6
+seed morti) + **crowding** (regolazione per densità) che tiene la densità sotto la saturazione.
 
 **Persistenza**: infezione serializzata come `i` per cellula (server serialize/snapshot/
 loadDisk + persistence.js save/load). **Niente bump di versione**: i save v3 senza `i`

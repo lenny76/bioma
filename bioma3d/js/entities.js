@@ -176,7 +176,15 @@ export class Cell {
   tick(dt) {
     const season = SEASONS[ST.seasonIdx];
     this.move(dt);
-    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * (this.inf > 0 ? CFG.disease.decayMul : 1) * dt;
+    // crowding: densità locale di prede = competizione (vedi CFG.crowd). sopra la
+    // soglia il decay cresce proporzionalmente all'eccesso, frenando l'overshoot.
+    let crowd = 1;
+    if (!this.isPred && !this.isDec && !this.isScav) {
+      let n = 0;
+      gridPrey.query(this.x, this.z, CFG.crowd.r, p => { if (!p.dead) n++; });
+      if (n > CFG.crowd.threshold) crowd = 1 + (n - CFG.crowd.threshold) * CFG.crowd.k;
+    }
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * (this.inf > 0 ? CFG.disease.decayMul : 1) * crowd * dt;
     // Malattie (fase 4 — dinamica ambientale): contagio tra celle dello stesso tipo
     // entro il senso (le griglie separano già prey/pred: dec/scav non si infettano).
     // A fine infezione: guarigione se l'energia basta, altrimenti morte (carcassa
@@ -327,7 +335,15 @@ export function spawnOnLand() {
 export function spawnNearFood() {
   if (foodList.length > 0) {
     const f = foodList[(rng() * foodList.length) | 0];
-    return { x: f.x + rand(-10, 10), z: f.z + rand(-10, 10) };
+    // Validazione terra: l'offset ±10 può cadere in acqua (l'isola è ~87% mare e il
+    // cibo si concentra lungo la costa) — una preda spawnata in acqua non esce, resta
+    // impigliata e muore di fame (misurato: inWater 10/18 al floor, prey=18 stuck).
+    // Riprova pochi offset; fallback alla posizione del cibo (che è su terra).
+    for (let i = 0; i < 8; i++) {
+      const x = f.x + rand(-10, 10), z = f.z + rand(-10, 10);
+      if (!nearRiver(x, z, 2) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+    }
+    return { x: f.x, z: f.z };
   }
   return spawnOnLand();
 }

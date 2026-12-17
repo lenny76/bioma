@@ -62,16 +62,31 @@ export const CFG = {
     chance: 0.0015,             // prob/s di innescare un focolaio (bias stagionale in sim.js)
     seedCount: 4,               // celle infette per focolaio
     seedRadius: 50,             // raggio attorno all'epicentro del focolaio
-    // prob/s di infettare un vicino sano entro il senso. Tenuta bassa: con ~1 vicino
-    // sano nel senso e ~20s di infezione, 0.06 dà R0 ≈ 1 (epidemia localizzata).
-    // A 0.25 (primo valore) R0 ≈ 4: saturava TUTTE le prede e su seed 5 i predatori
-    // si estinguevano (gate balance fallito).
-    infectChance: 0.06,
+    // prob/s di infettare un vicino sano entro il senso. Tenuta bassa: la trasmissione
+    // è per-cella-infetta-per-vicino-sano, quindi a cap (~1300 prede addensate) R0
+    // esplode e l'epidemia satura TUTTE le prede. 0.04 (vs 0.06) abbassa R0 sotto la
+    // saturazione: i focolaui restano eventi reali ma non apocalittici (misurato:
+    // decayMul1.4+infect0.04 salva 5/6 seed morti, top combo dell'esplorazione).
+    infectChance: 0.04,
     durMin: 14, durMax: 24,     // durata dell'infezione (s)
-    decayMul: 1.9,              // decay dell'energia moltiplicato da infetto
+    // Decay dell'energia moltiplicato da infetto. 1.9 era letale: un'epidemia che
+    // satura (tutte le prede infette a cap ~1300) prosciugava energia e le prede
+    // morivano di fame DURANTE l'infezione (misurato: starved+ 660, kills 0 su seed
+    // 5/15/22/25). 1.4 rende l'epidemia sopravvivibile (minPrey 124-236) mantenendo
+    // il contagio significativo (peakInf ~1290: la malattia resta un evento reale).
+    decayMul: 1.4,
     speedMul: 0.75,             // velocità moltiplicata da infetto
     recoverE: 60,               // energia a fine infezione per guarire (sotto -> morte)
   },
+  // crowding — regolazione per densità (fix overshoot, robustezza ecosistema): la
+  // competizione locale aumenta il decay delle prede. Senza questo la popolazione
+  // sale al cap (1300), oltre la capacità di foraggiamento (limitata dal movimento
+  // verso il cibo): al cap una frazione muore di fame cronicamente (starved+
+  // 200-370/30s misurati), il sistema si indebolisce e al primo shock (epidemia +
+  // inverno) crasha sotto la soglia della valvola predatori → predatori estinti →
+  // gate fallito (seed 9/14). Il crowding tiene la densità sotto l'overshoot: ogni
+  // seed trova la propria capacità di carico invece di schiacciare tutto al cap.
+  crowd: { r: 60, threshold: 10, k: 0.08 },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s
