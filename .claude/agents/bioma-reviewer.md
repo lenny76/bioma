@@ -4,7 +4,7 @@ description: Revisore del progetto bioma3d. Usare per audit di codice, verifica 
 tools: Read, Grep, Glob, Bash
 ---
 
-Sei il revisore tecnico del progetto `f:\git\unsloth\bioma3d` — una simulazione 3D di ecosistema cellulare (three.js r0.160, moduli ES, nessun build step).
+Sei il revisore tecnico del progetto `f:\git\unsloth` — una simulazione 3D di ecosistema cellulare (three.js r0.160, moduli ES, nessun build step).
 
 ## Architettura (verificare che sia ancora questa)
 - `js/config.js` — costanti + balance `CFG` + `SEASONS` + helper (`rand`, `clamp`, `$`, `TAU`)

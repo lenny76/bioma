@@ -391,20 +391,20 @@ file simula l'ecosistema intero: mondo vivo, save/load in localStorage.
 zero errori JS) · smoke **23/23** · `vite build` verde.
 
 ## Pubblicazione GitHub + Pages (FATTO)
-- Repo pubblico **`lenny76/bioma`** creato con `gh repo create`; la storia dei file
-  bioma3d arriva via `git subtree split --prefix=bioma3d` (root del repo = bioma3d),
-  pushata su `main`.
+- Repo pubblico **`lenny76/bioma`**: dal commit `a742906` la root del repo **è** il
+  progetto bioma (bioma3d appiattito) e `origin` è configurato → pubblicare è un
+  semplice `git push`. La vecchia storia (subtree split) è stata sostituita
+  resettando la remota da zero col force-push della storia appiattita.
 - **GitHub Pages** su `main` `/` → https://lenny76.github.io/bioma/ — con la modalità
   solo il sito è pienamente funzionante (mondo simulato nel browser, save locale).
-- CI nel repo (smoke only, paths dal root): prima run **verde** (10s).
+- CI nel repo (smoke only: `node tests/smoke.test.mjs`): **verde**.
 - `temp/check-pages.mjs` **5/5**: HTTP 200, fallback automatico "locale", mondo vivo,
   simulazione che avanza, zero errori JS.
 
 ## Note tecniche
 - `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
   (check-balance / check-weather / check-fire / tune).
-- Aggiornare il repo GitHub: `git subtree split --prefix=bioma3d` (dalla root unsloth)
-  poi `git push https://github.com/lenny76/bioma.git <sha>:refs/heads/main`.
+- Aggiornare il repo GitHub: `git push` (origin = `lenny76/bioma`, main tracciato).
 - SAVE: `server/index.js` scarta save con `v !== 3` (v2 = mondo senza necrofagi). Ogni nuova
   specie/meccanica persistente bumpa la versione → save vecchi scartati, riparte da seed nuovo.
 - Rendering (views.js/scene.js) va adattato alla scala ×10 nelle fasi 1-2
@@ -448,5 +448,9 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   automatico dopo 2 fallimenti WS; save/load su localStorage; HUD "locale".
 - **Single-file** — `tools/make-single.mjs` → `dist/bioma.html` (JS+CSS inlined, doppio
   clic da file://); script npm `build:single`; README con le tre modalità di avvio.
-- **GitHub** — repo pubblico `lenny76/bioma` via subtree split + Pages su `main`: il sito
+- **GitHub** — repo pubblico `lenny76/bioma` + Pages su `main`: il sito
   è pienamente funzionante grazie alla modalità solo; CI (smoke) verde.
+- **Appiattimento** — bioma3d diventa la root del repo (`a742906`): rimossi duplicati
+  (.claude/.github) inside, .gitignore alla root, path CI `tests/`, via vita-cellulare
+  e worktree baseline; remota resettata da zero (force-push) + `origin` configurato:
+  pubblicare è ormai solo `git push`.

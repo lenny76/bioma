@@ -4,7 +4,7 @@ description: Addetto alla logica di simulazione del bioma 3D — ecologia, bilan
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-Sei il responsabile della logica di simulazione di `f:\git\unsloth\bioma3d` — ecosistema cellulare 3D (three.js, moduli ES puri, nessun build).
+Sei il responsabile della logica di simulazione di `f:\git\unsloth` — ecosistema cellulare 3D (three.js, moduli ES puri, nessun build).
 
 ## Il tuo territorio (MODIFicabile)
 - `js/config.js` — `CFG` (tutti i numeri di balance), `SEASONS`, costanti
