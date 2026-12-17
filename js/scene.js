@@ -25,8 +25,12 @@ scene.background = new THREE.Color(0x0d1b2a);
 // nebbia scala col mondo (×10): con i vecchi 160/420 il mondo intero finiva
 // dentro la nebbia (tutto del colore del cielo = scena "spenta")
 // far spinto oltre l'orizzonte visibile: la saturazione della foschia cade all'orizzonte
-// invece di tagliare il terreno in mezzo alla vista (la "riga" diagonale)
-scene.fog = new THREE.Fog(0x0d1b2a, 1400, 4000);
+// invece di tagliare il terreno in mezzo alla vista (la "riga" diagonale).
+// near 1400 -> 2000: con camera max 1600 mezza isola era foschia dalla vista da
+// lontano (lato opposto ~2450u -> 40%); ora l'isola resta leggibile e la foschia
+// morde solo il mare oltre l'orizzonte. far invariato (4000 < raggio mare 4165:
+// il bordo resta saturo, niente linea).
+scene.fog = new THREE.Fog(0x0d1b2a, 2000, 4000);
 
 export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
 camera.position.set(200, 250, 600);
@@ -56,10 +60,22 @@ const moonLight = new THREE.DirectionalLight(0x8fb8ff, 0);
 moonLight.position.set(-90, 80, -60);
 scene.add(moonLight);
 
-/* ---------- postprocessing ---------- */
+/* ---------- postprocessing ----------
+   MSAA SULLA MEMBRANA TRANSPARENTE: provato e SCARTATO — con samples>0 il
+   resolve del composer su GL software (SwiftShader) produce chiazze quadrate
+   luminescenti sull'overlap membrana-trasparente + nucleo-opaco (misurato in
+   temp/diag-issue3e.mjs: msaa 0 -> chiazze spariscono). Peggio dell'aliasing
+   che risolveva: puntini a blocchi = proprio il sintomo della issue #3.
+   Target default (HalfFloat, no MSAA); la leggibilità da lontano viene da
+   bloom/emissive/fog calibrati, non dall'AA. */
 export const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-export const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.55, 0.25);
+// threshold 0.25 -> 0.9: col vecchio valore anche il terreno illuminato superava
+// la soglia → bloom su TUTTA la scena (wash lattiginoso, mondo illeggibile da
+// lontano). Ora bloomano solo le sorgenti vere: fuoco (HDR), bioluminescenza
+// notturna, glint dell'acqua. strength 0.7 -> 0.45, radius 0.55 -> 0.4 (alone
+// stretto: le celle restano corpi leggibili, non lucciole).
+export const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.9);
 composer.addPass(bloomPass);
 // sincronizza subito i render target e il pass bloom al pixelRatio del renderer:
 // al load i target del composer sono a DPR ma bloomPass resta a risoluzione CSS
@@ -180,7 +196,12 @@ function refreshTerrain(sA, sB, t) {
 /* ---------- mare ---------- */
 const water = new THREE.Mesh(
   new THREE.CircleGeometry(WORLD * 2.45, 96),   // r >= fog far: il bordo del mare resta saturo di foschia (niente linea)
-  new THREE.MeshStandardMaterial({ color: 0x1c5a7a, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1, emissive: 0x0a2a3a, emissiveIntensity: 0.5 })
+  // depthWrite:false — alla battigia acqua e terreno sono quasi complanari: con
+  // la scrittura depth attiva le due superfici si contendono il depth buffer in
+  // modo frame-dipendente (flickering delle coste). Senza scrittura il depth resta
+  // monopolio del terreno: l'acqua lo testa e si blended sopra (battigia pulita,
+  // i fondali bassi si intravedono attraverso l'opacità 0.82).
+  new THREE.MeshStandardMaterial({ color: 0x1c5a7a, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1, emissive: 0x0a2a3a, emissiveIntensity: 0.5, depthWrite: false })
 );
 water.rotation.x = -Math.PI / 2;
 water.position.y = WATER_Y;
@@ -347,8 +368,10 @@ export function applyDayNight() {
   moonLight.intensity = ST.night * 0.5;
   stars.position.copy(camera.position);
   starMat.opacity = ST.night * (1 - sp);
-  bloomPass.strength = 0.7 + ST.night * 0.5;
-  water.position.y = WATER_Y + Math.sin(ST.simT * 1.5) * 0.15;
+  bloomPass.strength = 0.45 + ST.night * 0.3;
+  // marea: ampiezza 0.15 -> 0.05 — a 0.15 la linea d'acqua oscillava di mezzo
+  // pixel sui triangoli grossolani della riva (24.6u) → scintillio della costa
+  water.position.y = WATER_Y + Math.sin(ST.simT * 1.5) * 0.05;
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD
 
@@ -387,7 +410,9 @@ scene.add(rainPts);
 /* ---------- fuoco (evento ambientale spaziale): nucleo + luce + anello ---------- */
 const fireCore = new THREE.Mesh(
   new THREE.SphereGeometry(4, 16, 16),
-  new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
+  // colore > 1 (HDR nel target HalfFloat): col bloom threshold 0.9 il vecchio
+  // 0xff7a1a non avrebbe più bloomato — così il nucleo resta una sorgente luminosa
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.62, 0.16) }));
 const fireLight = new THREE.PointLight(0xff6a1a, 0, 260, 1.8);
 const fireRing = new THREE.Mesh(
   new THREE.RingGeometry(CFG.fire.radius * 0.96, CFG.fire.radius, 64),

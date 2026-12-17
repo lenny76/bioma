@@ -10,7 +10,7 @@
 // ogni frame (colore base, tint "malato" verde, emissive, alpha notturna).
 import * as THREE from 'three';
 import { CFG, TAU, WORLD, clamp, rand, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav } from './config.js';
-import { worldGroup } from './scene.js';
+import { worldGroup, camera } from './scene.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
@@ -23,7 +23,9 @@ const foodGeo = new THREE.IcosahedronGeometry(0.55, 0);
 const carcassGeo = new THREE.IcosahedronGeometry(0.7, 0);
 const flashGeo = new THREE.SphereGeometry(0.25, 6, 6);
 const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
-const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 1.4, roughness: 0.3 });
+// emissive tenue: col bloom threshold 0.75 il cibo deve restare "verde-leggibile"
+// e non un puntino glow (1.4 lo portava sopra soglia → aloni da lontano)
+const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 0.6, roughness: 0.3 });
 const WHITE = new THREE.Color(0xffffff);          // schiaritura del colore membrana
 
 /* ---------- cellule: instancing (fase 2) ----------
@@ -52,19 +54,27 @@ nucleusInst.castShadow = true;
 worldGroup.add(nucleusInst);
 
 /* Membrana: shader custom istanziato. three dichiara gia' `instanceMatrix`
-   nel prefisso vertex per InstancedMesh; colore/alpha per-istanza via iCol/iAlpha. */
+   nel prefisso vertex per InstancedMesh; colore/alpha per-istanza via iCol/iAlpha.
+   Glow attenuato col DISTANZA camera (dk): da lontano la membrana sfuma e la cellula
+   resta un corpo colorato leggibile; da vicino riprende il glow fresnel completo
+   (issue #3: da lontano le cellule erano puntini luminosi). */
 const membraneMat = new THREE.ShaderMaterial({
   uniforms: { uTime: { value: 0 } },
   vertexShader:
-    'attribute vec3 iCol; attribute float iAlpha; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha;' +
+    'attribute vec3 iCol; attribute float iAlpha; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
     'void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0);' +
     ' vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);' +
     ' vV = normalize(cameraPosition - wp.xyz); vCol = iCol; vAlpha = iAlpha;' +
+    ' vDist = length(cameraPosition - wp.xyz);' +
     ' gl_Position = projectionMatrix * viewMatrix * wp; }',
   fragmentShader:
-    'uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha;' +
+    // fresnel 2.4 -> 1.4 e alpha (0.18+f*1.5) -> (0.16+f*0.9): il glow del bordo
+    // sopra soglia bloomava → da lontano le cellule erano puntini luminosi invece
+    // che corpi colorati (leggibilità ecosistema, issue #3)
+    'uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
     'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6); float pulse = 0.85+0.15*sin(uTime*2.0);' +
-    ' vec3 col = vCol*(0.25+f*2.4)*pulse; gl_FragColor = vec4(col, vAlpha*(0.18+f*1.5)); }',
+    ' float dk = clamp(1.3 - vDist/1200.0, 0.35, 1.0);' +
+    ' vec3 col = vCol*(0.25+f*1.4)*pulse*dk; gl_FragColor = vec4(col, vAlpha*(0.16+f*0.9)*dk); }',
   transparent: true, side: THREE.DoubleSide, depthWrite: false,
 });
 const membraneInst = new THREE.InstancedMesh(membraneGeo, membraneMat, MAX_CELLS);
@@ -208,8 +218,9 @@ export function syncViews(dt) {
   const iColN = nucleusInst.instanceColor;
   const iColM = membraneGeo.attributes.iCol;
   const iAlpha = membraneGeo.attributes.iAlpha;
-  const nightI = 0.9 * (1 + ST.night * 1.6);     // emissive nucleare di notte
-  const nightA = 1 + ST.night * 1.1;             // alpha membrana di notte
+  const nightI = 0.5 * (1 + ST.night * 1.8);     // emissive nucleare: giorno 0.25-0.5 (sotto soglia bloom), notte 0.7-1.4 (bioluminescenza)
+  const nightA = 1 + ST.night * 0.6;             // alpha membrana di notte (1.1 la saturava a 1 → ammassi glow da lontano)
+  const camX = camera.position.x, camY = camera.position.y, camZ = camera.position.z;
   let ci = 0;
   for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
@@ -235,7 +246,10 @@ export function syncViews(dt) {
         colC.copy(colA).lerp(WHITE, 0.2);
       }
       iColN.setXYZ(ci, colA.r, colA.g, colA.b);
-      const ei = (0.6 + clamp((c.t.eff - 0.5) / 2, 0, 1)) * nightI;
+      // emissive scalata col dist camera (stessa curva della membrana): da lontano
+      // le cellule sono corpi diffusi, il glow bioluminescente resta da vicino
+      const glowK = clamp(1.3 - Math.hypot(c.x - camX, y - camY, c.z - camZ) / 1200, 0.35, 1);
+      const ei = (0.5 + clamp((c.t.eff - 0.5) / 2, 0, 1) * 0.5) * nightI * glowK;
       iEmis.setXYZ(ci, colB.r * ei, colB.g * ei, colB.b * ei);
       iColM.setXYZ(ci, colC.r, colC.g, colC.b);
       // glow membrana ∝ velocità (range allineato al mondo ×2: speed 12..~60)

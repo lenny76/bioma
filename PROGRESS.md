@@ -474,3 +474,20 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   predSplitEnergy 220, decayPred 2.6, predCooldown 9, preyEnergy 50, respawnPredBelow 16,
   respawnPredRate 1.2, seed() prey 140→250 / food 600→1000. Risultato: prede ~1600 di
   media (min 697-929, picchi ~2000 = cap), predatori densi a 140, gate verde.
+- **Rendering (#3)** — due sintomi, due cause misurate. (1) Flickering coste: l'acqua
+  transparent scriveva depth su una superficie quasi complanare al terreno → z-fighting
+  frame-dipendente, amplificato dalla marea ±0.15 su triangoli di riva da 24.6u.
+  Fix: `depthWrite:false` sull'acqua (il depth resta monopolio del terreno) + marea
+  ±0.05. (2) Vista da lontano illeggibile: bloom threshold 0.25 faceva bloomare il
+  terreno intero (wash lattiginoso) + emissive cellule fino ~3.7 di notte + membrana
+  fresnel 2.4× → "puntini luminosi". Fix: threshold 0.9 / strength 0.45 / radius 0.4,
+  emissive nucleo e glow membrana attenuati col dist.camera (dk: da lontano corpi
+  diffusi, da vicino bioluminescenza), fog near 1400→2000 (lato lontano dell'isola
+  dalla camera max 1600 era al 40% di foschia), cibo emissive 1.4→0.6, nucleo fuoco
+  in HDR (1.5,0.62,0.16) per restare sorgente sopra soglia. MSAA sul composer provato
+  e scartato: su GL software il resolve produce chiazze quadrate sull'overlap
+  membrana+nucleo (misurato, temp/diag-issue3e.mjs) — peggio dell'aliasing.
+  Verifica: temp/check-issue3-vis.mjs (screenshot lontano/costa + assert), gate
+  smoke/balance/seed-reset verdi. Nota: check-instancing-vis fallisce su soglie
+  strutturali stale (600+ carcasse a steady-state nel mondo persistito): stesso
+  esito col codice vecchio, non regressione di #3.
