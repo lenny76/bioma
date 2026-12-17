@@ -507,3 +507,33 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   mondo fresh e le soglie rigide tornano deterministiche (60 children, 422 call).
   package.json "test" puntava a tools/check-balance.mjs (tool poi spostato
   in temp/): path corretto → npm test verde (smoke 23/23 + balance 3/3).
+  (1-ter) Flicker residuo a zoom max (report utente dopo i due fix): a 1600u
+  le cellule sono puntini sub-pixel e il loro MOTO shimmereggia (aliasing
+  temporale). Misure (temp/diag-flicker-far.mjs, isolamento per mesh a mondo
+  fermo): membrana = 72% del residuo; il resto = moto sub-pixel di nuclei.
+  Fix a due livelli: (a) LOD temporale in views.js — animK = clamp(1-(d-800)/
+  400,0,1), rotT += dt*animK (rotazioni si congelano da lontano senza salti di
+  fase; cellula/cibo/spike passano da viewT a rotT), pulse membrana ×
+  uPulseK × pam (pam = clamp((1200-vDist)/600,0,1)), scale cibo e sway
+  carcasse × animK; curva dk della membrana → 0 oltre 1300u (il termine 72%
+  sparisce, il corpo resta leggibile col colore del nucleo) e glowK floor
+  0.35→0.12. (b) js/taa.js (nuovo): TAA-lite = EMA temporale in coda post,
+  ultimo pass della catena; blend gated dalla distanza camera→target (0 sotto
+  950u: niente ghosting sul gameplay; rampa fino a 0.8 a 1350u, zoom max
+  1600) e azzerato quando la camera si muove (orbit resta nitido e la storia
+  si aggiorna: niente ghost stantio alla ripresa). FXAA/MSAA sono filtri
+  SPAZIALI: non risolvono lo shimmer temporale (consenso three.js/forum); MSAA
+  già scartato per le chiazze di resolve su SwiftShader. Ping-pong su due RT
+  HalfFloat (stesso type del composer), size lazy dal readBuffer.
+  Misure finali: flicker max-zoom con sim in corso 1.56% → 0.548% (dk) →
+  0.04-0.43% pixel/frame >10/255 (TAA, dipende da stato del mondo); delta max
+  22.9% → 0.56% (l'EMA assorbe anche i burst di predazione). Mondo congelato:
+  0% esatto (TAA riconverto) e 0.069% con TAA off (il LOD fix da solo freezes
+  le animazioni: il TAA non le "maschera"). Transiente EMA dopo un cambio di
+  scena ~40 frame a 8fps (<1s a 60fps sul telefono): comportamento TAA
+  standard, misurato in temp/diag-frozen.mjs. Harness: la pausa del diag è
+  verificata sul gelo del simT del server (ST.paused del client è un toggle
+  locale anticipato sul send) + click DOM diretto (page.click fa hit-testing:
+  un toast può inghiottere il click); favicon data-URI vuoto in index.html
+  (zero 404 in console). Gate: smoke 23/23, balance 3/3, seed-reset 12/12,
+  check-instancing-vis e check-issue3-vis verdi.

@@ -2,7 +2,7 @@
 // (il loop interpola le posizioni dagli snapshot); senza server (o ?solo) parte la
 // modalità solo e la simulazione gira nel browser con lo stesso motore (host.js).
 import * as THREE from 'three';
-import { renderer, camera, controls, composer, bloomPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis } from './scene.js';
+import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { connect, interpolate } from './net.js';
@@ -12,7 +12,7 @@ import { WATER_Y } from './config.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, heightAt, composer, bloomPass };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, heightAt, composer, bloomPass, taaPass };
 
 connect();
 wireUI();

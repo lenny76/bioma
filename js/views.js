@@ -10,7 +10,7 @@
 // ogni frame (colore base, tint "malato" verde, emissive, alpha notturna).
 import * as THREE from 'three';
 import { CFG, TAU, WORLD, clamp, rand, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav } from './config.js';
-import { worldGroup, camera } from './scene.js';
+import { worldGroup, camera, controls } from './scene.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
@@ -59,7 +59,7 @@ worldGroup.add(nucleusInst);
    resta un corpo colorato leggibile; da vicino riprende il glow fresnel completo
    (issue #3: da lontano le cellule erano puntini luminosi). */
 const membraneMat = new THREE.ShaderMaterial({
-  uniforms: { uTime: { value: 0 } },
+  uniforms: { uTime: { value: 0 }, uPulseK: { value: 1 } },
   vertexShader:
     'attribute vec3 iCol; attribute float iAlpha; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
     'void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0);' +
@@ -71,9 +71,16 @@ const membraneMat = new THREE.ShaderMaterial({
     // fresnel 2.4 -> 1.4 e alpha (0.18+f*1.5) -> (0.16+f*0.9): il glow del bordo
     // sopra soglia bloomava → da lontano le cellule erano puntini luminosi invece
     // che corpi colorati (leggibilità ecosistema, issue #3)
-    'uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
-    'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6); float pulse = 0.85+0.15*sin(uTime*2.0);' +
-    ' float dk = clamp(1.3 - vDist/1200.0, 0.35, 1.0);' +
+    'uniform float uTime; uniform float uPulseK; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
+    'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6);' +
+    // pulse LOD (issue #3): da lontano la membrana e' sub-pixel e la pulsazione ±15%
+    // shimmereggia -> ampiezza attenuata per istanza (pam) × globale (uPulseK):
+    // sotto ~600u pulse pieno, sopra ~1200u zero. La fase (uTime) continua: niente salti.
+    ' float pam = clamp((1200.0 - vDist) / 600.0, 0.0, 1.0); float pulse = 0.85+0.15*sin(uTime*2.0)*uPulseK*pam;' +
+    // dk -> 0 oltre 1300u: a zoom max la membrana è sub-pixel e il SUO MOTO
+    // shimmereggia (72% del flicker residuo, misurato a mondo fermo): a distanza
+    // la membrana sparisce e il corpo resta leggibile col colore del nucleo.
+    ' float dk = clamp((1300.0 - vDist) / 700.0, 0.0, 1.0);' +
     ' vec3 col = vCol*(0.25+f*1.4)*pulse*dk; gl_FragColor = vec4(col, vAlpha*(0.16+f*0.9)*dk); }',
   transparent: true, side: THREE.DoubleSide, depthWrite: false,
 });
@@ -117,6 +124,7 @@ const tmpV = new THREE.Vector3();
 const colA = new THREE.Color(), colB = new THREE.Color(), colC = new THREE.Color();
 const pickArr = [];                        // slot istanza -> cellula (picking ui.js)
 let viewT = 0;                             // clock di view (rotazioni/pulsazioni)
+let rotT = 0;                              // clock di rotazione: avanza a velocita' animK (si congela da lontano)
 
 /* ---------- stati interni ---------- */
 const viewMap = new Map();      // entità -> handle view (ora solo carcasse)
@@ -212,6 +220,14 @@ export function syncViews(dt) {
   drainFx();
   viewT += dt;
   membraneMat.uniforms.uTime.value = viewT;
+  // LOD temporale (issue #3): da lontano (zoom max) cellule/cibo/spike sono sub-pixel
+  // e pulse/rotazioni shimmereggiano -> attenua con la distanza camera→target
+  // (pieno sotto 800u, zero sopra 1200u). rotT accumula la fase di rotazione a
+  // velocita' animK: da lontano si congela senza salti di fase. La membrana ha la
+  // stessa curva per-istanza nel shader (uPulseK × pam su vDist).
+  const animK = clamp(1 - (camera.position.distanceTo(controls.target) - 800) / 400, 0, 1);
+  rotT += dt * animK;
+  membraneMat.uniforms.uPulseK.value = animK;
 
   // cellule: matrix + colore + emissive + alpha per istanza (tint malato = verde)
   const iEmis = nucleusGeo.attributes.iEmis;
@@ -226,7 +242,7 @@ export function syncViews(dt) {
     for (const c of list) {
       if (ci >= MAX_CELLS) break;
       const y = heightAt(c.x, c.z) + c.r * 0.9;
-      const rot = viewT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
+      const rot = rotT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
       dummy.position.set(c.x, y, c.z);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.setScalar(c.r * 0.45);         // nucleo
@@ -247,8 +263,10 @@ export function syncViews(dt) {
       }
       iColN.setXYZ(ci, colA.r, colA.g, colA.b);
       // emissive scalata col dist camera (stessa curva della membrana): da lontano
-      // le cellule sono corpi diffusi, il glow bioluminescente resta da vicino
-      const glowK = clamp(1.3 - Math.hypot(c.x - camX, y - camY, c.z - camZ) / 1200, 0.35, 1);
+      // le cellule sono corpi diffusi, il glow bioluminescente resta da vicino.
+      // Floor 0.12 (non 0.35): da lontano il glow residuo shimmereggia col moto
+      // sub-pixel (issue #3) -> tenlo minimo, il corpo resta leggibile col colore.
+      const glowK = clamp((1300 - Math.hypot(c.x - camX, y - camY, c.z - camZ)) / 700, 0.12, 1);
       const ei = (0.5 + clamp((c.t.eff - 0.5) / 2, 0, 1) * 0.5) * nightI * glowK;
       iEmis.setXYZ(ci, colB.r * ei, colB.g * ei, colB.b * ei);
       iColM.setXYZ(ci, colC.r, colC.g, colC.b);
@@ -277,7 +295,7 @@ export function syncViews(dt) {
     const spikeScale = c.r * 0.16;
     const spikeHeight = c.r * (0.45 + effN * 0.4);
     dummy.position.set(c.x, heightAt(c.x, c.z) + c.r * 0.9, c.z);
-    dummy.rotation.set(0, viewT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
+    dummy.rotation.set(0, rotT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     for (let i = 0; i < nSpikes && si < MAX_PRED * 12; i++) {
@@ -300,8 +318,8 @@ export function syncViews(dt) {
     if (fi >= CFG.maxFood) break;
     const ph = (f.id * 0.6180339887) % TAU;          // phase stabile per cibo
     dummy.position.set(f.x, f.y, f.z);
-    dummy.rotation.set(0, viewT + ph, 0);
-    dummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15);
+    dummy.rotation.set(0, rotT + ph, 0);
+    dummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15 * animK);
     dummy.updateMatrix();
     foodInst.setMatrixAt(fi, dummy.matrix);
     fi++;
@@ -312,7 +330,7 @@ export function syncViews(dt) {
   // carcasse: scala col life
   for (const k of carcasses) {
     const h = ensureCarcassView(k);
-    h.mesh.scale.setScalar(Math.max(0.2, 1 - k.life / CFG.carcassLife) * (1 + Math.sin(k.life * 4) * 0.08));
+    h.mesh.scale.setScalar(Math.max(0.2, 1 - k.life / CFG.carcassLife) * (1 + Math.sin(k.life * 4) * 0.08 * animK));
   }
   updateFlashes(dt);
   // rimuovi le view delle carcasse scomparse (le cellule non hanno più view)

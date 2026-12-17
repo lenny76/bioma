@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { TaaPass } from './taa.js';
 import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $, getSeed, localRng } from './config.js';
 import { ST } from './state.js';
 import { heightAt, baseHeight, rivers, nearRiver, moistureAt, terrainSeed, onTerrainChanged } from './terrain.js';
@@ -77,6 +78,13 @@ composer.addPass(new RenderPass(scene, camera));
 // stretto: le celle restano corpi leggibili, non lucciole).
 export const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.9);
 composer.addPass(bloomPass);
+// TAA-lite (issue #3): EMA temporale gated dalla distanza, ultimo della catena.
+// A zoom max le celle sono puntini sub-pixel e il loro moto shimmereggia
+// (aliasing TEMPORALE: FXAA/MSAA sono spaziali e non lo risolvono). L'EMA
+// miscela il frame con la storia solo da lontano (blend 0 da vicino: niente
+// ghosting sul gameplay) e si azzera quando la camera si muove. See js/taa.js.
+export const taaPass = new TaaPass(camera, controls);
+composer.addPass(taaPass);
 // sincronizza subito i render target e il pass bloom al pixelRatio del renderer:
 // al load i target del composer sono a DPR ma bloomPass resta a risoluzione CSS
 // (sin cronico finché non scatta un resize) — disallineamento che su GPU reali
