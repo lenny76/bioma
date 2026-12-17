@@ -488,6 +488,17 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   in HDR (1.5,0.62,0.16) per restare sorgente sopra soglia. MSAA sul composer provato
   e scartato: su GL software il resolve produce chiazze quadrate sull'overlap
   membrana+nucleo (misurato, temp/diag-issue3e.mjs) — peggio dell'aliasing.
+  (1-bis) Flickering residuo dopo il primo fix: la MAREA animata (+/-0.05). Il
+  piano d'acqua interseca il terreno quasi complanare negli avallamenti
+  pianeggianti — dove la pendenza e' ~0 anche 0.001u/frame spazzano la linea di
+  riva di diversi pixel, e i salti sul bordo dei triangoli grossolani (24.6u)
+  producono "boiling" del bordo acqua (visibile a 60fps, peggio dalla vista
+  dall'alto). Misurato nel mondo del seed dell'utente (#170220582):
+  temp/diag-flicker-live.mjs -> 2.3% pixel/frame con marea, 0.8% con acqua
+  ferma, determinismo 0.000%; dopo la rimozione 0.29%. Fix: marea rimossa,
+  livello acqua statico a WATER_Y (ridurne l'ampiezza non basta: in pendenza
+  zero qualunque ampiezza spazza). Assert regressione nel gate visivo: spread
+  y dell'acqua su 30 frame = 0.
   Verifica: temp/check-issue3-vis.mjs (screenshot lontano/costa + assert), gate
   smoke/balance/seed-reset verdi. Follow-up gate: check-instancing-vis falliva
   perché leggeva il mondo persistito (~600 carcasse a steady-state, mesh

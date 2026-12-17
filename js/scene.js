@@ -369,9 +369,14 @@ export function applyDayNight() {
   stars.position.copy(camera.position);
   starMat.opacity = ST.night * (1 - sp);
   bloomPass.strength = 0.45 + ST.night * 0.3;
-  // marea: ampiezza 0.15 -> 0.05 — a 0.15 la linea d'acqua oscillava di mezzo
-  // pixel sui triangoli grossolani della riva (24.6u) → scintillio della costa
-  water.position.y = WATER_Y + Math.sin(ST.simT * 1.5) * 0.05;
+  // NIENTE marea animata (rimossa): il piano d'acqua interseca il terreno quasi
+  // complanare negli avallamenti pianeggianti — dove la pendenza è ~0 anche
+  // 0.001u/frame di oscillazione spazzano la linea di riva di diversi pixel, e
+  // i triangoli grossolani della riva (24.6u) rendono lo scorrere a salti →
+  // flickering (misurato in temp/diag-flicker-live.mjs: marea 2.3% pixel/frame
+  // vs 0.8% con acqua ferma, vista dall'alto; ridurne l'ampiezza non basta:
+  // in zona a pendenza zero qualunque ampiezza spazza). Il livello resta
+  // WATER_Y, fissato alla creazione del mesh (niente assegnazione qui).
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD
 
