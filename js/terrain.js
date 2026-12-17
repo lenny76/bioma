@@ -57,18 +57,44 @@ function moistureNoise(x, z) {
 
 /* genero i fiumi scorrendo in discesa dalla montagna. RNG LOCALE seedato
    (localRng): i fiumi sono funzione pura del seed — server e client li
-   rigenerano identici senza toccare il flusso RNG di simulazione. */
+   rigenerano identici senza toccare il flusso RNG di simulazione.
+   Selezione sorgenti "best-of-K": il terreno (fbm*edge) raggiunge al max ~1.2,
+   quindi una soglia assoluta irraggiungibile (es. >=3) non farebbe nascere
+   nessun fiume. Campioniamo K punti, teniamo il più alto raggiungibile, lontano
+   dalle sorgenti già scelte (spread) — la discesa e lo smoothing sono invariati. */
 export const rivers = [];
+const RIVER_SRC_K = 200;                 // campioni per sorgente (best-of-K)
+const RIVER_SRC_MIN_H = 0.35;            // quota minima sorgente (max terreno ~1.2)
+const RIVER_SRC_MIN_SEP = WORLD * 0.22;  // distanza minima tra sorgenti (spread)
+function pickRiverSource(rnd, chosen) {
+  let bx = 0, bz = 0, bh = -Infinity;
+  for (let k = 0; k < RIVER_SRC_K; k++) {
+    const x = (rnd() * 2 - 1) * WORLD * 0.8;
+    const z = (rnd() * 2 - 1) * WORLD * 0.8;
+    const h = baseHeight(x, z);
+    if (h < RIVER_SRC_MIN_H || h <= bh) continue;
+    let spread = true;
+    for (const c of chosen) if (Math.hypot(x - c.x, z - c.z) < RIVER_SRC_MIN_SEP) { spread = false; break; }
+    if (!spread) continue;
+    bx = x; bz = z; bh = h;
+  }
+  return bh >= RIVER_SRC_MIN_H ? { x: bx, z: bz } : null;
+}
 function genRivers(rnd) {
-  for (let r = 0; r < 3; r++) {
-    let x = 0, z = 0, tries = 0;
-    do { x = (rnd() * 2 - 1) * WORLD * 0.8; z = (rnd() * 2 - 1) * WORLD * 0.8; tries++; }
-    while (baseHeight(x, z) < 3 && tries < 300);
-    if (tries >= 300) continue;
+  const chosen = [];
+  for (let r = 0; r < 6; r++) {
+    const src = pickRiverSource(rnd, chosen);
+    if (!src) continue;
+    chosen.push(src);
+    let x = src.x, z = src.z;
     const pts = [{ x, z }];
+    let ax = x, az = z, still = 0;   // stall-guard: ancora + contatore step
     for (let step = 0; step < 400; step++) {
       if (baseHeight(x, z) < WATER_Y + 0.8) break;
-      const e = 1.0;
+      // gradiente su scala larga (e grande): il fiume segue la pendenza macro
+      // (dell'isola verso il mare) invece del rumore fbm locale, che lo
+      // intrappolerebbe in avallamenti facendolo oscillare sul posto.
+      const e = 16;
       const gx = baseHeight(x + e, z) - baseHeight(x - e, z);
       const gz = baseHeight(x, z + e) - baseHeight(x, z - e);
       const gl = Math.hypot(gx, gz) || 1;
@@ -79,8 +105,12 @@ function genRivers(rnd) {
       x += rx * 2.2; z += rz * 2.2;
       pts.push({ x, z });
       if (Math.hypot(x, z) > WORLD * 1.05) break;
+      if (++still >= 12) {                          // ogni 12 step: ha progredito?
+        if (Math.hypot(x - ax, z - az) < 2) break;  // no -> incastrato, fermiamo
+        still = 0; ax = x; az = z;
+      }
     }
-    if (pts.length < 25) continue;
+    if (pts.length < 12) continue;  // >= ~26u: anche torrenti corti contano
     for (let s = 0; s < 2; s++) {
       for (let i = 1; i < pts.length - 1; i++) {
         pts[i].x = (pts[i-1].x + pts[i].x * 2 + pts[i+1].x) / 4;
@@ -102,47 +132,48 @@ const HM_N = Math.ceil((HM_HALF * 2) / HM_CELL) + 1;
 const HMAP = new Float32Array(HM_N * HM_N);
 const RIVER_DIST = new Float32Array(HM_N * HM_N);
 const MOIST = new Float32Array(HM_N * HM_N);
-function rawHeightAt(x, z) {
-  let h = baseHeight(x, z);
-  for (const pts of rivers) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i+1];
-      // culling per bbox: la distanza da un segmento è < RIVER_W solo se il punto
-      // è dentro il bbox del segmento esteso di RIVER_W (come rawRiverDist)
-      if (x < Math.min(a.x, b.x) - RIVER_W || x > Math.max(a.x, b.x) + RIVER_W) continue;
-      if (z < Math.min(a.z, b.z) - RIVER_W || z > Math.max(a.z, b.z) + RIVER_W) continue;
-      const d = segDist(x, z, a.x, a.z, b.x, b.z);
-      if (d < RIVER_W) {
-        const bed = Math.min(baseHeight(a.x, a.z), baseHeight(b.x, b.z)) - 1.2;
-        const t = d / RIVER_W;
-        h = bed + (h - bed) * t * t;
-      }
-    }
-  }
-  return h;
-}
-function rawRiverDist(x, z) {
-  let best = Infinity;
-  for (const pts of rivers) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i+1];
-      if (x < Math.min(a.x, b.x) - RIVER_W - 2 || x > Math.max(a.x, b.x) + RIVER_W + 2) continue;
-      if (z < Math.min(a.z, b.z) - RIVER_W - 2 || z > Math.max(a.z, b.z) + RIVER_W + 2) continue;
-      const d = segDist(x, z, a.x, a.z, b.x, b.z);
-      if (d < best) best = d;
-    }
-  }
-  return best;
-}
+/* buildPrecomputed: due passate.
+   A) terreno base + umidità: fbm puro per ogni cella (nessun fiume coinvolto).
+   B) contributo fiumi — loop INVERTITO: invece di scansionare tutti i segmenti
+      per ogni cella (O(celle×segmenti), ~10^8 bbox check), si scorrono i
+      segmenti e si aggiornano solo le celle nel loro raggio (RIVER_W+2).
+      Risultato identico al vecchio loop per-cella: l'ordine di scansione
+      (fiumi in ordine, segmenti in ordine) è lo stesso, quindi lo sculpt
+      sequenziale del letto fiume coincide; fuori dal raggio RIVER_DIST resta
+      Infinity (come prima: nearRiver -> false). */
 function buildPrecomputed() {
   for (let iz = 0; iz < HM_N; iz++) {
     const z = -HM_HALF + iz * HM_CELL;
     for (let ix = 0; ix < HM_N; ix++) {
       const x = -HM_HALF + ix * HM_CELL;
       const i = iz * HM_N + ix;
-      HMAP[i] = rawHeightAt(x, z);
-      RIVER_DIST[i] = rawRiverDist(x, z);
+      HMAP[i] = baseHeight(x, z);
       MOIST[i] = moistureNoise(x, z);
+    }
+  }
+  RIVER_DIST.fill(Infinity);
+  for (const pts of rivers) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const bed = Math.min(baseHeight(a.x, a.z), baseHeight(b.x, b.z)) - 1.2;
+      // bbox delle celle entro RIVER_W+2 dal segmento (raggio max dei due campi)
+      const ix0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - RIVER_W - 2 + HM_HALF) / HM_CELL));
+      const ix1 = Math.min(HM_N - 1, Math.floor((Math.max(a.x, b.x) + RIVER_W + 2 + HM_HALF) / HM_CELL));
+      const iz0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - RIVER_W - 2 + HM_HALF) / HM_CELL));
+      const iz1 = Math.min(HM_N - 1, Math.floor((Math.max(a.z, b.z) + RIVER_W + 2 + HM_HALF) / HM_CELL));
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const z = -HM_HALF + iz * HM_CELL;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const x = -HM_HALF + ix * HM_CELL;
+          const idx = iz * HM_N + ix;
+          const d = segDist(x, z, a.x, a.z, b.x, b.z);
+          if (d < RIVER_DIST[idx]) RIVER_DIST[idx] = d;   // campo distanza
+          if (d < RIVER_W) {                              // sculpt del letto fiume
+            const t = d / RIVER_W;
+            HMAP[idx] = bed + (HMAP[idx] - bed) * t * t;
+          }
+        }
+      }
     }
   }
 }
