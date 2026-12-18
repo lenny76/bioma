@@ -1,9 +1,10 @@
 // HUD (statistiche, grafico, mini-mappa), controlli, interazione, camera-follow
-import { $, WORLD, DAY_LEN, rand, clamp, CFG } from './config.js';
+import { $, WORLD, DAY_LEN, rand, clamp, CFG, WATER_Y } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt, onTerrainChanged } from './terrain.js';
-import { camera, controls, renderer, worldGroup } from './scene.js';
+import { camera, controls, renderer, worldGroup, terrain, water, ribbonMeshes, vegTrees, vegRocks } from './scene.js';
 import { pickCellAt } from './views.js';
+import { zoneInfo } from './inspect.js';
 import { send, connected, solo } from './net.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
@@ -252,6 +253,69 @@ function renderCellPanel() {
     '✕ o ESC per chiudere</div>';
 }
 
+/* ---------- pannello info ZONA (click su suolo/acqua): riusa #cellpanel ----------
+   Stesso linguaggio visivo (righe .row/.note) e lo stesso nodo DOM: con la zona
+   aperta panelCell è null, quindi il refresh live 250ms del pannello cellula non
+   entra in conflitto. I dati arrivano da zoneInfo() (inspect.js, headless):
+   nessuna round-trip al server — funziona in solo mode e nel single-file. */
+let panelZone = null;
+const TERRA_EMOJI = { sommersa: '🌊', spiaggia: '🏖️', piana: '🌿', collina: '⛰️', monte: '🏔️' };
+const VEG_R = 40;   // raggio del conteggio vegetazione nella scheda
+
+/* conta gli elementi di arr (x,z piatti) entro r dal punto */
+function countNear(arr, x, z, r) {
+  const r2 = r * r; let n = 0;
+  for (let i = 0; i < arr.length; i += 2) {
+    const dx = arr[i] - x, dz = arr[i + 1] - z;
+    if (dx * dx + dz * dz <= r2) n++;
+  }
+  return n;
+}
+export function openZonePanel(info) {
+  panelCell = null;               // la zona e la cellula non sono mai aperte insieme
+  panelZone = info;
+  renderZonePanel();
+}
+export function closeZonePanel() {
+  panelZone = null;
+  if (!panelCell) $('cellpanel').classList.remove('show');
+}
+function renderZonePanel() {
+  const info = panelZone;
+  if (!info) return;
+  $('cellpanel').classList.add('show');
+  const title = $('cellpanel-title'), body = $('cellpanel-body');
+  const x = Math.round(info.x), z = Math.round(info.z);
+  const riverTxt = info.riparian ? 'banda riparia'
+    : isFinite(info.riverDist) ? 'a ' + Math.round(info.riverDist) + 'u' : '—';
+  const wxTxt = info.wxType ? (WX_NAME[info.wxType] || info.wxType) : 'sereno';
+  if (info.water) {
+    // scheda acqua: profondità relativa al pelo d'acqua (WATER_Y)
+    title.innerHTML = '<span class="swatch" style="background:#3aa0c8"></span>🌊 Acqua';
+    body.innerHTML =
+      '<div class="row"><span>profondità</span><b>' + info.depth.toFixed(1) + 'u sotto il pelo</b></div>' +
+      '<div class="row"><span>fiume</span><b>' + riverTxt + '</b></div>' +
+      '<div class="row"><span>coordinate</span><b>x ' + x + ' · z ' + z + '</b></div>' +
+      '<div class="note">il terreno qui sta a ' + info.h.toFixed(1) +
+      ' (pelo dell\'acqua ' + WATER_Y.toFixed(1) + ')<br>✕ o ESC per chiudere</div>';
+    return;
+  }
+  const trees = countNear(vegTrees, info.x, info.z, VEG_R);
+  const rocks = countNear(vegRocks, info.x, info.z, VEG_R);
+  title.innerHTML = '<span class="swatch" style="background:#9dff6a"></span>' +
+    (TERRA_EMOJI[info.heightClass] || '🌍') + ' Zona · ' + info.heightClass;
+  body.innerHTML =
+    '<div class="row"><span>quota</span><b>' + info.h.toFixed(1) + ' · ' + info.heightClass + '</b></div>' +
+    '<div class="row"><span>bioma</span><b>' + info.biome + ' (' + info.moisture.toFixed(2) + ')</b></div>' +
+    '<div class="row"><span>fiume</span><b>' + riverTxt + '</b></div>' +
+    '<div class="row"><span>cibo (' + info.foodR + 'u)</span><b>' + info.food + ' · ' + info.foodLabel + '</b></div>' +
+    '<div class="row"><span>crescita cibo</span><b>×' + info.foodMul.toFixed(2) + '</b></div>' +
+    '<div class="row"><span>vegetazione (' + VEG_R + 'u)</span><b>🌲 ' + trees + ' · 🪨 ' + rocks + '</b></div>' +
+    '<div class="row"><span>coordinate</span><b>x ' + x + ' · z ' + z + '</b></div>' +
+    '<div class="note">cibo: ' + info.season.replace(/^[^ ]+ /, '') + ' ×' + info.seasonFoodMul.toFixed(2) +
+    ' · ' + wxTxt + ' ×' + info.wxFoodMul.toFixed(2) + '<br>✕ o ESC per chiudere</div>';
+}
+
 /* ---------- pausa / controlli ---------- */
 export function togglePause() {
   ST.paused = !ST.paused;
@@ -276,6 +340,7 @@ export function wireUI() {
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
     closeCellPanel();                      // idem per il pannello info
+    closeZonePanel();                      // e per la scheda zona (il seed cambia mondo)
     send({ cmd: 'reset' });
     updateHUD(); drawMinimap();
     toast('↺ Nuovo mondo — seed casuale');
@@ -290,9 +355,11 @@ export function wireUI() {
   };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
-  $('cellpanel-close').onclick = closeCellPanel;
+  $('cellpanel-close').onclick = () => { closeCellPanel(); closeZonePanel(); };
 
-  /* click su una cellula: apre il pannello info a lato (la simulazione continua) */
+  /* click: 1° una cellula (pannello cella — priorità, nessuna regressione);
+     altrimenti ispezione del terreno (issue #5): suolo/acqua sono mesh di scene
+     (fuori da worldGroup) → secondo raycast su terreno + mare + nastri fiume. */
   const ray = new THREE.Raycaster();
   let downX = 0, downY = 0;
   renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
@@ -303,8 +370,11 @@ export function wireUI() {
     const hits = ray.intersectObjects(worldGroup.children, true);
     for (const h of hits) {
       const cell = pickCellAt(h);      // istanziate -> instanceId; legacy -> userData.cell
-      if (cell) { openCellPanel(cell); break; }
+      if (cell) { openCellPanel(cell); return; }
     }
+    // suolo nudo / acqua: la scheda zona vince su tutto tranne le celle
+    const ghits = ray.intersectObjects([terrain, water, ...ribbonMeshes], false);
+    if (ghits.length) openZonePanel(zoneInfo(ghits[0].point.x, ghits[0].point.z));
   });
 
   /* tastiera */
@@ -314,6 +384,7 @@ export function wireUI() {
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.code === 'Escape') {
       if (panelCell) closeCellPanel();               // chiude il pannello info cellula
+      else if (panelZone) closeZonePanel();          // o la scheda ispezione terreno
       else $('overlay').classList.remove('show');    // o la guida
     }
     else if (e.code === 'KeyF') toggleFollow();

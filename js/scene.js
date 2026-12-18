@@ -167,6 +167,7 @@ terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tPos
 const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
 terrain.receiveShadow = true;
 scene.add(terrain);
+export { terrain };   // pickabile dal click di ispezione del terreno (ui.js)
 
 const cSand = new THREE.Color(0x7a6a4e), cDeep = new THREE.Color(0x274156);
 const cDry = new THREE.Color(0x8a7f4a);   // bioma arido: erba tendente al secco (fase 1)
@@ -214,13 +215,14 @@ const water = new THREE.Mesh(
 water.rotation.x = -Math.PI / 2;
 water.position.y = WATER_Y;
 scene.add(water);
+export { water };   // pickabile dal click di ispezione del terreno (ui.js)
 
 /* ---------- nastro d'acqua dei fiumi ---------- */
 const ribbonMat = new THREE.MeshStandardMaterial({
   color: 0x2a7a9a, transparent: true, opacity: 0.85, roughness: 0.2,
   emissive: 0x0a2a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide
 });
-let ribbonMeshes = [];
+export let ribbonMeshes = [];   // (ri)assegnato da rebuildRivers: export let = binding live per ui.js
 /* (ri)genera i nastri dei fiumi: al cambio seed i vecchi mesh vengono rimossi
    e le geometrie dispose (il materiale è condiviso, vive con la scena) */
 function rebuildRivers() {
@@ -273,8 +275,14 @@ const rocks = new THREE.InstancedMesh(
   new THREE.DodecahedronGeometry(1, 0),
   new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 600);
 rocks.castShadow = true;
+// Posizioni (x,z piatti) di pini e massi piazzati da buildVegetation: la scheda
+// di ispezione del terreno (ui.js) conta la vegetazione nel raggio del click.
+// Ripopolate a ogni rebuild (cambio seed): nessuna crescita tra un load e l'altro.
+export const vegTrees = [];
+export const vegRocks = [];
 function buildVegetation() {
   const rnd = localRng((terrainSeed() ^ 0x51633e25) | 0);
+  vegTrees.length = 0; vegRocks.length = 0;
   let ti = 0;
   // 600k prove: la terra emersa è ~0.6% dell'area (isola bassa, max ~2u) — con
   // 40k tentativi il loop si esauriva a ~150 alberi; così la cap si riempie davvero.
@@ -299,6 +307,7 @@ function buildVegetation() {
     dummy.position.y = h + 10.8 * s;
     dummy.updateMatrix();
     leaves.setMatrixAt(ti, dummy.matrix);
+    vegTrees.push(x, z);
     ti++;
   }
   trunks.count = leaves.count = ti;
@@ -314,6 +323,7 @@ function buildVegetation() {
     dummy.scale.setScalar(1.25 + rnd() * 3.25);
     dummy.updateMatrix();
     rocks.setMatrixAt(ri++, dummy.matrix);
+    vegRocks.push(x, z);
   }
   rocks.count = ri;
 }

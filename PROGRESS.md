@@ -648,3 +648,51 @@ config/entities/sim/host/persistence).
 **Verifiche:** smoke **24/24** · `npm run build:single` verde (841 kB; single 837 kB
 con stamp inlined) · `temp/check-version.mjs` **3/3** (screenshot
 `temp/version-hud.png`: `v2026.12.18.08.36` in HUD).
+
+## Ispezione del terreno — scheda zona (issue #5, FATTO 2026-12-18)
+
+Click su terreno nudo/acqua → **scheda zona** riusando il DOM di `#cellpanel`:
+quota, classe di altezza, bioma, distanza dai fiumi, cibo locale, crescita
+(stagione × meteo), vegetazione (alberi/massi nel raggio 40u), coordinate.
+Il click su una cella mantiene la priorità (pannello cellula invariato).
+Zero round-trip, zero comandi nuovi, zero bump di save `v`: funziona in solo
+e nel single-file senza server.
+
+**Modelli toccati:**
+- `js/inspect.js` (nuovo, headless → smoke-testabile): `zoneInfo(x,z)` con
+  `foodNear`/`foodLabel`/`biomeLabel`/`heightClass`, `INSPECT_FOOD_R=45`
+  (stesso raggio di `spawnFoodOnLand`). Classi di altezza a specchio delle
+  bande di colore di scene.js: sommersa (<WATER_Y), spiaggia (<-0.8), piana
+  (<4), collina (<7), monte (≥7); biomi: arido <0.35, sub-umido <0.65, umido.
+- `js/terrain.js`: aggiunto+esportato `riverDistAt(x,z)` (bilineare su
+  RIVER_DIST, Infinity fuori influenza).
+- `js/entities.js`: `wxFx` esportato (una parola; niente circolare) per il
+  moltiplicatore meteo della crescita.
+- `js/scene.js`: esportati `terrain`/`water`/`ribbonMeshes` (export let:
+  ricostruiti da rebuildRivers) + `vegTrees`/`vegRocks` (array piani x/z,
+  popolati/svuotati in `buildVegetation()`).
+- `js/ui.js`: `panelZone` + `openZonePanel/closeZonePanel/renderZonePanel`
+  riusano `#cellpanel`; `panelCell=null` finché la zona è aperta (il refresh
+  live a 250ms di updateHUD non compete). Pointerup: primo raycast su
+  `worldGroup.children` (cella vince → `openCellPanel`, return), altrimenti
+  `[terrain, water, ...ribbonMeshes]` → `openZonePanel(zoneInfo(point))`.
+  ESC/reset/chiusura gestiscono anche la scheda zona.
+- `js/main.js`: `window.__bioma` esteso (predCells/decCells/scavCells/WATER_Y)
+  per gli harness.
+- `index.html`: legenda + hint overlay menzionano il click sul suolo.
+- **Scelta deliberata**: il cibo locale scansiona `foodList` direttamente,
+  NON `gridFood.query` come suggeriva l'issue — in modalità server la griglia
+  locale del cibo è stantia/vuota (`reconcileStatic` spara il cibo senza
+  `destroy()`, `makeFood` produce oggetti plain senza insert in griglia).
+- Modalità ispezione a griglia (colora celle per umidità/quota/cibo): opzionale
+  nell'issue, **rinviata** (decisione con utente).
+
+**Verifiche:** smoke 24 → **31/31** (sezione 3b: riverDistAt deterministico,
+zoneInfo coerente+deterministico, punti sommersi/emersi, soglie etichette,
+foodNear con cibo finto, moltiplicatore tempesta) · `temp/check-issue5-vis.mjs`
+**28/28** su tre modalità (server/solo/single-file; click reali via proiezione
+camera→screen, terra/mare/cella, zero errori JS; screenshot
+`temp/issue5-{server,solo,single}-{land,water,cell}.png`) · balance gate verde
+(seed 1/7/42) · `npm run build:single` verde. Gotcha harness: in solo mode
+`rx/rz` converge su `x/z` dopo la pausa → il punto di click va riletto da
+`x/z` subito prima del click (server-mode non ha rx/rz).

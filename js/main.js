@@ -6,13 +6,13 @@ import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldG
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { connect, interpolate } from './net.js';
-import { ST, preyCells } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells } from './state.js';
 import { heightAt } from './terrain.js';
 import { WATER_Y } from './config.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, heightAt, composer, bloomPass, taaPass };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass };
 
 connect();
 wireUI();

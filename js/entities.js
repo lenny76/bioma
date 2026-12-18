@@ -56,8 +56,9 @@ export function updateCarcasses(dt) {
 }
 
 /* effetti del meteo attivo (neutri se sereno). Helper locale: entities.js è
-   importato da sim.js, quindi non può importare weatherFx da lì (circolare). */
-function wxFx() {
+   importato da sim.js, quindi non può importare weatherFx da lì (circolare).
+   Esportato anche per inspect.js (scheda ispezione terreno: moltiplicatore cibo). */
+export function wxFx() {
   const s = ST.storm;
   return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm)
            : { food: 1, decay: 1, speed: 1, wind: 0 };

@@ -196,6 +196,12 @@ function segDist(px, pz, ax, az, bx, bz) {
 export function nearRiver(x, z, pad = 0) {
   return bilinear(RIVER_DIST, x, z) < RIVER_W * 0.9 + pad;
 }
+/* riverDistAt: distanza approssimata dal fiume più vicino (stesso campo
+   bilineare di nearRiver; Infinity fuori dalla zona d'influenza). Funzione pura
+   del seed, headless — usata dalla scheda di ispezione del terreno (inspect.js). */
+export function riverDistAt(x, z) {
+  return bilinear(RIVER_DIST, x, z);
+}
 
 /* heightAt: interpolazione bilineare sull'heightmap precalcolato */
 export function heightAt(x, z) {
