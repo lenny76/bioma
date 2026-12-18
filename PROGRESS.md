@@ -556,3 +556,40 @@ server/index.js: solo rendering, nessuno stato persistito mutato.
 Gate tutti verdi: smoke 23/23, vite build (841 kB) + build:single (bioma.html 836 kB),
 check-instancing-vis, check-issue3-vis, check-camera-clamp 4/4, check-mobile 13/13,
 check-solo 11/11 (server, fallback, file://).
+
+## Fix rendering scuro + moto smooth in solo (FATTO 2026-12-18)
+
+Due bug segnalati dall'utente sul sito live (solo/mobile) dopo l'upgrade:
+(1) «le celle si muovono a scatti»; (2) scena scura/opaca come da screenshot.
+
+(1) MOTO — la modalità solo simula a 10Hz (setInterval 100ms in net.js) e
+interpolate() usciva subito in solo: le view leggevano x/z aggiornati 10 volte
+al secondo → scatti visibili. Il server interpola (x→tx/tz) e risulta smooth.
+Fix: in solo x/z restano la VERITÀ della sim (AI/balance le leggono — nessuna
+variazione di balance) e rx/rz diventano le coordinate di RENDERING, ease con
+la STESSA formula esponenziale del server (a = 1-0.0005^dt, τ≈0.14s):
+interpolate() le age (init lazy al primo frame; snap difensivo >100u — il lag
+legittimo massimo è ~60u a 4× con celle a 80u/s, sotto soglia). views.js
+(nucleo/membrana/spike/glowK) e updateFollow leggono rx/rz se esistono,
+altrimenti x (i proxy server non hanno rx: comportamento identico). Verifica
+temp/check-fix.mjs: rx presente e mosso da ogni cellula ad ogni intervallo
+(120/120) vs build vecchia (assente); smoke 23/23; server mode invariata
+(zero rx, zero errori — temp/check-night-server.mjs).
+
+(2) SCURA — NON una regressione dell'upgrade (A/B r160 vs r187: luminosità
+46.4 vs 45.7 a mezzogiorno,identica). Causa: dal r152+ three NON applica la
+conversione sRGB quando renderizza su un render target (il composer lavora in
+linearità: outputColorSpace → workingColorSpace). Prima del TAA l'ultimo pass
+era UnrealBloomPass con renderToScreen=true e il suo blit d'input usa un
+MeshBasicMaterial → la conversione linear→sRGB veniva applicata. Quando TAA
+è diventato l'ultimo pass (9762c65) ha rubato renderToScreen e il blit raw ha
+scritto valori LINEARI sullo schermo → mezzitoni schiacciati ~2× → scena
+scura su tutte le versioni three. Fix: js/taa.js aggiunge
+#include <tonemapping_fragment> + #include <colorspace_fragment> al blit
+finale (no-op quando la destinazione è un RT: identici al comportamento di
+OutputPass; attenzione: gli #include devono iniziare a riga — resolveIncludes
+è ancoreato con ^). Misure temp/check-fix.mjs (stesso seed, mezzogiorno):
+luminosità 45.4 → 99.2 (+54, più del doppio); notte corretta (cielo stellato,
+bioluminescenza leggibile — temp/fix-night.png); server mode verde. Nessun
+bump di save `v`: solo rendering. Balance gate non necessario (nessuna
+modifica a config/entities/sim/host: solo presentazioni).

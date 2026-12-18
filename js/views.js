@@ -241,9 +241,14 @@ export function syncViews(dt) {
   for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
       if (ci >= MAX_CELLS) break;
-      const y = heightAt(c.x, c.z) + c.r * 0.9;
+      // coordinate di rendering: in solo net.js-ease rx/rz verso x/z (la sim
+      // aggiorna x/z a scatti di 10Hz); i proxy server non hanno rx (x e'
+      // gia' interpolato da net.interpolate verso tx/tz).
+      const px = c.rx !== undefined ? c.rx : c.x;
+      const pz = c.rz !== undefined ? c.rz : c.z;
+      const y = heightAt(px, pz) + c.r * 0.9;
       const rot = rotT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
-      dummy.position.set(c.x, y, c.z);
+      dummy.position.set(px, y, pz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.setScalar(c.r * 0.45);         // nucleo
       dummy.updateMatrix();
@@ -266,7 +271,7 @@ export function syncViews(dt) {
       // le cellule sono corpi diffusi, il glow bioluminescente resta da vicino.
       // Floor 0.12 (non 0.35): da lontano il glow residuo shimmereggia col moto
       // sub-pixel (issue #3) -> tenlo minimo, il corpo resta leggibile col colore.
-      const glowK = clamp((1300 - Math.hypot(c.x - camX, y - camY, c.z - camZ)) / 700, 0.12, 1);
+      const glowK = clamp((1300 - Math.hypot(px - camX, y - camY, pz - camZ)) / 700, 0.12, 1);
       const ei = (0.5 + clamp((c.t.eff - 0.5) / 2, 0, 1) * 0.5) * nightI * glowK;
       iEmis.setXYZ(ci, colB.r * ei, colB.g * ei, colB.b * ei);
       iColM.setXYZ(ci, colC.r, colC.g, colC.b);
@@ -290,11 +295,13 @@ export function syncViews(dt) {
   let si = 0;
   for (const c of predCells) {
     if (si >= MAX_PRED * 12) break;
+    const px = c.rx !== undefined ? c.rx : c.x;
+    const pz = c.rz !== undefined ? c.rz : c.z;
     const effN = clamp((c.t.eff - 0.5) / 2, 0, 1);
     const nSpikes = 5 + Math.round(effN * 7);          // 5..12
     const spikeScale = c.r * 0.16;
     const spikeHeight = c.r * (0.45 + effN * 0.4);
-    dummy.position.set(c.x, heightAt(c.x, c.z) + c.r * 0.9, c.z);
+    dummy.position.set(px, heightAt(px, pz) + c.r * 0.9, pz);
     dummy.rotation.set(0, rotT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();

@@ -207,7 +207,10 @@ export function updateFollow(dt) {
   let c = ST.followCell;
   if (!c || c.dead) { pickFollowCell(); c = ST.followCell; }
   if (!c) { toggleFollow(); return; }
-  const t = new THREE.Vector3(c.x, heightAt(c.x, c.z) + 4, c.z);
+  // posizione renderizzata (rx/rz in solo: la cellula disegnata è lì, non x/z)
+  const fx = c.rx !== undefined ? c.rx : c.x;
+  const fz = c.rz !== undefined ? c.rz : c.z;
+  const t = new THREE.Vector3(fx, heightAt(fx, fz) + 4, fz);
   controls.target.lerp(t, 1 - Math.pow(0.02, dt));
   const want = t.clone().add(ST.followOffset || new THREE.Vector3(0, 25, 25));
   camera.position.lerp(want, 1 - Math.pow(0.05, dt));

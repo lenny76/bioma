@@ -36,9 +36,21 @@ export class TaaPass extends Pass {
     this._copyMat = new THREE.ShaderMaterial({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: VERT,
+      // OUTPUT: dal r152+ three NON applica la conversione sRGB quando si
+      // renderizza su un render target (il composer lavora in linearita':
+      // outputColorSpace -> workingColorSpace). Il blit finale verso lo schermo
+      // DEVE convertire linear->sRGB, altrimenti l'intera scena si stampa scura
+      // (mezzitoni schiacciati ~2x). Da quando TAA e' l'ultimo pass ha rubato
+      // renderToScreen a bloom (che prima blitta(va) l'input con un
+      // MeshBasicMaterial -> conversione applicata): senza questi chunk il sito
+      // live era buio. I chunk sono no-op quando la destinazione e' un RT
+      // (identita'): corretti in entrambi i casi, stesso effetto di OutputPass.
       fragmentShader:
         'uniform sampler2D tDiffuse; varying vec2 vUv;' +
-        'void main(){ gl_FragColor = texture2D( tDiffuse, vUv ); }',
+        'void main(){ gl_FragColor = texture2D( tDiffuse, vUv );\n' +
+        '#include <tonemapping_fragment>\n' +
+        '#include <colorspace_fragment>\n' +
+        ' }',
       depthTest: false, depthWrite: false,
     });
     this._quad = new FullScreenQuad(this._mixMat);

@@ -55,8 +55,9 @@ export function connect() {
 
 /* ---------- modalità solo: la simulazione vive nel browser ----------
    Avvio: stato salvato in localStorage, altrimenti ?seed= (mondo nuovo) o seed casuale.
-   Loop identico al server (10 tick/s); le view leggono le celle vere direttamente
-   (niente reconcile/interpolate — sono meccanismi del renderer da snapshot). */
+   Loop identico al server (10 tick/s). x/z sono le celle vere (AI/balance le
+   leggono): il rendering usa rx/rz, ease verso x/z da interpolate() (vedi lì) —
+   niente reconcile (meccanismo da snapshot), ma il moto resta smooth a 60fps. */
 export function startSolo(reason) {
   if (solo) return;
   solo = true;
@@ -155,15 +156,28 @@ function applySnapshot(d) {
   for (const ev of (d.fx || [])) fxQueue.push(ev);
 }
 
-/* interpolazione delle posizioni verso il target del server (motion smooth a 60fps).
-   In modalità solo le celle sono quelle vere: niente interpolazione. */
+/* interpolazione delle posizioni (motion smooth a 60fps).
+   Server: x/z convergono verso tx/tz (target dell'ultimo snapshot, 10Hz).
+   Solo: la sim aggiorna x/z a scatti di 10Hz — x/z restano la VERITA della sim
+   (AI e balance le leggono) e rx/rz sono le coordinate di RENDERING, ease con
+   la STESSA formula esponenziale del server (stessa costante temporale): le
+   view leggono rx/rz se esistono, altrimenti x. Snap difensivo oltre 100u
+   (reset/load ricreano gli oggetti: nessun salto in-place legit — max ~60u di
+   lag a 4x concelle a 80u/s, sotto soglia). */
 export function interpolate(dt) {
-  if (solo) return;
   const a = 1 - Math.pow(0.0005, Math.min(dt, 0.1));
   for (const list of [preyCells, predCells, decCells, scavCells]) {
     for (const c of list) {
-      c.x += (c.tx - c.x) * a;
-      c.z += (c.tz - c.z) * a;
+      if (solo) {
+        if (c.rx === undefined) { c.rx = c.x; c.rz = c.z; continue; }
+        c.rx += (c.x - c.rx) * a;
+        c.rz += (c.z - c.rz) * a;
+        const dx = c.x - c.rx, dz = c.z - c.rz;
+        if (dx * dx + dz * dz > 10000) { c.rx = c.x; c.rz = c.z; }
+      } else {
+        c.x += (c.tx - c.x) * a;
+        c.z += (c.tz - c.z) * a;
+      }
     }
   }
 }
