@@ -543,6 +543,14 @@ export function wireUI() {
      cambio, niente listener per bottone) */
   $('btn-evolve').onclick = toggleEvolve;
   $('evolvepanel-close').onclick = closeEvolve;
+  /* menu comandi mobile: pill ☰ apre/chiude la foglia; dopo il tap su un'azione
+     la foglia si chiude da sola (è un menu, non una toolbar) — lo slider no */
+  $('btn-menu').onclick = () => $('bottombar').classList.toggle('menu-open');
+  $('controls').addEventListener('click', e => {
+    if ($('bottombar').classList.contains('menu-open') && e.target.closest('button')) {
+      $('bottombar').classList.remove('menu-open');
+    }
+  });
   $('evolve-tabs-species').onclick = e => {
     const b = e.target.closest('button');
     if (!b || !b.dataset.sp || b.dataset.sp === evolveSpecies) return;
@@ -573,6 +581,10 @@ export function wireUI() {
   };
   $('btn-help').onclick = () => $('overlay').classList.toggle('show');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
+  /* tap fuori dal pannello (backdrop) chiude: su mobile non c'è ESC */
+  $('overlay').addEventListener('click', e => {
+    if (e.target === $('overlay')) $('overlay').classList.remove('show');
+  });
   $('cellpanel-close').onclick = () => { closeCellPanel(); closeZonePanel(); };
 
   /* click: 1° una cellula (pannello cella — priorità, nessuna regressione);
@@ -604,6 +616,7 @@ export function wireUI() {
       if (panelCell) closeCellPanel();               // chiude il pannello info cellula
       else if (panelZone) closeZonePanel();          // o la scheda ispezione terreno
       else if (evolveOpen) closeEvolve();            // o la dashboard evolativa
+      else if ($('bottombar').classList.contains('menu-open')) $('bottombar').classList.remove('menu-open');  // o il menu mobile
       else $('overlay').classList.remove('show');    // o la guida
     }
     else if (e.code === 'KeyF') toggleFollow();

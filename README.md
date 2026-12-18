@@ -162,5 +162,6 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 | S | forza una tempesta |
 | H | guida/help |
 | E | dashboard evolativa (📈) |
+| ☰ Comandi (solo mobile) | apre/chiude la foglia dei comandi (griglia con etichette) |
 | ⛈ / 🔴 / ☄ / ↺ | tempesta / +predatore / pioggia cibo / reset |
 | 🦠 | focolaio (epidemia: contagio tra prede e predatori) |

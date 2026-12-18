@@ -866,3 +866,33 @@ trend, tab specie/tratto, ESC/✕, zero errori JS, screenshot) · `npm run
 build` + `build:single` verdi · balance gate re-run **6 seed** (1 5 7 42 99
 256) verde su `sim.js` (l'unico file di modello toccato è il hook
 `resetEvolution()` in `resetSim()`: prede min 509–904 su 840s, mai < 10).
+
+## UX mobile — modale guida scrollabile + foglia comandi ☰ (FATTO 2026-12-18)
+
+Due difetti riscontrati testando su mobile, sistemati insieme:
+
+1. **Modale guida** (`#overlay`): era un flex **row** senza `flex-direction`
+   e senza overflow — i figli (titolo, griglia, tip, ✕) stavano in riga e con
+   `body overflow:hidden` il contenuto più alto del viewport veniva tagliato
+   e irraggiungibile. Su mobile (griglia 1 col) il contenuto era 2050px su un
+   viewport 844px e la griglia schiacciata a 116px. Fix: wrapper
+   `#overlay-inner` con `margin:auto` (centrato quando c'è spazio, collassa a
+   0 quando trabocca → nessun taglio irraggiungibile), overlay scrollabile
+   (`overflow-y:auto` + `overscroll-behavior:contain`), regole compatte
+   ≤700px, tap sul backdrop per chiudere (su mobile non c'è ESC). Risultato:
+   1111px di contenuto tutti scorrevoli, griglia 370px, ✕ raggiungibile.
+
+2. **Barra comandi**: la singola riga scorrevole (swipe) della rifinitura
+   precedente nascondeva ~metà dei 18 controlli senza affordance. Sostituita
+   da una **foglia**: pill `☰ Comandi` (solo mobile), tap → `#controls` come
+   griglia 2 colonne con etichette (slider + preset a piena larghezza), target
+   tattili ≥33px, max 62vh con scroll interno; si chiude ri-toccando ☰, con
+   ESC o dopo il tap su un'azione (è un menu, non una toolbar — il drag dello
+   slider non la chiude). Desktop invariato (`#btn-menu` nascosta, la barra
+   wrappa come prima).
+
+**Verifiche:** `temp/check-help.mjs` **13/13** (desktop+mobile: niente
+overflow orizzontale, scroll reale, ✕ raggiungibile, backdrop chiude) ·
+`temp/check-menu.mjs` **15/15** (apertura/chiusura, griglia 2 col, target,
+auto-chiusura azione/preset/ESC, desktop invariato) · smoke 51/51 · build +
+build:single verdi. Screenshot: `temp/help-*.png`, `temp/menu-mobile-*.png`.

@@ -101,9 +101,11 @@
   <button id="btn-reset" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-help">?</button>
   </div>
+  <button id="btn-menu" title="Apri i comandi (mobile)">☰ Comandi</button>
 </div>
 
 <div id="overlay">
+  <div id="overlay-inner">
   <h2>Come funziona il bioma</h2>
   <div class="grid">
     <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
@@ -117,6 +119,7 @@
   </div>
   <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in alto a sinistra, sotto il titolo</p>
   <button id="btn-close-help">✕ Chiudi</button>
+  </div>
 </div>
 
 <script type="module" src="js/main.js"></script>
