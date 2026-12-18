@@ -622,3 +622,29 @@ cap ≥2000 + chiome allineate, altezze al suolo 14-25u dalle matrici, proporzio
 albero mediano ≥2× diametro preda mediano, zero errori JS; screenshot
 `temp/scale-close.png` ravvicinata + `temp/scale-wide.png` ampia: foresta leggibile,
 celle piccole sul suolo) · `check-rain-veg.mjs` 6/6 · `vite build` verde (841 kB).
+
+## Versione build in HUD — timestamp AAAA.MM.GG.HH.mm (FATTO 2026-12-18)
+
+Richiesta utente: vedere nella UI quale versione si sta usando, formato numerato
+con data e ora (es. `2026.12.18.08.25`).
+
+**Implementazione:**
+- `scripts/set-version.mjs` (nuovo): genera `js/version.js` con il timestamp locale
+  `AAAA.MM.GG.HH.mm` dell'avvio build. Il file è TRACCIATO perché GitHub Pages
+  serve i sorgenti su `main` → il live mostra l'ultima versione committata
+  (flusso: build → commit → push).
+- `package.json`: `dev`/`build` timbrano prima del bundling; `build:single` ora fa
+  `npm run build && make-single` (un solo timbro per run single-file).
+- HUD (`index.html` + `js/ui.js`): `#stat-version` nella riga `.sub` sotto il titolo
+  (`v2026.12.18.08.36 · 🌱 #seed`), valorizzata una volta in `wireUI()`; menzione
+  nella guida (overlay `?`). Nessuna classe `m-hide`: visibile anche su mobile.
+- Smoke: nuovo test sul formato `VERSION` (23 → **24** test).
+- Nuovo harness `temp/check-version.mjs`: formato in HUD, coincidenza con
+  `js/version.js` (bundle servito == sorgente buildata), screenshot + zero errori.
+
+Nessun impatto su save/balance: solo presentazioni (nessuna modifica a
+config/entities/sim/host/persistence).
+
+**Verifiche:** smoke **24/24** · `npm run build:single` verde (841 kB; single 837 kB
+con stamp inlined) · `temp/check-version.mjs` **3/3** (screenshot
+`temp/version-hud.png`: `v2026.12.18.08.36` in HUD).

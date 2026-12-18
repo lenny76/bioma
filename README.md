@@ -42,6 +42,14 @@ Apri l'app con ?seed=123 nell'URL: la simulazione inizia con quello
 seed (priorita': URL > localStorage > random). Il click sul seed nella HUD
 copia il link condivisibile (origin + pathname + ?seed=…) in clipboard.
 
+## Versione
+
+Ogni `npm run dev` / `npm run build` / `npm run build:single` timbra `js/version.js`
+con il timestamp locale `AAAA.MM.GG.HH.mm` (`scripts/set-version.mjs`); la HUD mostra
+`v…` sotto il titolo (es. `v2026.12.18.08.36`). Il file è tracciato: GitHub Pages
+serve i sorgenti su `main`, quindi il live mostra l'ultima versione committata —
+flusso: build → commit → push.
+
 ## CI
 
 GitHub Actions (.github/workflows/ci.yml): smoke test. Node 22.
@@ -79,6 +87,8 @@ js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti +
 js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow, pannello cellula
 js/host.js          motore condiviso (tick + comandi) — server e client solo usano lo stesso codice
 js/main.js           avvio e loop
+js/version.js        versione build AAAA.MM.GG.HH.mm (GENERATA da scripts/set-version.mjs)
+scripts/set-version.mjs  timbra js/version.js a ogni dev/build (lanciata dagli script npm)
 tools/make-single.mjs  build single-file: dist/bioma.html con JS+CSS inlined (apre da file://)
 tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 tick, persistenza
 temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di sim, campionamento popolazioni
@@ -115,6 +125,8 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 - Click su una cellula = pannello info a lato (energia, tratti, media bioma); ✕ o ESC per chiudere, la simulazione continua
 - **Camera-follow** (tasto F o 🎥 Segui): la camera segue una cellula casuale
 - **Mini-mappa** in HUD: terreno, fiumi, tutte le entita, direzione camera
+- **Versione build** in HUD (sotto il titolo, `vAAAA.MM.GG.HH.mm`): timestamp
+  dell'ultima build/dev, generato da `scripts/set-version.mjs` in `js/version.js`
 - Bilanciamento: predatori con fame alta, prede che scattano in fuga (+50%), immigrazione
 
 ## Controlli

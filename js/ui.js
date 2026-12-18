@@ -6,6 +6,7 @@ import { camera, controls, renderer, worldGroup } from './scene.js';
 import { pickCellAt } from './views.js';
 import { send, connected, solo } from './net.js';
 import * as THREE from 'three';
+import { VERSION } from './version.js';
 
 /* nomi dei tipi di meteo (HUD) */
 const WX_NAME = { storm: '⛈️ Tempesta', rain: '🌧️ Pioggia', drought: '🌵 Siccità', heat: '🔥 Caldo' };
@@ -258,6 +259,8 @@ export function togglePause() {
   send({ cmd: 'pause', v: ST.paused });
 }
 export function wireUI() {
+  /* versione build (statica: scripts/set-version.mjs la rigenera a ogni dev/build) */
+  $('stat-version').textContent = 'v' + VERSION;
   $('btn-pause').onclick = togglePause;
   $('speed').oninput = e => setSpeed(parseFloat(e.target.value));
   document.querySelectorAll('#controls .preset').forEach(b => {

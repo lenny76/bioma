@@ -6,9 +6,9 @@
   "description": "Bioma 3D — mondo simulato headless su server, client renderer (three.js)",
   "scripts": {
     "server": "node server/index.js",
-    "dev": "node scripts/dev.mjs",
-    "build": "vite build",
-    "build:single": "vite build && node tools/make-single.mjs",
+    "dev": "node scripts/set-version.mjs && node scripts/dev.mjs",
+    "build": "node scripts/set-version.mjs && vite build",
+    "build:single": "npm run build && node tools/make-single.mjs",
     "start": "node server/index.js",
     "test": "node tests/smoke.test.mjs && node temp/check-balance.mjs"
   },
