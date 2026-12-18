@@ -17,14 +17,15 @@ Tre modalità, tutte funzionanti — la simulazione vive nel browser anche senza
    arriva, dopo 2 tentativi il client parte da solo in **modalità solo** (simulazione
    nel browser, save in localStorage). `?solo=1` la forza subito.
 3. **Single-file**: `npm run build:single` genera `dist/bioma.html` (JS+CSS inlined,
-   ~740 kB): si apre con doppio clic (`file://`) senza nessun server.
+   ~840 kB): si apre con doppio clic (`file://`) senza nessun server.
 
 I sorgenti multi-file con doppio click su file:// invece non funzionano (moduli ES):
 usa una delle tre modalità sopra, o `python -m http.server 8000` per i sorgenti.
 
 ## three.js locale (offline)
 
-three.js **non** arriva piu' dal CDN: il bundle e gli addon usati
+three.js **non** arriva piu' dal CDN: il bundle (three.module.js + three.core.js)
+e gli addon usati
 (OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, Pass, ShaderPass,
 MaskPass, CopyShader, LuminosityHighPassShader) sono vendorizzati in
 `vendor/three/` (licenza MIT inclusa). L'importmap di index.html punta
@@ -32,7 +33,8 @@ a `./vendor/three/...`. Il progetto gira quindi offline, con server locale
 o file:// senza dipendere da jsdelivr.
 
 Per ri-vendorizzare/aggiornare: `node tools/vendor-three.mjs` (scarica i file
-da jsdelivr e verifica che le import relative risolvano).
+da jsdelivr e verifica che le import relative risolvano; versione attuale
+0.187.0, cambiabile con `THREE_VERSION=0.x.y`).
 
 ## Condividere una run
 
@@ -60,7 +62,7 @@ headless di three.js/scene.js) e round-trip di persistenza.
 
 ```
 index.html          shell + HUD + importmap three.js
-vendor/three/         three.js 0.160.0 vendorizzato (importmap locale, nessun CDN)
+vendor/three/         three.js 0.187.0 vendorizzato (importmap locale, nessun CDN)
 tools/vendor-three.mjs  script che scarica/verifica il vendor (ri-vendorizzabile)
 css/style.css       tutti gli stili
 js/config.js        costanti, balance (CFG), stagioni, helper
@@ -79,7 +81,7 @@ js/host.js          motore condiviso (tick + comandi) — server e client solo u
 js/main.js           avvio e loop
 tools/make-single.mjs  build single-file: dist/bioma.html con JS+CSS inlined (apre da file://)
 tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 tick, persistenza
-tools/balance.mjs    misura di bilanciamento (node tools/balance.mjs [seed]): 840s di sim, campionamento popolazioni
+temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di sim, campionamento popolazioni
 ```
 
 ## Features

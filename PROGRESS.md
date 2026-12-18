@@ -1,7 +1,7 @@
 # PROGRESS — Espansione bioma3d (mondo grande + procedurale)
 
 File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
-Ultimo aggiornamento: 2026-12-17.
+Ultimo aggiornamento: 2026-12-18.
 
 ## Obiettivo (visione confermata dall'utente)
 
@@ -537,3 +537,22 @@ zero errori JS) · smoke **23/23** · `vite build` verde.
   un toast può inghiottere il click); favicon data-URI vuoto in index.html
   (zero 404 in console). Gate: smoke 23/23, balance 3/3, seed-reset 12/12,
   check-instancing-vis e check-issue3-vis verdi.
+
+## Upgrade three.js 0.160 → 0.187 (FATTO 2026-12-18)
+
+Re-vendor a 0.187.0 (ultima stabile; r188 non è ancora uscita — milestone ~88%).
+Nessuna modifica al codice js/: verifica della superficie API (temp/check-three-upgrade.mjs):
+REVISION 187, i 41 simboli THREE.* usati in js/ esistono tutti, i chunk shader bersaglio
+del patch onBeforeCompile del nucleo (`begin_vertex`, `emissivemap_fragment`,
+`totalEmissiveRadiance = emissive`) sono invariati, Timer e Clock entrambi esportati
+(l'EffectComposer r187 importa Timer), OrbitControls si auto-connette dal costruttore
+come prima, InstancedMesh/InstancedBufferAttribute/DynamicDrawUsage ok. Novità del
+bundle r187: split `three.module.js` + `three.core.js` (entrambi vendorizzati).
+Script vendor: da temp/ (gitignored) a `tools/vendor-three.mjs` (tracciato), versione
+parametrizzata (THREE_VERSION env, default 0.187.0), LICENSE inclusa nel download,
+verifica import che ora esclude i commenti JSDoc (gli esempi r187 citano spec
+'three/addons/...' che facevano falsi positivi). Nessun bump di save `v` in
+server/index.js: solo rendering, nessuno stato persistito mutato.
+Gate tutti verdi: smoke 23/23, vite build (841 kB) + build:single (bioma.html 836 kB),
+check-instancing-vis, check-issue3-vis, check-camera-clamp 4/4, check-mobile 13/13,
+check-solo 11/11 (server, fallback, file://).

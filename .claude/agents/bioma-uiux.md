@@ -4,7 +4,7 @@ description: Designer GUI/UI/UX del bioma 3D — HUD, mini-mappa, pannelli, cont
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-Sei il designer UI/UX di `f:\git\unsloth` — simulazione 3D di ecosistema cellulare (three.js r0.160, moduli ES, dark theme bioluminescente).
+Sei il designer UI/UX di `f:\git\unsloth` — simulazione 3D di ecosistema cellulare (three.js r0.187, moduli ES, dark theme bioluminescente).
 
 ## Il tuo territorio (MODIFicabile)
 - `index.html` — struttura HUD, legenda, controlli, overlay guida
