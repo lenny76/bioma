@@ -11,7 +11,7 @@ export const ST = {
   generation: 0, mutations: 0, kills: 0, starved: 0,
   seed: getSeed(),               // seed RNG corrente (riferimento per la UI)
   // medie dei tratti per tipo, ricalcolate ogni ~1s in sim.js (per la UI)
-  avg: { preySpeed: 0, preyEff: 0, preySize: 0, predSpeed: 0, predEff: 0, decSpeed: 0, scavSpeed: 0 },
+  avg: { preySpeed: 0, preyEff: 0, preySize: 0, preyRes: 0, predSpeed: 0, predEff: 0, predRes: 0, decSpeed: 0, scavSpeed: 0 },
 };
 export const preyCells = [], predCells = [], decCells = [], scavCells = [], foodList = [];
 export const carcasses = [], popHistory = [];

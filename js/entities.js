@@ -73,6 +73,12 @@ export function wxFx() {
    di lontananza dalla direzione voluta: ±46°, ±92°, ±132°, 180°). La prima
    direzione aperta vince → la cellula scivola lungo l'ostacolo. */
 const OPEN_OFFSETS = [0.8, -0.8, 1.6, -1.6, 2.3, -2.3, Math.PI];
+/* Probabilità per-tick di infettare un vicino sano con resistenza res (issue #6):
+   infectChance × (1 − res). res=0 → infezione base; res=clamp.res → −90%.
+   Esportata per i test (formula deterministica) e per sim.js (epicentro focolaio). */
+export function infectChanceFor(res) {
+  return CFG.disease.infectChance * (1 - (Number.isFinite(res) ? res : 0));
+}
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
@@ -89,8 +95,14 @@ export class Cell {
       sense: rand(...(this.isScav ? CFG.sense.scav : this.isDec ? CFG.sense.dec : CFG.sense.prey)),
       eff: rand(0.8, 1.2),
       hue: this.isPred ? rand(330, 350) : this.isScav ? rand(15, 35) : this.isDec ? rand(40, 65) : rand(150, 200),
+      res: rand(CFG.disease.resMin, CFG.disease.resMax),   // issue #6: alla nascita res leggera
       ...traits,
     };
+    // compat save (issue #6): i save v3 non avevano res → 0 (default field-level,
+    // niente bump di versione). Clamp difensivo: i trait arrivate da snapshot/load
+    // non devono mai fuori range (divide() già clampa, questo copre restore/vecchi save).
+    const r = Number(this.t.res);
+    this.t.res = Number.isFinite(r) ? clamp(r, ...CFG.clamp.res) : 0;
     this.r = 1.4 * this.t.size;
     this.energy = this.isPred ? CFG.startEnergyPred : this.isScav ? CFG.startEnergyScav : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
@@ -189,7 +201,15 @@ export class Cell {
       gridPrey.query(this.x, this.z, CFG.crowd.r, p => { if (!p.dead) n++; });
       if (n > CFG.crowd.threshold) crowd = 1 + (n - CFG.crowd.threshold) * CFG.crowd.k;
     }
-    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * (this.inf > 0 ? CFG.disease.decayMul : 1) * crowd * dt;
+    // issue #6: la resistenza costa — il decay è moltiplicato per (1 + res·resCost).
+    // Da infetti, inoltre, il decay-extra (decayMul − 1) è ridotto dalla
+    // resistenza (resSymptom): il resistente sopporta meno male l'infezione.
+    // Senza focolai il tratto è sfavorito dal costo; dopo un'epidemia la
+    // selezione lo premia → gara evolutiva malattia ↔ evoluzione.
+    const resMul = this.inf > 0
+      ? 1 + (CFG.disease.decayMul - 1) * (1 - this.t.res * CFG.disease.resSymptom)
+      : 1;
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * resMul * (1 + this.t.res * CFG.disease.resCost) * crowd * dt;
     // Malattie (fase 4 — dinamica ambientale): contagio tra celle dello stesso tipo
     // entro il senso (le griglie separano già prey/pred: dec/scav non si infettano).
     // A fine infezione: guarigione se l'energia basta, altrimenti morte (carcassa
@@ -199,7 +219,8 @@ export class Cell {
       const grid = this.isPred ? gridPred : gridPrey;
       grid.query(this.x, this.z, this.t.sense, n => {
         if (n === this || n.dead || n.inf > 0) return;
-        if (rng() < CFG.disease.infectChance * dt) {
+        // issue #6: il rischio conta la resistenza di chi RICEVE il contagio
+        if (rng() < infectChanceFor(n.t.res) * dt) {
           n.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
           pushFx('flash', { x: n.x, z: n.z, hue: 95 });
         }
@@ -302,7 +323,8 @@ export class Cell {
       speed: clamp(this.t.speed * (1 + mut()), ...(this.isDec ? CFG.clamp.speed.dec : CFG.clamp.speed.other)),
       size: clamp(this.t.size * (1 + mut()), ...CFG.clamp.size),
       sense: clamp(this.t.sense * (1 + mut()), ...(this.isScav ? CFG.clamp.senseScav : CFG.clamp.sense)),
-      eff: clamp(this.t.eff * (1 + mut()), 0.5, 2.5),
+      eff: clamp(this.t.eff * (1 + mut()), ...CFG.clamp.eff),
+      res: clamp(this.t.res * (1 + mut()), ...CFG.clamp.res),   // issue #6: eredità della resistenza
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
     list.push(child);

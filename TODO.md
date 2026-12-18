@@ -3,6 +3,38 @@
 Appunti dell'audit del 2026-12-12 (test 13/13 verdi; tools/balance.mjs eseguito).
 Ordinati per impatto; spuntare man mano.
 
+## In corso — espansione evoluzione (2026-12-18)
+
+Due sviluppi approvati, tracciati come issue GitHub (lenny76/bioma).
+
+### Issue #6 — Resistenza alle malattie (tratto ereditabile)
+
+- [x] config.js: `CFG.disease.resCost/resSymptom/resMin/resMax` + `CFG.clamp.res` (+ `clamp.eff` estratto da entities.js)
+- [x] entities.js: tratto `res` alla nascita · costo metabolico nel decay · contagio ×(1−res) (`infectChanceFor`) · sollievo sintomi da infetti (`resSymptom`) · eredità+clamp in `divide()` · compat save (trait senza `res` → 0)
+- [x] sim.js: epicentro del focolaio ordinato per res crescente (i più fragili) · medie `preyRes/predRes` in `updateAverages`
+- [x] ui.js + index.html: riga 🛡 resistenza nel pannello cellula (× rischio/vicino) · 🛡 nelle medie HUD · help overlay
+- [x] smoke: 43/43 — 6 nuovi test (default nascita · compat save · formula `infectChanceFor` · costo metabolico · sollievo sintomi · eredità/clamp) + round-trip persistenza del tratto
+- [x] **gate balance 6 seed** (1 5 7 42 99 256) verde — tuning conservatorio: resCost 0.3→0.2, resSymptom 0.6→0.8 (misurato con `temp/check-res.mjs`)
+- [x] README + PROGRESS
+
+FATTO (2026-12-18): tratto `res` ereditabile (∈[0,0.9], nascita 0.05–0.2) con
+rischio contagio ×(1−res) + sollievo sintomi da infetti (`resSymptom`) + costo
+metabolico (`resCost`); epicentro focolaio ordinato sui più fragili. Misurato
+(`check-res.mjs` A/B, seed 1/7/42): selezione osservabile su tutti e 3 i seed —
+calmo → res scende (Δp50 −0.053/−0.047/−0.035), epidemia → res sale
+(+0.019/+0.018/+0.697; seed 42: 0.151→0.835, "evolutionary rescue").
+Smoke 43/43, gate 6 seed verde. Dettagli in PROGRESS.md.
+
+### Issue #7 — Dashboard evolativa (distribuzioni dei tratti nel tempo)
+
+- [ ] js/evolve.js (puro/headless): `quantile` · `histogram` · `sampleEvolution` · `trackSample` (reset su seed/cambio mondo) · `traitTrend` · `traitRange` (specchio dei clamp)
+- [ ] main.js: campionamento 1 Hz dal loop client (funziona in server e solo: i proxy portano già `t`)
+- [ ] sim.js: `resetSim()` → `resetEvolution()`
+- [ ] ui.js + index.html + style.css: pannello 📈 Evoluzione (tab specie/tratto, grafico banda p25–p75 + linea p50, istogramma attuale, trend di selezione), pulsante + tasto E, ESC/✕
+- [ ] smoke: test puri di evolve.js
+- [ ] check visivo headless (puppeteer): apertura pulsante/E, tab, grafico non vuoto, zero errori JS + screenshot
+- [ ] README + PROGRESS
+
 ## Da fare
 
 - [x] 1. Bilanciamento ecosistema — predatori sempre al cap.

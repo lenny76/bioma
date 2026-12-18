@@ -7,6 +7,7 @@ import { pickCellAt } from './views.js';
 import { zoneInfo, GRID_LABELS, GRID_QUOTA_COLORS, gridColorMoisture, gridColorFood } from './inspect.js';
 import { gridCycle } from './gridinspect.js';
 import { send, connected, solo } from './net.js';
+import { infectChanceFor } from './entities.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 
@@ -58,9 +59,9 @@ export function updateHUD() {
   refreshLoadBtn();
   const a = ST.avg || {};
   setTxt('stat-avg-prey', a.preySpeed !== undefined
-    ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)}` : '–');
+    ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)} · 🛡${(a.preyRes || 0).toFixed(2)}` : '–');
   setTxt('stat-avg-pd', a.predSpeed !== undefined
-    ? `${a.predSpeed.toFixed(1)} · ${a.predEff.toFixed(1)} · ${a.decSpeed.toFixed(1)}` : '–');
+    ? `${a.predSpeed.toFixed(1)} · ${a.predEff.toFixed(1)} · ${a.decSpeed.toFixed(1)} · 🛡${(a.predRes || 0).toFixed(2)}` : '–');
   const dayT = (ST.simT / DAY_LEN) % 1;
   const hh = ((dayT * 24) + 6) % 24;
   setTxt('stat-clock',
@@ -267,6 +268,8 @@ function renderCellPanel() {
     '<div class="row"><span>dimensione</span><b>' + c.t.size.toFixed(2) + '</b></div>' +
     '<div class="row"><span>senso</span><b>' + c.t.sense.toFixed(0) + '</b></div>' +
     '<div class="row"><span>efficienza</span><b>' + c.t.eff.toFixed(2) + '</b></div>' +
+    '<div class="row"><span>🛡 resistenza</span><b>' + (c.t.res || 0).toFixed(2) +
+    ' <span style="color:#5d8f88">(×' + infectChanceFor(c.t.res).toFixed(3) + '/vicino)</span></b></div>' +
     (c.inf > 0 ? '<div class="row"><span>🦠 stato</span><b style="color:#8aff4a">infetta</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +

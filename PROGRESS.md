@@ -782,3 +782,44 @@ record precedenti (seed 1/7/42 — prova che `WX_CALM` è neutro) ·
 `temp/check-issue5-vis.mjs` **28/28** su server/solo/single-file (zero errori
 JS) · `npm run build:single` verde · test server idle 4s senza client (la
 guardia su broadcast ticka e drena fx senza errori).
+## Resistenza alle malattie — tratto ereditabile res (issue #6, FATTO 2026-12-18)
+
+Ogni cellula porta un tratto **resistenza** `res` ∈ [0, 0.9] (`CFG.clamp.res`),
+ereditato con mutazione ±10% alla divisione, alla nascita leggera in
+[resMin 0.05, resMax 0.2]. Doppio effetto benefico + costo certo:
+
+1. **rischio**: infettare un vicino sano vale `infectChance × (1 − res)`
+   (`infectChanceFor`, entities.js — contagio cellula-a-cellula);
+2. **sintomi**: da infetti il decay-extra è ridotto:
+   `decayMulEff = 1 + (decayMul − 1) × (1 − res·resSymptom)`;
+3. **costo metabolico**: decay × (1 + res·resCost), sempre.
+
+L'epicentro del focolaio (`startOutbreak`, sim.js) colpisce i più fragili:
+candidati entro seedRadius ordinati per res crescente (deterministico, zero RNG
+consumato: il flusso di contagio non cambia).
+
+**Perché resSymptom (scoperta in misura):** la prima versione aveva solo il
+rischio (1) + il costo (3). Misurato (`temp/check-res.mjs`, A/B senza/con
+focolai): i focolai saturano (~94% delle prede infette al picco) e (1) da solo
+non basta — il costo certo selezionava CONTRO res (nessuna divergenza A/B sui
+seed 1/42). Aggiunto il sollievo sintomi (2) — "resistenza non è immunità": il
+resistente sopporta meno male l'infezione e la finisce con più energia (più
+probabilità di guarire). Tuning conservatorio: resCost 0.3→0.2,
+resSymptom 0.6→0.8. Risultato A/B (seed 1/7/42, focolaio ogni 120s vs ambiente
+calmo): calmo il costo prevale — p50 res scende (seed 1: 0.124 → 0.071 in 840s,
+Δp50 −0.053); in epidemia la selezione la premia — Δp50 +0.019/+0.018/+0.697
+sui tre seed, con seed 42 "evolutionary rescue" (p50 0.151 → 0.835 sotto
+pressione persistente).
+
+**Compat save:** nessun bump di versione (v3) — `t` è serializzato per intero e
+il costruttore normalizza res mancante/non finita a 0 (default field-level,
+niente codice in persistence/net/server).
+
+**UI:** riga 🛡 resistenza nel pannello cellula (valore + × rischio/vicino),
+🛡 nelle medie HUD (`⌀ prede`, `⌀ pred · dec`), testo nella guida.
+
+**Verifiche:** smoke 36 → **43/43** (sezione 4b: default nascita, compat save +
+clamp difensivo, formula `infectChanceFor`, ratio decay esatto del costo
+metabolico, ratio dei sintomi, eredità+clamp alla divisione) + round-trip di
+persistenza del tratto · **balance gate verde su 6 seed** (1 5 7 42 99 256) ·
+`temp/check-res.mjs` A/B come sopra.

@@ -93,15 +93,21 @@ export function startOutbreak() {
   const r2 = CFG.disease.seedRadius * CFG.disease.seedRadius;
   let n = 0;
   const infectNear = list => {
+    // issue #6: l'epicentro colpisce i più fragili — i candidati entro il raggio
+    // sono ordinati per resistenza crescente (deterministico, zero RNG: il flusso
+    // di contagio non cambia; la selezione agisce solo SU quali celle seeds).
+    const cand = [];
     for (const c of list) {
-      if (n >= CFG.disease.seedCount) return;
       if (c.inf > 0) continue;
       const dx = c.x - p.x, dz = c.z - p.z;
-      if (dx * dx + dz * dz < r2) {
-        c.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
-        n++;
-        pushFx('flash', { x: c.x, z: c.z, hue: 95 });
-      }
+      if (dx * dx + dz * dz < r2) cand.push(c);
+    }
+    cand.sort((a, b) => a.t.res - b.t.res);
+    for (const c of cand) {
+      if (n >= CFG.disease.seedCount) return;
+      c.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
+      n++;
+      pushFx('flash', { x: c.x, z: c.z, hue: 95 });
     }
   };
   infectNear(preyCells);
@@ -144,8 +150,10 @@ export function updateAverages() {
   a.preySpeed = mean(preyCells, 'speed');
   a.preyEff = mean(preyCells, 'eff');
   a.preySize = mean(preyCells, 'size');
+  a.preyRes = mean(preyCells, 'res');     // issue #6: media resistenza (HUD/dashboard)
   a.predSpeed = mean(predCells, 'speed');
   a.predEff = mean(predCells, 'eff');
+  a.predRes = mean(predCells, 'res');
   a.decSpeed = mean(decCells, 'speed');
   a.scavSpeed = mean(scavCells, 'speed');
 }

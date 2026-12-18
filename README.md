@@ -107,6 +107,17 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 - Mutazioni + selezione naturale alla divisione, con tratti visibili:
   predatori efficienti hanno piu' spike e nucleo piu' luminoso,
   cellule veloci hanno membrana piu' luminosa (glow)
+- **Malattie**: i focolai infettano prede e predatori in un punto, poi il contagio
+  passa ai vicini entro il senso (tasto 🦠 per forzarne uno). Il malato consuma
+  energia più in fretta e si muove piano: a fine infezione guarisce se ha energia,
+  altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e
+  durante siccità/ondata
+- **Resistenza ereditabile** (tratto 🛡): ogni cellula porta `res` ∈ [0, 0.9],
+  ereditata con mutazione alla divisione. Doppio effetto: rischio di contagio
+  ×(1−res) e sintomi ridotti da infetti (decay-extra ×(1−res·resSymptom));
+  costo metabolico (decay ×(1+res·resCost)). L'epicentro del focolaio colpisce
+  i più fragili (res bassa). Senza epidemie la selezione sfavorisce il tratto,
+  dopo un'epidemia lo premia (gara evolutiva malattia ↔ resistenza)
 - **Griglia spaziale** (js/grid.js): query di prossimita' O(1) ammortizzata
   invece di loop O(n) per ogni cellula
 - **RNG deterministico** seedato (mulberry32 in config.js): stesso seed = stessa
@@ -141,3 +152,4 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 | S | forza una tempesta |
 | H | guida/help |
 | ⛈ / 🔴 / ☄ / ↺ | tempesta / +predatore / pioggia cibo / reset |
+| 🦠 | focolaio (epidemia: contagio tra prede e predatori) |

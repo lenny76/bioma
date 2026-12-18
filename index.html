@@ -37,8 +37,8 @@
   <div class="row m-hide" title="Cellule infette: il contagio passa ai vicini entro il senso; a fine infezione guariscono se hanno energia, altrimenti muoiono"><span>🦠 Malati</span><b id="stat-sick" class="sick">0</b></div>
   <div class="row" title="Evento ambientale attivo (effetti su cibo/decay/velocità)"><span>Meteo</span><b id="stat-weather">sereno</b></div>
   <div class="row"><span>FPS</span><b id="stat-fps">–</b></div>
-  <div class="row avg m-hide" title="Media tratti prede: velocità · efficienza · dimensione"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
-  <div class="row avg m-hide" title="Media predatore (velocità · efficienza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
+  <div class="row avg m-hide" title="Media tratti prede: velocità · efficienza · dimensione · resistenza (🛡)"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
+  <div class="row avg m-hide" title="Media predatore (velocità · efficienza · resistenza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
   <canvas id="spark" class="m-hide" width="220" height="46"></canvas>
   <canvas id="minimap" class="m-hide" width="140" height="140"></canvas>
 </div>
@@ -99,7 +99,7 @@
     <p><b class="c-scav">🟠 Necrofagi</b> — veloci e con largo senso: trovano le carcasse da lontano e divorano solo quelle <b>fresche</b> (appena morte). I decompositori riciclano anche quelle vecchie: nicchia separata, coesistono competendo sul tempo.</p>
     <p><b class="c-storm">⛈ Tempeste</b> — in estate ogni ~35s può iniziare una tempesta: pioggia, vento che spinge le cellule, cielo scuro, cibo più scarso. Si può forzare con il tasto ⛈ (tasto S).</p>
     <p><b class="c-storm">🔥 Fuochi</b> — disturbi localizzati (più probabili in estate e durante la siccità): bruciano energia e cibo nel raggio; le celle più deboli muoiono e lasciano carcasse per i decompositori. Si può forzare con il pulsante 🔥.</p>
-    <p><b class="c-sick">🦠 Malattie</b> — i focolai infettano prede e predatori in un punto; poi il contagio passa ai vicini entro il senso. Il malato consuma energia più in fretta e si muove piano: a fine infezione guarisce se ha energia, altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e durante siccità/ondata. Pulsante 🦠 per forzarne uno.</p>
+    <p><b class="c-sick">🦠 Malattie</b> — i focolai infettano prede e predatori in un punto; poi il contagio passa ai vicini entro il senso. Il malato consuma energia più in fretta e si muove piano: a fine infezione guarisce se ha energia, altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e durante siccità/ondata. Pulsante 🦠 per forzarne uno. Ogni cellula porta una <b>resistenza</b> ereditabile (🛡 nel pannello cellula): riduce il rischio di contagio ma costa energia — senza epidemie la selezione la sfavorisce, dopo un focolaio la premia.</p>
   </div>
   <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in alto a sinistra, sotto il titolo</p>
   <button id="btn-close-help">✕ Chiudi</button>

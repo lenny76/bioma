@@ -33,7 +33,9 @@ export const CFG = {
   size:  { prey: [1.8, 2.6], pred: [1.8, 2.6], scav: [1.4, 2.0], dec: [1.2, 1.8] },
   // limiti di mutazione alla divisione (devono scalare coi range sopra, senò
   // i discendenti vengono ri-troncati al vecchio ordine di grandezza)
-  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0] },
+  // eff: clamp estratto da entities.js (prima hardcoded) così la dashboard
+  // (evolve.js) legge gli stessi range da cui derivano le distribuzioni.
+  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0], eff: [0.5, 2.5], res: [0, 0.9] },
   // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
   // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
   // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.
@@ -88,6 +90,21 @@ export const CFG = {
     decayMul: 1.4,
     speedMul: 0.75,             // velocità moltiplicata da infetto
     recoverE: 60,               // energia a fine infezione per guarire (sotto -> morte)
+    // --- resistenza (issue #6): tratto ereditabile res ∈ [0, clamp.res] ---
+    // Doppio effetto, con costo metabolico (decay × (1 + res·resCost)):
+    //  1) rischio: infettare un vicino sano vale infectChance × (1 − res);
+    //  2) sintomi: da infetti il decay-extra è ridotto — decayMulEff =
+    //     1 + (decayMul − 1) × (1 − res·resSymptom). "Resistenza non è
+    //     immunità": il resistente sopporta meno male l'infezione e la
+    //     finisce con più energia (più probabilità di guarire).
+    // Senza il (2) la gara non sta in piedi: i focolai saturano (~94% delle
+    // prede infette al picco, misurato in temp/check-res.mjs) e (1) da solo
+    // non basta — il costo certo avrebbe selezionato CONTRO res. Con (2):
+    // ecosistema calmo → il costo prevale (res scende), epidemia → la
+    // selezione la premia (res sale). Tuning conservatorio: gate balance.
+    resCost: 0.2,               // costo decay a res=1: ×1.2
+    resSymptom: 0.8,            // sollievo sintomi: res 0.2 → decayMul 1.4→1.34; res 0.9 → 1.13
+    resMin: 0.05, resMax: 0.2,  // res alla nascita: leggera, le epidemie restano minacciose
   },
   // crowding — regolazione per densità (fix overshoot, robustezza ecosistema): la
   // competizione locale aumenta il decay delle prede. Senza questo la popolazione
