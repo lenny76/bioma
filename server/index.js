@@ -124,6 +124,11 @@ function snapshot() {
 }
 const wss = new WebSocketServer({ noServer: true });
 function broadcast() {
+  // Nessun client connesso: salta la serializzazione del mondo (~6k entità ×
+  // 10/s = GC + CPU sprecati in headless) e drena la coda fx perché non cresca
+  // all'infinito (gli eventi sono transienti: il primo client riceve lo snapshot
+  // completo alla connessione, non gli fx vecchi).
+  if (wss.clients.size === 0) { fxQueue.length = 0; return; }
   const msg = JSON.stringify(snapshot());
   for (const cl of wss.clients) if (cl.readyState === 1) { try { cl.send(msg); } catch {} }
 }

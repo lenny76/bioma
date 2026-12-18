@@ -734,3 +734,51 @@ screenshot `temp/issue5-grid-server-grid-{umidita,quota,cibo}.png` — le tre
 scale leggibili in-game) · `check-issue5-vis.mjs` 28/28 ri-verificato dopo le
 modifiche a ui.js · `npm run build:single` verde. Nessun impatto su
 config/entities/sim/host/persistence: balance gate non richiesto (solo view).
+
+## Passata di ottimizzazione (FATTO 2026-12-18)
+
+Revisione generale dei percorsi caldi (sim, view, rete, server) dopo la issue #5.
+Cinque interventi, tutti comportamentalmente neutri (balance gate con numeri
+identici ai record precedenti):
+
+- **server/index.js — `broadcast()` salta lo snapshot senza client**: con
+  `wss.clients.size === 0` la serializzazione del mondo (~6k entità × 10/s =
+  JSON.stringify + ~6k oggetti tick) era CPU/GC sprecata in headless; ora si
+  drena solo `fxQueue` (gli eventi sono transienti: il primo client riceve lo
+  snapshot completo alla connessione).
+- **entities.js — `wxFx()` senza allocazioni a sereno**: `WX_CALM` congelato e
+  condiviso invece di un oggetto nuovo per chiamata. A cap ~2300 celle × 2
+  chiamate per tick (move + decay) il meteo sereno allocava ~90k oggetti/s
+  (pressione GC pura). Tutti i chiamanti (move/tick/spawnFoodIfNeeded/inspect)
+  sono solo-lettura; il freeze rende impossibile una mutazione accidentale.
+- **ui.js — HUD scrive nel DOM solo al cambio**: `setTxt(id, v)` con cache
+  per-id — updateHUD a 60fps faceva ~20 mutazioni textContent/frame quasi tutte
+  ridondanti (invalidazione stile/layout inutile). `togglePause` incluso
+  (stessa riga → cache coerente).
+- **ui.js — sparkline ridisegnata solo a dati nuovi**: il canvas (clear + ~440
+  segmenti + 2 stroke) era ridisegnato a 60fps pur aggiornando i dati a 1Hz;
+  ora ridisegna al campione nuovo o al cambio di lunghezza (reset mondo →
+  popHistory svuotato → redraw immediato, come prima).
+- **views.js — `glowK` senza `Math.hypot` per cellula**: la curva
+  `clamp((1300-d)/700, 0.12, 1)` vale 1 per d≤600 e 0.12 per d≥1216 → con il
+  confronto sul quadrato (600²/1216²) la maggior parte delle celle (fuori
+  banda, il caso tipico a zoom medio/lontano) evita il sqrt; `Math.hypot` gira
+  ~2300 volte per frame nel loop celle.
+- **ui.js — `updateFollow` senza allocazioni per frame**: vettori riusati
+  (`_folT`/`_folWant`/`_folDefOff`) invece di `new Vector3` + `clone()` a 60fps
+  in modalità follow.
+- **sim.js — rimosso `weatherFx()` dead**: esportato ma mai chiamato (grep
+  repo: solo la definizione + un commento); `wxFx` di entities.js è l'unico
+  punto d'accesso agli effetti meteo del modello.
+
+Già ottimizzato e NON toccato (revisione): griglie spaziali per le query di
+prossimità (entities/sim), heightmap+umidità+distanza-fiumi precalcolate con
+loop fiumi invertito (terrain), instancing completo di cellule/cibo/spike con
+pool flash e LOD temporale (views), TAA-lite gated (taa), vegetazione instanced
+con localRng (scene), reconcile snapshot per-id (net).
+
+**Verifiche:** smoke **36/36** · balance gate verde con numeri IDENTICI ai
+record precedenti (seed 1/7/42 — prova che `WX_CALM` è neutro) ·
+`temp/check-issue5-vis.mjs` **28/28** su server/solo/single-file (zero errori
+JS) · `npm run build:single` verde · test server idle 4s senza client (la
+guardia su broadcast ticka e drena fx senza errori).

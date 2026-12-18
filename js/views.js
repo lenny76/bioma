@@ -271,7 +271,12 @@ export function syncViews(dt) {
       // le cellule sono corpi diffusi, il glow bioluminescente resta da vicino.
       // Floor 0.12 (non 0.35): da lontano il glow residuo shimmereggia col moto
       // sub-pixel (issue #3) -> tenlo minimo, il corpo resta leggibile col colore.
-      const glowK = clamp((1300 - Math.hypot(px - camX, y - camY, pz - camZ)) / 700, 0.12, 1);
+      // clamp((1300-d)/700, 0.12, 1) vale 1 per d<=600 e 0.12 per d>=1216: con
+      // il confronto sul QUADRATO (600²/1216²) la maggior parte delle celle
+      // (fuori banda) evita il sqrt — Math.hypot gira ~2300 volte per frame.
+      const gdx = px - camX, gdy = y - camY, gdz = pz - camZ;
+      const gd2 = gdx * gdx + gdy * gdy + gdz * gdz;
+      const glowK = gd2 <= 360000 ? 1 : gd2 >= 1478656 ? 0.12 : (1300 - Math.sqrt(gd2)) / 700;
       const ei = (0.5 + clamp((c.t.eff - 0.5) / 2, 0, 1) * 0.5) * nightI * glowK;
       iEmis.setXYZ(ci, colB.r * ei, colB.g * ei, colB.b * ei);
       iColM.setXYZ(ci, colC.r, colC.g, colC.b);

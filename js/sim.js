@@ -23,12 +23,6 @@ export function startStorm(type) {
   ST.storm = { type: t, t: 0, dur: rand(CFG.weather.min, CFG.weather.max), wind: rand(0, TAU) };
   ST.storms++;
 }
-/* effetti dell'evento attivo (neutri se sereno) — consumati da entities/scene/ui */
-export function weatherFx() {
-  const s = ST.storm;
-  if (!s) return { food: 1, decay: 1, speed: 1, wind: 0, rain: 0, sky: 0 };
-  return CFG.weather.types[s.type] || CFG.weather.types.storm;
-}
 function updateWeather(dt) {
   const s = ST.storm;
   if (s) {

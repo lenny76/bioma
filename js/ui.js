@@ -13,29 +13,38 @@ import { VERSION } from './version.js';
 /* nomi dei tipi di meteo (HUD) */
 const WX_NAME = { storm: '⛈️ Tempesta', rain: '🌧️ Pioggia', drought: '🌵 Siccità', heat: '🔥 Caldo' };
 
+/* cache textContent: updateHUD gira a 60fps ma la maggior parte dei campi
+   cambia raramente — scrivere solo al cambio evita ~20 mutazioni DOM/frame
+   (invalidazione stile/layout inutile). Le chiavi sono gli id. */
+const _txt = new Map();
+function setTxt(id, v) {
+  const s = String(v);
+  if (_txt.get(id) !== s) { _txt.set(id, s); $(id).textContent = s; }
+}
+
 /* ---------- HUD ---------- */
 export function updateHUD() {
-  $('stat-prey').textContent = preyCells.length;
-  $('stat-pred').textContent = predCells.length;
-  $('stat-dec').textContent = decCells.length;
-  $('stat-scav').textContent = scavCells.length;
-  $('stat-food').textContent = foodList.length;
-  $('stat-gen').textContent = ST.generation;
-  $('stat-mut').textContent = ST.mutations;
-  $('stat-kills').textContent = ST.kills;
-  $('stat-starve').textContent = ST.starved;
-  $('stat-storm').textContent = ST.storms;
-  $('stat-fire').textContent = ST.fires;
+  setTxt('stat-prey', preyCells.length);
+  setTxt('stat-pred', predCells.length);
+  setTxt('stat-dec', decCells.length);
+  setTxt('stat-scav', scavCells.length);
+  setTxt('stat-food', foodList.length);
+  setTxt('stat-gen', ST.generation);
+  setTxt('stat-mut', ST.mutations);
+  setTxt('stat-kills', ST.kills);
+  setTxt('stat-starve', ST.starved);
+  setTxt('stat-storm', ST.storms);
+  setTxt('stat-fire', ST.fires);
   let sick = 0;
   for (const c of preyCells) if (c.inf > 0) sick++;
   for (const c of predCells) if (c.inf > 0) sick++;
-  $('stat-sick').textContent = sick;
+  setTxt('stat-sick', sick);
   // meteo + fuoco: entrambi gli eventi attivi, altrimenti 'sereno'
   const parts = [];
   if (ST.storm) parts.push(WX_NAME[ST.storm.type] || '⛈️ Tempesta');
   if (ST.fire) parts.push('🔥 Fuoco');
-  $('stat-weather').textContent = parts.length ? parts.join(' · ') : 'sereno';
-  $('stat-seed').textContent = '🌱 #' + ST.seed;
+  setTxt('stat-weather', parts.length ? parts.join(' · ') : 'sereno');
+  setTxt('stat-seed', '🌱 #' + ST.seed);
   // stato del mondo: collegato al server / solo (locale) / non collegato
   const netState = solo ? 'solo' : connected ? 'ok' : 'bad';
   if (lastNet !== netState) {
@@ -44,30 +53,36 @@ export function updateHUD() {
     el.textContent = solo ? 'locale' : connected ? 'collegato' : 'non collegato';
     el.className = solo || connected ? 'net-ok' : 'net-bad';
   }
-  $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
+  setTxt('btn-pause', ST.paused ? '▶ Via' : '⏸ Pausa');
   syncSpeedFromServer();   // il server è la fonte di verità per speed/paused
   refreshLoadBtn();
   const a = ST.avg || {};
-  $('stat-avg-prey').textContent = a.preySpeed !== undefined
-    ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)}` : '–';
-  $('stat-avg-pd').textContent = a.predSpeed !== undefined
-    ? `${a.predSpeed.toFixed(1)} · ${a.predEff.toFixed(1)} · ${a.decSpeed.toFixed(1)}` : '–';
+  setTxt('stat-avg-prey', a.preySpeed !== undefined
+    ? `${a.preySpeed.toFixed(1)} · ${a.preyEff.toFixed(1)} · ${a.preySize.toFixed(1)}` : '–');
+  setTxt('stat-avg-pd', a.predSpeed !== undefined
+    ? `${a.predSpeed.toFixed(1)} · ${a.predEff.toFixed(1)} · ${a.decSpeed.toFixed(1)}` : '–');
   const dayT = (ST.simT / DAY_LEN) % 1;
   const hh = ((dayT * 24) + 6) % 24;
-  $('stat-clock').textContent =
-    String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
-  // sparkline: un campione al secondo, non uno per frame (~110s di storia utile)
+  setTxt('stat-clock',
+    String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0'));
+  // sparkline: un campione al secondo, non uno per frame (~110s di storia utile).
+  // Il canvas si ridisegna SOLO quando i dati cambiano (prima: clear+stroke a
+  // 60fps su un grafico che aggiorna a 1Hz); il reset del mondo (popHistory
+  // svuotato) richiama il redraw via il confronto della lunghezza.
   const now = performance.now();
+  let sparkNew = false;
   if (now - histLast >= 1000) {
     histLast = now;
     popHistory.push(preyCells.length, predCells.length);
     if (popHistory.length > 220) popHistory.splice(0, 2);
+    sparkNew = true;
   }
-  drawSpark();
+  if (sparkNew || popHistory.length !== sparkLen) { sparkLen = popHistory.length; drawSpark(); }
   // pannello cellula: aggiornamento live ~4/s mentre la simulazione continua
   if (panelCell && now - panelAcc >= 250) { panelAcc = now; renderCellPanel(); }
 }
 let histLast = 0;
+let sparkLen = -1;   // -1: al primo frame disegna comunque (canvas vuoto, come prima)
 let lastNet = null;
 function drawSpark() {
   const cv = $('spark'), ctx = cv.getContext('2d');
@@ -205,6 +220,10 @@ export function toggleFollow() {
   } else ST.followCell = null;
   $('btn-follow').textContent = ST.followMode ? '🎥 Segui ✓' : '🎥 Segui';
 }
+/* vettori riusati dal follow (updateFollow gira a 60fps: niente allocazioni
+   per frame — clone()/new Vector3 erano 2-3 oggetti/frame in modalità follow) */
+const _folT = new THREE.Vector3(), _folWant = new THREE.Vector3();
+const _folDefOff = new THREE.Vector3(0, 25, 25);
 export function updateFollow(dt) {
   if (!ST.followMode) return;
   let c = ST.followCell;
@@ -213,10 +232,10 @@ export function updateFollow(dt) {
   // posizione renderizzata (rx/rz in solo: la cellula disegnata è lì, non x/z)
   const fx = c.rx !== undefined ? c.rx : c.x;
   const fz = c.rz !== undefined ? c.rz : c.z;
-  const t = new THREE.Vector3(fx, heightAt(fx, fz) + 4, fz);
-  controls.target.lerp(t, 1 - Math.pow(0.02, dt));
-  const want = t.clone().add(ST.followOffset || new THREE.Vector3(0, 25, 25));
-  camera.position.lerp(want, 1 - Math.pow(0.05, dt));
+  _folT.set(fx, heightAt(fx, fz) + 4, fz);
+  controls.target.lerp(_folT, 1 - Math.pow(0.02, dt));
+  _folWant.copy(_folT).add(ST.followOffset || _folDefOff);
+  camera.position.lerp(_folWant, 1 - Math.pow(0.05, dt));
 }
 
 /* ---------- pannello info cellula (click): riquadro a lato, la sim continua ---------- */
@@ -365,7 +384,7 @@ export function cycleGrid() {
 /* ---------- pausa / controlli ---------- */
 export function togglePause() {
   ST.paused = !ST.paused;
-  $('btn-pause').textContent = ST.paused ? '▶ Via' : '⏸ Pausa';
+  setTxt('btn-pause', ST.paused ? '▶ Via' : '⏸ Pausa');
   send({ cmd: 'pause', v: ST.paused });
 }
 export function wireUI() {

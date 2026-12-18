@@ -57,11 +57,15 @@ export function updateCarcasses(dt) {
 
 /* effetti del meteo attivo (neutri se sereno). Helper locale: entities.js è
    importato da sim.js, quindi non può importare weatherFx da lì (circolare).
-   Esportato anche per inspect.js (scheda ispezione terreno: moltiplicatore cibo). */
+   Esportato anche per inspect.js (scheda ispezione terreno: moltiplicatore cibo).
+   WX_CALM condiviso e frozen: i chiamanti sono SOLO-LETTURA (move/tick/
+   spawnFoodIfNeeded/inspect) — a cap ~2300 celle × 2 chiamate per tick,
+   allocare un oggetto per chiamata con meteo sereno sarebbe pura pressione
+   GC (~90k/s); il freeze rende impossibile una mutazione accidentale. */
+const WX_CALM = Object.freeze({ food: 1, decay: 1, speed: 1, wind: 0 });
 export function wxFx() {
   const s = ST.storm;
-  return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm)
-           : { food: 1, decay: 1, speed: 1, wind: 0 };
+  return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm) : WX_CALM;
 }
 
 /* ---------- cellule ---------- */
