@@ -4,7 +4,8 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, pop
 import { rivers, heightAt, onTerrainChanged } from './terrain.js';
 import { camera, controls, renderer, worldGroup, terrain, water, ribbonMeshes, vegTrees, vegRocks } from './scene.js';
 import { pickCellAt } from './views.js';
-import { zoneInfo } from './inspect.js';
+import { zoneInfo, GRID_LABELS, GRID_QUOTA_COLORS, gridColorMoisture, gridColorFood } from './inspect.js';
+import { gridCycle } from './gridinspect.js';
 import { send, connected, solo } from './net.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
@@ -316,6 +317,51 @@ function renderZonePanel() {
     ' · ' + wxTxt + ' ×' + info.wxFoodMul.toFixed(2) + '<br>✕ o ESC per chiudere</div>';
 }
 
+/* ---------- modalità griglia d'ispezione (issue #5, estensione opzionale) ----------
+   Toggle pulsante/tasto G: cicla off → umidità → quota → cibo → off (la mesh
+   vive in gridinspect.js). La legenda (#gridlegend, in basso a sinistra) mostra
+   la scala colori della modalità attiva — stesse etichette della scheda zona. */
+const hexCss = c => '#' + c.toString(16).padStart(6, '0');
+const gridLegendRow = (c, label) =>
+  '<div><span class="dot" style="background:' + hexCss(c) + ';color:' + hexCss(c) + '"></span>' + label + '</div>';
+const GRID_BTN = { umidita: 'Umidità', quota: 'Quota', cibo: 'Cibo' };
+
+function renderGridLegend(m) {
+  let html = '<div class="gl-title">' + GRID_LABELS[m] + ' <span class="gl-key">G per cambiare</span></div>';
+  if (m === 'umidita') {
+    html += gridLegendRow(gridColorMoisture(0), 'arido') +
+      gridLegendRow(gridColorMoisture(0.5), 'sub-umido') +
+      gridLegendRow(gridColorMoisture(1), 'umido');
+  } else if (m === 'quota') {
+    for (const k of ['sommersa', 'spiaggia', 'piana', 'collina', 'monte']) {
+      html += gridLegendRow(GRID_QUOTA_COLORS[k], k);
+    }
+  } else {
+    html += gridLegendRow(gridColorFood(0), 'assente') +
+      gridLegendRow(gridColorFood(1), 'scarso') +
+      gridLegendRow(gridColorFood(5), 'moderato') +
+      gridLegendRow(gridColorFood(9), 'abbondante');
+  }
+  $('gridlegend').innerHTML = html;
+}
+
+export function cycleGrid() {
+  const m = gridCycle();
+  const btn = $('btn-grid');
+  if (m === null) {
+    btn.textContent = '🗺 Griglia';
+    btn.classList.remove('active');
+    $('gridlegend').classList.remove('show');
+    toast('🗺 Griglia d\'ispezione: off');
+    return;
+  }
+  btn.textContent = '🗺 ' + GRID_BTN[m];
+  btn.classList.add('active');
+  renderGridLegend(m);
+  $('gridlegend').classList.add('show');
+  toast('🗺 ' + GRID_LABELS[m] + ' — G per la prossima');
+}
+
 /* ---------- pausa / controlli ---------- */
 export function togglePause() {
   ST.paused = !ST.paused;
@@ -337,6 +383,7 @@ export function wireUI() {
   $('btn-fire').onclick = () => send({ cmd: 'fire' });
   $('btn-disease').onclick = () => send({ cmd: 'disease' });
   $('btn-follow').onclick = toggleFollow;
+  $('btn-grid').onclick = cycleGrid;
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
     closeCellPanel();                      // idem per il pannello info
@@ -390,5 +437,6 @@ export function wireUI() {
     else if (e.code === 'KeyF') toggleFollow();
     else if (e.code === 'KeyS') send({ cmd: 'storm' });
     else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
+    else if (e.code === 'KeyG') cycleGrid();
   });
 }

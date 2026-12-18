@@ -100,6 +100,18 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 /* --- stato disabilitato (es. Carica senza salvataggio) --- */
 #controls button:disabled { opacity: .4; cursor: default; }
 #controls button:disabled:hover { background: rgba(20, 60, 55, .6); color: #bff5ea; }
+/* --- modalità griglia d'ispezione (issue #5): stato attivo del toggle --- */
+#controls button.active { background: rgba(53, 224, 200, .3); border-color: rgba(53, 224, 200, .65); color: #eafffa; }
+/* legenda della griglia (in basso a sinistra: HUD in alto a sinistra, legenda
+   in alto a destra, bottombar al centro — lo spazio è libero) */
+#gridlegend {
+  position: fixed; left: 16px; bottom: 16px; z-index: 10; display: none; color: #7fbfb4;
+  font-size: 11px; background: rgba(3, 10, 18, .74); border: 1px solid rgba(80,220,200,.18);
+  border-radius: 12px; padding: 10px 13px; backdrop-filter: blur(6px); user-select: none; line-height: 1.8;
+}
+#gridlegend.show { display: block; }
+#gridlegend .gl-title { color: #eafffa; font-weight: 700; font-size: 11.5px; margin-bottom: 3px; }
+#gridlegend .gl-key { color: #5d8f88; font-weight: 400; font-size: 10px; }
 /* --- flash del tasto Salva --- */
 #btn-save.flash { background: rgba(53, 224, 200, .45); color: #fff; }
 /* --- righe medie evoluzione --- */
@@ -116,7 +128,7 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
   border-radius: 999px; padding: 8px 18px; backdrop-filter: blur(6px);
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-@media (max-width: 900px) { #overlay .grid { grid-template-columns: 1fr; } #legend { display: none; } }
+@media (max-width: 900px) { #overlay .grid { grid-template-columns: 1fr; } #legend { display: none; } #gridlegend, #gridlegend.show { display: none; } }
 /* --- mobile: HUD compatto (righe secondarie nascoste), target tattili più grandi --- */
 @media (max-width: 700px) {
   .m-hide { display: none !important; }

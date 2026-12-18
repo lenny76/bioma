@@ -684,8 +684,8 @@ e nel single-file senza server.
   NON `gridFood.query` come suggeriva l'issue — in modalità server la griglia
   locale del cibo è stantia/vuota (`reconcileStatic` spara il cibo senza
   `destroy()`, `makeFood` produce oggetti plain senza insert in griglia).
-- Modalità ispezione a griglia (colora celle per umidità/quota/cibo): opzionale
-  nell'issue, **rinviata** (decisione con utente).
+- Modalità ispezione a griglia (colora celle per umidità/quota/cibo): **FATTA**
+  (estensione opzionale della issue, scelta dall'utente — vedi sotto).
 
 **Verifiche:** smoke 24 → **31/31** (sezione 3b: riverDistAt deterministico,
 zoneInfo coerente+deterministico, punti sommersi/emersi, soglie etichette,
@@ -696,3 +696,41 @@ camera→screen, terra/mare/cella, zero errori JS; screenshot
 (seed 1/7/42) · `npm run build:single` verde. Gotcha harness: in solo mode
 `rx/rz` converge su `x/z` dopo la pausa → il punto di click va riletto da
 `x/z` subito prima del click (server-mode non ha rx/rz).
+
+## Estensione opzionale issue #5 — modalità griglia d'ispezione (FATTO 2026-12-18)
+
+La parte "giochi a turni" della issue: toggle (pulsante 🗺 / tasto **G**) che
+cicla **off → umidità → quota → cibo → off** e colora le caselle del terreno
+con la scala della modalità attiva. Vista debug dell'ambiente, zero impatto su
+sim/balance/save.
+
+**Design:**
+- Griglia 68×68 caselle da 50u su `[-WORLD, +WORLD]` (copre il mondo intero).
+- Scale di colore **pure** in `inspect.js` (testabili headless): quota = le
+  stesse 5 classi della scheda zona con colori della palette del terreno;
+  umidità = 3 stop arido→sub-umido→umido (lerp RGB); cibo = 4 livelli absoluti
+  per casella (0 / <3 / <8 / ≥8 — proporzionali alle soglie foodLabel del raggio
+  45u, che su un'area di casella 50u valgono ~40%).
+- `js/gridinspect.js` (nuovo, browser-only): UN mesh unico con vertex color
+  (1 draw call; 4624 caselle × 9 vertici SUB=2 ≈ risoluzione del terreno),
+  vertici sul terreno + 0.6u di lift, caselle al 90% della cella (i vuoti sono
+  le linee della griglia), `depthWrite:false` + `renderOrder 2` (le colline
+  nascondono le caselle dietro senza self-occlusion). Cibo ricontato da
+  `foodList` ~1.2/s mentre la modalità è attiva (la sim lo fa cambiare);
+  quota/umidità statici per seed → `onTerrainChanged` ricostruisce tutto.
+  Mesh lazy: zero costo finché il toggle non viene acceso.
+- UI: bottone `#btn-grid` (testo = modalità attiva, stato `.active`), legenda
+  `#gridlegend` in basso a sinistra (scala colori della modalità; nascosta su
+  mobile ≤900px come `#legend`), toast al cambio, tasto G nel listener keydown.
+- L'overlay NON entra nei raycast di click (il pick resta cella→terreno/acqua):
+  nessuna regressione dell'ispezione con la griglia accesa (assertato).
+
+**Verifiche:** smoke 31 → **36/36** (sezione 3c: copertura griglia, soglie quota
+con colori distinti, stop umidità + clamp, livelli cibo, dispatch puro) ·
+`temp/check-issue5-grid.mjs` **25/25** (server/solo/single-file: ciclo G su
+tutte e tre le modalità, mesh 41616 vertici, legenda+bottone sincronizzati,
+click suolo con griglia accesa → scheda zona invariata, zero errori JS;
+screenshot `temp/issue5-grid-server-grid-{umidita,quota,cibo}.png` — le tre
+scale leggibili in-game) · `check-issue5-vis.mjs` 28/28 ri-verificato dopo le
+modifiche a ui.js · `npm run build:single` verde. Nessun impatto su
+config/entities/sim/host/persistence: balance gate non richiesto (solo view).

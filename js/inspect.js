@@ -3,7 +3,7 @@
 // la view (ui.js) si limita a renderizzare. Terreno/umidità/fiumi sono funzioni
 // pure del seed (terrain.js); cibo e meteo si leggono dallo stato (ST/foodList):
 // nessuna round-trip al server, funziona anche in solo mode e nel single-file.
-import { WATER_Y, SEASONS } from './config.js';
+import { WATER_Y, SEASONS, WORLD, clamp } from './config.js';
 import { ST, foodList } from './state.js';
 import { heightAt, moistureAt, nearRiver, riverDistAt } from './terrain.js';
 import { wxFx } from './entities.js';
@@ -84,4 +84,50 @@ export function zoneInfo(x, z) {
     foodMul: season.foodMul * wx.food,        // crescita cibo qui e ora
     wxType: ST.storm ? (ST.storm.type || 'storm') : null,
   };
+}
+
+/* ---------- modalità griglia d'ispezione (estensione opzionale issue #5) ----------
+   Vista debug "giochi a turni": caselle quadrate che colorano il terreno per
+   umidità/quota/cibo. La griglia copre [-WORLD, +WORLD] con caselle di
+   GRID_CELL u (68×68 = 4624). Le scale di colore sono funzioni PURE (hex):
+   testabili headless; il mesh (vertex color per casella) vive in gridinspect.js. */
+export const GRID_CELL = 50;
+export const GRID_N = Math.round((WORLD * 2) / GRID_CELL);          // 68 caselle per asse
+export const GRID_MODES = ['umidita', 'quota', 'cibo'];
+export const GRID_LABELS = { umidita: '💧 Umidità', quota: '⛰️ Quota', cibo: '🌿 Cibo' };
+
+/* Quota: le stesse classi della scheda zona (heightClass) → colori discreti
+   nel linguaggio della palette del terreno (scene.js: deep/sabbia/erba/roccia). */
+export const GRID_QUOTA_COLORS = {
+  sommersa: 0x1c4a6e, spiaggia: 0xc9b98a, piana: 0x4f9c46, collina: 0x2e6330, monte: 0x9aa4ae,
+};
+export function gridColorQuota(h) { return GRID_QUOTA_COLORS[heightClass(h)]; }
+
+/* Umidità [0,1]: tre stop (arido → sub-umido → umido), lerp RGB lineare. */
+const MOIST_STOPS = [0xc98f3d, 0x4a9c46, 0x2a6ad0];
+export function gridColorMoisture(m) {
+  const t = clamp(m, 0, 1) * (MOIST_STOPS.length - 1);
+  const i = Math.min(Math.floor(t), MOIST_STOPS.length - 2), f = t - i;
+  const a = MOIST_STOPS[i], b = MOIST_STOPS[i + 1];
+  const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * f);
+  const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * f);
+  const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * f);
+  return (r << 16) | (g << 8) | bl;
+}
+
+/* Cibo: conteggio ASSOLUTO per casella (50u). La scheda zona usa un raggio
+   45u (~6360u²); una casella è ~40% di quell'area → soglie proporzionali
+   alle etichette foodLabel (0 / scarso / moderato / abbondante). */
+export function gridColorFood(n) {
+  if (n === 0) return 0x3a3f45;
+  if (n < 3) return 0xb08a3a;
+  if (n < 8) return 0x7ac04a;
+  return 0x2ee86a;
+}
+
+/* Dispatch del colore per modalità (puro: h/m/food arrivano dal chiamante). */
+export function gridColor(mode, h, m, food) {
+  if (mode === 'quota') return gridColorQuota(h);
+  if (mode === 'cibo') return gridColorFood(food);
+  return gridColorMoisture(m);
 }
