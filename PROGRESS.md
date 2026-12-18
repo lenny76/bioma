@@ -823,3 +823,44 @@ clamp difensivo, formula `infectChanceFor`, ratio decay esatto del costo
 metabolico, ratio dei sintomi, eredità+clamp alla divisione) + round-trip di
 persistenza del tratto · **balance gate verde su 6 seed** (1 5 7 42 99 256) ·
 `temp/check-res.mjs` A/B come sopra.
+
+## Dashboard evolativa — distribuzioni dei tratti nel tempo (issue #7, FATTO 2026-12-18)
+
+Modulo PURO `js/evolve.js` (importa solo `config.js`: nessuna dipendenza
+circolare, testabile headless nello smoke) + campionamento 1 Hz nel loop
+client (`main.js`): funziona in entrambe le modalità — in server mode i proxy
+cella portano già `t` dagli snapshot e i tratti non mutano durante la vita
+della cellula.
+
+**Il pannello** (pulsante 📈 o tasto `E`; ESC/✕ chiudono): 4 specie × 5
+tratti (velocità/dimensione/senso/efficienza/resistenza) a tab; banda
+p25–p75 + linea p50 su **asse fisso** (= clamp di mutazione — `traitRange`
+specchia `CFG.clamp` e restituisce copie) → grafici confrontabili nel tempo
+e tra run; istogramma della popolazione attuale (24 bin, valori fuori range
+trattenuti ai bin estremi); n / p25·p50·p75 / media e trend di selezione
+Δp50 con freccia ↑/↓/→ (soglia relativa al range: ±0,5%). Ridisegno live
+~4/s finché aperto (stesso linguaggio del pannello cellula).
+
+**Storico effimero:** ring buffer di max 240 campioni (~4 min), NON
+persistito. `trackSample` azzera al cambio di mondo (seed diverso o tempo sim
+che torna indietro → ↺ Reset); `resetSim()` chiama `resetEvolution()`.
+Quantili R-7 (interpolazione lineare), ordinamento una volta per campione.
+
+**Bug trovato col check visivo (solo server mode):** il primo campione (~1 s)
+può arrivare prima del primo snapshot WS (array vuoti → statistiche null) e
+`traitTrend` leggeva `list[0]` → trend assente fino a ~4 min (durata del
+ring). Fix: il trend salta le voci null e usa il primo/ultimo campione CON
+dati (restituisce anche `t0`/`t1`, con cui la UI etichetta la finestra
+reale). Le voci null restano per design (estinzioni = buca nel grafico, non
+crash).
+
+**Nessuna modifica ecologica:** nessun numero in CFG toccato, nessun bump di
+save (v3) — lo storico è effimero e client-side.
+
+**Verifiche:** smoke 43 → **51/51** (sezione 4c: quantile R-7, histogram
+somma/clamp/range degenere, traitStats, sampleEvolution 4×5, trackSample
+ring + reset, resetEvolution, traitTrend saltando i null, traitRange copie
+di CFG.clamp) · `temp/check-evolve.mjs` **27/27** su server e solo (apertura
+E/pulsante, sync `.active`, storico ≥2 campioni, pixel dipinti, righe info +
+trend, tab specie/tratto, ESC/✕, zero errori JS, screenshot) · `npm run
+build` + `build:single` verdi.

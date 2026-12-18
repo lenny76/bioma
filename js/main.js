@@ -10,10 +10,11 @@ import { connect, interpolate } from './net.js';
 import { ST, preyCells, predCells, decCells, scavCells } from './state.js';
 import { heightAt } from './terrain.js';
 import { WATER_Y } from './config.js';
+import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory };
 
 connect();
 wireUI();
@@ -22,6 +23,7 @@ drawMinimap();
 
 let last = performance.now();
 let mmAcc = 0;
+let evolveAcc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000;
@@ -38,6 +40,14 @@ function loop(now) {
   updateFollow(dt);
   mmAcc += dt;
   if (mmAcc > 0.15) { mmAcc = 0; drawMinimap(); }
+  // issue #7: campiona le distribuzioni dei tratti a 1 Hz (storico effimero
+  // della dashboard). Funziona in server e solo: i proxy cella portano già t.
+  evolveAcc += raw;
+  if (evolveAcc >= 1) {
+    evolveAcc = 0;
+    trackSample(evolveHistory, ST.simT, ST.seed,
+      sampleEvolution({ prey: preyCells, pred: predCells, dec: decCells, scav: scavCells }));
+  }
   controls.update();
   // La camera non scende sotto il terreno (né sotto il pelo dell'acqua): clamp
   // DOPO controls.update() e updateFollow() — OrbitControls riparte dalla posizione

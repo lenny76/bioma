@@ -8,6 +8,7 @@ import { zoneInfo, GRID_LABELS, GRID_QUOTA_COLORS, gridColorMoisture, gridColorF
 import { gridCycle } from './gridinspect.js';
 import { send, connected, solo } from './net.js';
 import { infectChanceFor } from './entities.js';
+import { EVOLVE_SPECIES, EVOLVE_TRAITS, traitRange, traitStats, traitTrend, histogram, evolveHistory } from './evolve.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 
@@ -81,6 +82,8 @@ export function updateHUD() {
   if (sparkNew || popHistory.length !== sparkLen) { sparkLen = popHistory.length; drawSpark(); }
   // pannello cellula: aggiornamento live ~4/s mentre la simulazione continua
   if (panelCell && now - panelAcc >= 250) { panelAcc = now; renderCellPanel(); }
+  // dashboard evolativa: ridisegno live ~4/s finché è aperta (dati a 1 Hz)
+  if (evolveOpen && now - evolvePanelAcc >= 250) { evolvePanelAcc = now; drawEvolve(); }
 }
 let histLast = 0;
 let sparkLen = -1;   // -1: al primo frame disegna comunque (canvas vuoto, come prima)
@@ -339,6 +342,136 @@ function renderZonePanel() {
     ' · ' + wxTxt + ' ×' + info.wxFoodMul.toFixed(2) + '<br>✕ o ESC per chiudere</div>';
 }
 
+/* ---------- dashboard evolativa (issue #7) ----------
+   Toggle: pulsante 📈 / tasto E (✕ o ESC chiudono). Il campionamento vive in
+   main.js (1 Hz → evolveHistory, effimero: si azzera da solo al cambio di
+   mondo via seed/tempo sim). Qui solo lettura: tab specie/tratto, banda
+   p25–p75 + linea p50 su asse fisso (= clamp di mutazione, grafici
+   confrontabili), istogramma della popolazione attuale, trend Δp50.
+   Ridisegno ~4/s finché aperto (stesso linguaggio del pannello cellula). */
+let evolveOpen = false;
+let evolveSpecies = 'prey', evolveTrait = 'speed';
+let evolvePanelAcc = 0;
+
+const evolveCells = () => evolveSpecies === 'prey' ? preyCells
+  : evolveSpecies === 'pred' ? predCells
+  : evolveSpecies === 'scav' ? scavCells : decCells;
+
+export function openEvolve() {
+  evolveOpen = true;
+  $('btn-evolve').classList.add('active');
+  $('evolvepanel').classList.add('show');
+  renderEvolveTabs();
+  drawEvolve();
+  toast('📈 Dashboard evolativa — E per chiudere');
+}
+export function closeEvolve() {
+  if (!evolveOpen) return;
+  evolveOpen = false;
+  $('btn-evolve').classList.remove('active');
+  $('evolvepanel').classList.remove('show');
+}
+export function toggleEvolve() { evolveOpen ? closeEvolve() : openEvolve(); }
+
+function renderEvolveTabs() {
+  $('evolve-tabs-species').innerHTML = EVOLVE_SPECIES.map(s =>
+    '<button data-sp="' + s.key + '" class="' + (s.key === evolveSpecies ? 'active' : '') + '">' + s.label + '</button>').join('');
+  $('evolve-tabs-traits').innerHTML = EVOLVE_TRAITS.map(t =>
+    '<button data-tr="' + t.key + '" class="' + (t.key === evolveTrait ? 'active' : '') + '">' + t.label + '</button>').join('');
+}
+
+function drawEvolve() {
+  drawEvolveChart();
+  drawEvolveHist();
+  $('evolve-info').innerHTML = evolveInfoHtml();
+}
+
+function drawEvolveChart() {
+  const cv = $('evolve-chart'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, pad = 6;
+  ctx.clearRect(0, 0, W, H);
+  const [lo, hi] = traitRange(evolveSpecies, evolveTrait);
+  const yOf = v => H - pad - ((clamp(v, lo, hi) - lo) / (hi - lo)) * (H - 2 * pad);
+  ctx.strokeStyle = 'rgba(80,220,200,.15)';
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+  ctx.fillStyle = '#5d8f88'; ctx.font = '9px sans-serif';
+  ctx.fillText(hi >= 10 ? hi.toFixed(0) : hi.toFixed(1), 3, 10);
+  ctx.fillText(lo >= 10 ? lo.toFixed(0) : lo.toFixed(1), 3, H - 3);
+  // campioni non nulli (popolazione estinta = buca, non crash)
+  const list = evolveHistory.list, pts = [];
+  for (let i = 0; i < list.length; i++) {
+    const st = list[i].sample[evolveSpecies][evolveTrait];
+    if (st) pts.push({ i, p25: st.p25, p50: st.p50, p75: st.p75 });
+  }
+  if (pts.length < 2) {
+    ctx.fillText('raccolgo dati (1 Hz)…', W / 2 - 42, H / 2 + 3);
+    return;
+  }
+  const color = EVOLVE_SPECIES.find(s => s.key === evolveSpecies).color;
+  const xOf = i => pad + (i / (list.length - 1)) * (W - 2 * pad);
+  // banda p25–p75
+  ctx.beginPath();
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k];
+    k ? ctx.lineTo(xOf(p.i), yOf(p.p75)) : ctx.moveTo(xOf(p.i), yOf(p.p75));
+  }
+  for (let k = pts.length - 1; k >= 0; k--) ctx.lineTo(xOf(pts[k].i), yOf(pts[k].p25));
+  ctx.closePath();
+  ctx.fillStyle = color + '33';
+  ctx.fill();
+  // linea p50 (mediana)
+  ctx.beginPath();
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k];
+    k ? ctx.lineTo(xOf(p.i), yOf(p.p50)) : ctx.moveTo(xOf(p.i), yOf(p.p50));
+  }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawEvolveHist() {
+  const cv = $('evolve-hist'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, pad = 3;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(80,220,200,.15)';
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+  const [lo, hi] = traitRange(evolveSpecies, evolveTrait);
+  const vals = [];
+  for (const c of evolveCells()) { const v = c.t[evolveTrait]; if (Number.isFinite(v)) vals.push(v); }
+  const counts = histogram(vals, lo, hi, 24);
+  let mx = 1;
+  for (const n of counts) if (n > mx) mx = n;
+  ctx.fillStyle = EVOLVE_SPECIES.find(s => s.key === evolveSpecies).color + 'aa';
+  const bw = (W - 2 * pad) / counts.length;
+  for (let b = 0; b < counts.length; b++) {
+    const h = (counts[b] / mx) * (H - 2 * pad);
+    ctx.fillRect(pad + b * bw + 0.5, H - pad - h, Math.max(1, bw - 1), h);
+  }
+}
+
+function evolveInfoHtml() {
+  const st = traitStats(evolveCells(), evolveTrait);
+  const [lo, hi] = traitRange(evolveSpecies, evolveTrait);
+  const tr = traitTrend(evolveHistory, evolveSpecies, evolveTrait);
+  const f = v => v >= 10 ? v.toFixed(1) : v.toFixed(2);
+  let html = st
+    ? '<div class="row"><span>n</span><b>' + st.n + '</b></div>' +
+      '<div class="row"><span>p25 · p50 · p75</span><b>' + f(st.p25) + ' · ' + f(st.p50) + ' · ' + f(st.p75) + '</b></div>' +
+      '<div class="row"><span>media</span><b>' + f(st.mean) + '</b></div>'
+    : '<div class="row"><span>n</span><b>0</b></div>';
+  if (tr) {
+    const rel = tr.delta / (hi - lo);            // ∆ relativo al range: soglia ↑/↓/→
+    const arrow = rel > 0.005 ? '↑' : rel < -0.005 ? '↓' : '→';
+    const col = rel > 0.005 ? '#7ff5d2' : rel < -0.005 ? '#ff8fa3' : '#9fd8cf';
+    const win = Math.round(tr.t1 - tr.t0);       // finestra reale dei campioni con dati
+    html += '<div class="row"><span>Δp50 finestra (' + win + 's)</span><b style="color:' + col + '">' +
+      (tr.delta >= 0 ? '+' : '') + tr.delta.toFixed(3) + ' ' + arrow + '</b></div>' +
+      '<div class="note">p50 ' + f(tr.first) + ' → ' + f(tr.last) + '</div>';
+  }
+  html += '<div class="note">asse = clamp mutazione [' + f(lo) + ', ' + f(hi) + '] · banda p25–p75 · linea p50 · istogramma popolazione attuale<br>E o ✕ per chiudere</div>';
+  return html;
+}
+
 /* ---------- modalità griglia d'ispezione (issue #5, estensione opzionale) ----------
    Toggle pulsante/tasto G: cicla off → umidità → quota → cibo → off (la mesh
    vive in gridinspect.js). La legenda (#gridlegend, in basso a sinistra) mostra
@@ -406,6 +539,22 @@ export function wireUI() {
   $('btn-disease').onclick = () => send({ cmd: 'disease' });
   $('btn-follow').onclick = toggleFollow;
   $('btn-grid').onclick = cycleGrid;
+  /* dashboard evolativa: pulsante + tab (delega: i tab sono rebuildati a ogni
+     cambio, niente listener per bottone) */
+  $('btn-evolve').onclick = toggleEvolve;
+  $('evolvepanel-close').onclick = closeEvolve;
+  $('evolve-tabs-species').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b || !b.dataset.sp || b.dataset.sp === evolveSpecies) return;
+    evolveSpecies = b.dataset.sp;
+    renderEvolveTabs(); drawEvolve();
+  };
+  $('evolve-tabs-traits').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b || !b.dataset.tr || b.dataset.tr === evolveTrait) return;
+    evolveTrait = b.dataset.tr;
+    renderEvolveTabs(); drawEvolve();
+  };
   $('btn-reset').onclick = () => {
     ST.followCell = null;                  // la cellula seguita è stata distrutta dal reset
     closeCellPanel();                      // idem per il pannello info
@@ -454,11 +603,13 @@ export function wireUI() {
     else if (e.code === 'Escape') {
       if (panelCell) closeCellPanel();               // chiude il pannello info cellula
       else if (panelZone) closeZonePanel();          // o la scheda ispezione terreno
+      else if (evolveOpen) closeEvolve();            // o la dashboard evolativa
       else $('overlay').classList.remove('show');    // o la guida
     }
     else if (e.code === 'KeyF') toggleFollow();
     else if (e.code === 'KeyS') send({ cmd: 'storm' });
     else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
     else if (e.code === 'KeyG') cycleGrid();
+    else if (e.code === 'KeyE') toggleEvolve();
   });
 }

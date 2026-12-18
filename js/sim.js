@@ -4,6 +4,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } fr
 import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, spawnNearFood, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { pushFx } from './fx.js';
+import { resetEvolution } from './evolve.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
@@ -234,6 +235,7 @@ export function resetSim() {
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
                              // altrimenti il seed mostrato non riproduce la run
   avgAcc = 0;
+  resetEvolution();          // issue #7: la dashboard evolativa riparte pulita
   seed();                    // clearWorld + spawn iniziali (azzera contatori e popHistory)
   updateAverages();
 }

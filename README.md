@@ -64,7 +64,8 @@ node tests/smoke.test.mjs
 
 Smoke test senza browser: griglia spaziale, RNG deterministico (inclusa la
 invarianza dello stato dopo il restore), 300 tick di simulazione (con stub
-headless di three.js/scene.js) e round-trip di persistenza.
+headless di three.js/scene.js), round-trip di persistenza e funzioni pure della
+dashboard evolativa (js/evolve.js).
 
 ## Struttura
 
@@ -77,6 +78,8 @@ js/config.js        costanti, balance (CFG), stagioni, helper
 js/state.js         stato mutabile condiviso (ST + array globali)
 js/terrain.js       heightmap precalcolata (bilineare, fbm + fiumi) + generazione fiumi
 js/grid.js          griglia spaziale uniforme (query di prossimita', zero dipendenze)
+js/evolve.js        dashboard evolativa: statistiche tratti pure (quantili R-7,
+                     istogrammi, trend Δp50) + storico effimero — headless
 js/scene.js         renderer, luci, cielo, terreno 3D, acqua, vegetazione,
                      shader membrana, giorno/notte, pioggia tempesta
 js/entities.js      Food, Carcass, Cell (prede/predatori/decompositori), seed — MODEL puro
@@ -84,7 +87,8 @@ js/fx.js            coda eventi visivi (flash burst): pushFx()/fxQueue
 js/views.js         meshes/materiali/pooling, syncViews/purgeViews, flash pool (view)
 js/persistence.js   save/load stato su localStorage (saveState/loadState/hasSaved)
 js/sim.js           loop di simulazione + tempeste + migrazioni + medie tratti + resetSim (MODEL)
-js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow, pannello cellula
+js/ui.js            HUD, sparkline, mini-mappa, controlli, tastiera, camera-follow,
+                     pannello cellula, dashboard evolativa
 js/host.js          motore condiviso (tick + comandi) — server e client solo usano lo stesso codice
 js/main.js           avvio e loop
 js/version.js        versione build AAAA.MM.GG.HH.mm (GENERATA da scripts/set-version.mjs)
@@ -118,6 +122,12 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
   costo metabolico (decay ×(1+res·resCost)). L'epicentro del focolaio colpisce
   i più fragili (res bassa). Senza epidemie la selezione sfavorisce il tratto,
   dopo un'epidemia lo premia (gara evolutiva malattia ↔ resistenza)
+- **Dashboard evolativa** (pulsante 📈 o tasto E): campionamento 1 Hz delle
+  distribuzioni dei tratti (4 specie × 5 tratti: velocità/dimensione/senso/
+  efficienza/resistenza) in `js/evolve.js` — banda p25–p75 + linea p50 su asse
+  fisso (= clamp di mutazione, grafici confrontabili nel tempo e tra run),
+  istogramma della popolazione attuale, n/quantili/media e trend di selezione
+  Δp50. Storico effimero (~4 min, non persistito), azzerato al cambio di mondo
 - **Griglia spaziale** (js/grid.js): query di prossimita' O(1) ammortizzata
   invece di loop O(n) per ogni cellula
 - **RNG deterministico** seedato (mulberry32 in config.js): stesso seed = stessa
@@ -146,10 +156,11 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 |---|---|
 | Trascina / rotella | orbita / zoom |
 | Click cellula | apre il pannello info a lato |
-| ESC | chiude il pannello info (o la guida) |
+| ESC | chiude il pannello info / la scheda zona / la dashboard / la guida |
 | Spazio | pausa |
 | F | camera-follow |
 | S | forza una tempesta |
 | H | guida/help |
+| E | dashboard evolativa (📈) |
 | ⛈ / 🔴 / ☄ / ↺ | tempesta / +predatore / pioggia cibo / reset |
 | 🦠 | focolaio (epidemia: contagio tra prede e predatori) |

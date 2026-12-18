@@ -27,13 +27,24 @@ Smoke 43/43, gate 6 seed verde. Dettagli in PROGRESS.md.
 
 ### Issue #7 — Dashboard evolativa (distribuzioni dei tratti nel tempo)
 
-- [ ] js/evolve.js (puro/headless): `quantile` · `histogram` · `sampleEvolution` · `trackSample` (reset su seed/cambio mondo) · `traitTrend` · `traitRange` (specchio dei clamp)
-- [ ] main.js: campionamento 1 Hz dal loop client (funziona in server e solo: i proxy portano già `t`)
-- [ ] sim.js: `resetSim()` → `resetEvolution()`
-- [ ] ui.js + index.html + style.css: pannello 📈 Evoluzione (tab specie/tratto, grafico banda p25–p75 + linea p50, istogramma attuale, trend di selezione), pulsante + tasto E, ESC/✕
-- [ ] smoke: test puri di evolve.js
-- [ ] check visivo headless (puppeteer): apertura pulsante/E, tab, grafico non vuoto, zero errori JS + screenshot
-- [ ] README + PROGRESS
+- [x] js/evolve.js (puro/headless): `quantile` · `histogram` · `sampleEvolution` · `trackSample` (reset su seed/cambio mondo) · `traitTrend` · `traitRange` (specchio dei clamp)
+- [x] main.js: campionamento 1 Hz dal loop client (funziona in server e solo: i proxy portano già `t`)
+- [x] sim.js: `resetSim()` → `resetEvolution()`
+- [x] ui.js + index.html + style.css: pannello 📈 Evoluzione (tab specie/tratto, grafico banda p25–p75 + linea p50, istogramma attuale, trend di selezione), pulsante + tasto E, ESC/✕
+- [x] smoke: 51/51 — 8 nuovi test puri di evolve.js (quantile R-7 · histogram · traitStats · sampleEvolution · trackSample ring/reset · resetEvolution · traitTrend saltando i null · traitRange copie di CFG.clamp)
+- [x] check visivo headless (`temp/check-evolve.mjs`): 27/27 su server e solo — apertura E/pulsante, tab, grafico con pixel, righe info + trend, ESC/✕, zero errori JS + screenshot
+- [x] README + PROGRESS
+
+FATTO (2026-12-18): modulo puro `js/evolve.js` + campionamento 1 Hz nel loop
+client (server e solo) + pannello 📈 (tasto E) con banda p25–p75 e linea p50
+su asse fisso (= clamp di mutazione, confrontabili nel tempo), istogramma
+della popolazione attuale, n/quantili/media e trend Δp50 con freccia.
+Storico effimero a ring buffer (240 campioni ≈ 4 min, non persistito),
+azzerato da `resetSim()` o al cambio di mondo (seed/tempo sim). Bug trovato
+dal check visivo: in server mode il primo campione (prima del primo snapshot)
+è null e `traitTrend` leggeva `list[0]` → trend assente per ~4 min; ora il
+trend salta le voci null e usa il primo/ultimo campione con dati (t0/t1 per
+l'etichetta della finestra). Dettagli in PROGRESS.md.
 
 ## Da fare
 
