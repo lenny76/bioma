@@ -863,4 +863,6 @@ ring + reset, resetEvolution, traitTrend saltando i null, traitRange copie
 di CFG.clamp) · `temp/check-evolve.mjs` **27/27** su server e solo (apertura
 E/pulsante, sync `.active`, storico ≥2 campioni, pixel dipinti, righe info +
 trend, tab specie/tratto, ESC/✕, zero errori JS, screenshot) · `npm run
-build` + `build:single` verdi.
+build` + `build:single` verdi · balance gate re-run **6 seed** (1 5 7 42 99
+256) verde su `sim.js` (l'unico file di modello toccato è il hook
+`resetEvolution()` in `resetSim()`: prede min 509–904 su 840s, mai < 10).
