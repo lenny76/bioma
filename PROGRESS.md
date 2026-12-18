@@ -593,3 +593,32 @@ luminosità 45.4 → 99.2 (+54, più del doppio); notte corretta (cielo stellato
 bioluminescenza leggibile — temp/fix-night.png); server mode verde. Nessun
 bump di save `v`: solo rendering. Balance gate non necessario (nessuna
 modifica a config/entities/sim/host: solo presentazioni).
+
+## Proporzioni celle/ambiente — alberi ×3 (FATTO 2026-12-18)
+
+Feedback utente (screenshot): le celle (~5-7u di diametro: membrana `r = 1.4×size`
+con size 1.8-2.6) erano grandi quanto gli alberi (~5-8u di altezza) → ambiente in
+miniatura, proporzioni poco realistiche.
+
+**Fix (solo rendering, `scene.js`):** vegetazione su scala forestale —
+- tronco `Cylinder(0.25,0.4,2.2)` → `(0.75,1.2,6.6)` (×3); chioma `Cone(1.9,4.5)`
+  → `(2.6,13.5)`: altezza ×3 ma raggio **slanciato** (raggio/altezza 0.42→0.19:
+  silhouette di pino reale; ×3 uniforme = 5.7 avrebbe occluso troppo il suolo);
+- piazzamento proporzionale alla scala `s` (0.8-1.4): tronco a `h+3.3s` → base
+  esattamente a terra (prima `h+1.1` fisso: con s<1 la base fluttuava fino a 0.22u
+  sopra il suolo — bug latente corretto); chioma a `h+10.8s` → base h+4.05s
+  (sovrappone il tronco per 2.55s), vertice h+17.55s;
+- risultato: alberi **14-25u** al suolo vs celle 5-7u (2-4.4×), verificato dalle
+  matrici delle istanze; massi ×2.5 (`Dodecahedron` scala 0.5-1.8 → 1.25-4.5:
+  diametro 2.5-9u, alla scala delle celle).
+
+Nessun impatto su balance/AI: la vegetazione usa `localRng` (flusso indipendente
+dall'RNG di simulazione) e nessuna modifica a config/entities/sim/host → balance
+gate non necessario (come l'upgrade three.js). `check-rain-veg.mjs` (harness
+locale, temp/) aggiornato ai nuovi parametri geometria.
+
+**Verifiche:** smoke 23/23 · nuovo `temp/check-scale.mjs` **5/5** (geometria nuova,
+cap ≥2000 + chiome allineate, altezze al suolo 14-25u dalle matrici, proporzione
+albero mediano ≥2× diametro preda mediano, zero errori JS; screenshot
+`temp/scale-close.png` ravvicinata + `temp/scale-wide.png` ampia: foresta leggibile,
+celle piccole sul suolo) · `check-rain-veg.mjs` 6/6 · `vite build` verde (841 kB).

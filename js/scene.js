@@ -260,9 +260,14 @@ export let leafMat;
 const dummy = new THREE.Object3D();
 leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
 const TREE_N = 2600;
-const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.2, 6),
+// Proporzioni (feedback utente): le celle (~5-7u di diametro) erano grandi quanto
+// gli alberi (~5-8u) → ambiente in miniatura. Alberi ×3 in altezza (14-25u totali,
+// 2-4× una cellula) con chioma più slanciata per una silhouette di pino realistica
+// (raggio/altezza 0.42 → 0.19, non ×3 uniforme = 5.7: occlude meno il suolo).
+// Solo visivo: la vegetazione usa localRng, non tocca l'RNG di simulazione né il balance.
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 1.2, 6.6, 6),
   new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), TREE_N);
-const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.5, 7), leafMat, TREE_N);
+const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 13.5, 7), leafMat, TREE_N);
 trunks.castShadow = leaves.castShadow = true;
 const rocks = new THREE.InstancedMesh(
   new THREE.DodecahedronGeometry(1, 0),
@@ -281,12 +286,17 @@ function buildVegetation() {
     // bioma: le prove nelle zone aride vengono scartate (bias soft), ma dopo
     // 300k il bias si rilassa per garantirsi che la cap si riempia
     if (i < 300000 && rnd() > 0.3 + 0.7 * moistureAt(x, z)) continue;
-    dummy.position.set(x, h + 1.1, z);
+    const s = 0.8 + rnd() * 0.6;
+    // base del tronco a terra: centro h + 3.3s (metà altezza 6.6/2) — prima
+    // h+1.1 fisso, con scala <1 la base fluttuava sopra il terreno (h+1.1-1.1s)
+    dummy.position.set(x, h + 3.3 * s, z);
     dummy.rotation.y = rnd() * TAU;
-    dummy.scale.setScalar(0.8 + rnd() * 0.6);
+    dummy.scale.setScalar(s);
     dummy.updateMatrix();
     trunks.setMatrixAt(ti, dummy.matrix);
-    dummy.position.y = h + 3.6 * dummy.scale.y;
+    // chioma: centro h + 10.8s → base h+4.05s (sovrappone il tronco fino a 6.6s
+    // di 2.55s), vertice h+17.55s → altezza al suolo 14-25u (vs celle 5-7u)
+    dummy.position.y = h + 10.8 * s;
     dummy.updateMatrix();
     leaves.setMatrixAt(ti, dummy.matrix);
     ti++;
@@ -300,7 +310,8 @@ function buildVegetation() {
     if (h < 2.5) continue;
     dummy.position.set(x, h + 0.2, z);
     dummy.rotation.set(rnd() * TAU, rnd() * TAU, rnd() * TAU);
-    dummy.scale.setScalar(0.5 + rnd() * 1.3);
+    // ×2.5: massi alla scala delle celle (diametro 2.5-9u vs celle 5-7u)
+    dummy.scale.setScalar(1.25 + rnd() * 3.25);
     dummy.updateMatrix();
     rocks.setMatrixAt(ri++, dummy.matrix);
   }
