@@ -2,8 +2,8 @@
 // Questo modulo non importa three.js direttamente (solo le classi di entities).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { Cell, Food, Carcass, clearWorld } from './entities.js';
-import { setSeed, getSeed, getRngState, setRngState } from './config.js';
-import { initTerrain } from './terrain.js';
+import { setSeed, getSeed, getRngState, setRngState, WATER_Y } from './config.js';
+import { initTerrain, heightAt } from './terrain.js';
 
 const KEY = 'bioma3d.save.v1';
 const KINDS = ['prey', 'pred', 'dec', 'scav'];
@@ -20,6 +20,8 @@ export function saveState() {
   if (!ls) return;
   try {
     const data = {
+      v: 4,                       // issue #8: terreno nuovo — i save senza v (o v<4)
+                                  // hanno posizioni invalidi: vengono scartati al load
       seed: getSeed(),
       rngState: getRngState(),
       st: {
@@ -54,6 +56,9 @@ export function loadState() {
     d = JSON.parse(raw);
   } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st || typeof d.st !== 'object') return false;
+  // issue #8: save di un terreno precedente (senza v o v<4) — le posizioni delle
+  // entità divergerebbero dal nuovo mondo: stesso scarto del server (mondo nuovo)
+  if (d.v !== 4) return false;
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const arr = a => Array.isArray(a) ? a : [];
   const st = d.st;
@@ -100,8 +105,15 @@ export function loadState() {
     restore(n.pred, predCells);
     restore(n.dec, decCells);
     restore(n.scav, scavCells);
-    for (const f of n.food) foodList.push(new Food(f.x, f.z));
-    for (const k of n.carc) { const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40); c.life = num(k.life, 0); carcasses.push(c); }
+    // issue #8 (rigenerazione terreno): un save vecchio può avere cibo/carcasse
+    // dove il NUOVO mondo è acqua — irraggiungibili e peso morto nel cap: si
+    // scartano. Le celle in acqua/versati si riparano da sole (move() le fa
+    // scivolare fuori), nessun riposizionamento (e nessun RNG consumato).
+    for (const f of n.food) if (heightAt(f.x, f.z) > WATER_Y + 0.3) foodList.push(new Food(f.x, f.z));
+    for (const k of n.carc) {
+      if (heightAt(k.x, k.z) <= WATER_Y + 0.3) continue;
+      const c = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40); c.life = num(k.life, 0); carcasses.push(c);
+    }
     popHistory.push(...n.popHistory);
     // il flusso RNG va ripristinato DOPO la ricostruzione delle entita'
     // (le celle consumerebbero RNG): cosi' il prossimo rng() riprende

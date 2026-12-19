@@ -1087,3 +1087,83 @@ destabilizzano — numeri anche migliori del gate D-only).
 esiste (`staticBase()`) — un bundle locale stantio fa testare codice vecchio
 (falsi "hook mancanti"). `temp/check-eco.mjs` ora rigenera il bundle da sé se i
 sorgenti sono più recenti di `dist/`.
+
+## Issue #8 — Terreno Variato: pianure, colline, montagne + celle che seguono il relieve (FATTO 2026-12-19)
+
+Il mondo non è più un altopiano con dosso random: **maschere di montagne + ridged
+noise** creano tre bande di quota distinte, i fiumi nascono in quota e le celle si
+muovono secondo il relieve — rallentano in salita, preferiscono le valli, migrano
+di stagione e i predatori cacciano in discesa.
+
+- **Terreno riscritto** (`js/terrain.js`): fbm domain-warped + maschera di
+  rugosità + **ridged noise** con maschera montuosa `smoothstep(0.36, 0.68, mask)`
+  (allargata due volte da 0.42–0.72 per sollevare il seed più piatto) + griglia
+  **SLOPE** precalcolata (baseline 12u) con `slopeAt(x, z)` — funzione pura di
+  (x, z, seed), il terreno NON consuma l'RNG di simulazione. Fiumi: discesa con
+  **lookahead** + sorgenti best-of-K (`RIVER_SRC_MIN_H` 5.0) → 3 fiumi per seed,
+  sorgenti a 5.8–15.3u (la foce al mare NON è requisito: l'issue chiede solo
+  sorgenti in quota — misurato: 0–3 foce al mare per seed).
+- **Bande misurate** (`temp/check-terrain.mjs`, seed 1 5 7 42 99 256 4242):
+  p95−p5 delle quote land da **9.78u** (seed 7, target ~10) a **13.38u** (seed 1);
+  pendenze land p95 ~0.20 (target ≥ 0.10); picchi fino a 22.4u (sopra la linea
+  della neve); steep (>0.35) solo 0–0.2% della terra; componente maggiore del
+  walkable 96.1–99.6% (nessun enclave intrappolato); terre emerse 31–44% del
+  quadrato (habitat quasi raddoppiato rispetto all'altopiano vecchio).
+- **Celle che seguono il relieve** (`js/entities.js` + blocco `CFG.terrain`):
+  - `slopeSpeedMul(x, z, heading)` (esportata, deterministica): gradiente lungo la
+    rotta (baseline 12u) — in salita rallentamento lineare (`upSlopeK` 1.6, floor
+    `upSlopeFloor` 0.55), in piano/discesa velocità piena. Moltiplica speed come
+    gli altri mul (stagione/meteo/infezione/branco).
+  - **Steering valle** (non predatori): gradiente di `slopeAt` (`valleyW` 0.22,
+    `valleyE` 24) — i branchi attraversano pianure e valichi, non i versati.
+  - **Migrazione stagionale in quota** (solo prede): gradiente di `heightAt` ×
+    `SEASONS[].migr` ([0, 1, 0, −1] × `migrK` 0.5, baseline `migrE` 40) — estate
+    su, inverno giù; inverno con `snowLine` 6 (altre stagioni default ?? 7).
+    Pesi < cibo/fuga: è una preferenza, non uno script.
+  - Versati > `steep` (0.35) = **ostacolo come l'acqua**: rimbalzo con scivolamento
+    `OPEN_OFFSETS` (±46°…180°, la prima direzione aperta vince) invece del
+    congelamento — misurato senza scivolamento il 44% delle prede restava ferma a
+    vibrare sul nuovo terreno. Filtri pendenza (`spawnSlopeMax` 0.30) in
+    spawnOnLand/spawnNearFood/spawnFoodOnLand: niente celle né cibo su versati.
+  - **Vantaggio dell'alta quota per i predatori**: `pickPredTarget` sconta il
+    dislivello predatore−prey quando il prey è più in basso (`dh × predElev` 0.35,
+    cap `predElevCap` 12) + `chaseBoost` in discesa durante l'inseguimento
+    (`predChaseK` 0.01, cap 0.12). Il brute attacca in discesa, non in salita.
+- **Persistenza (save v 3→4)**: server scarta i save vecchi (`serialize` +
+  `loadDisk` → mondo nuovo); **stesso scarto in solo localStorage** (requisito
+  dell'issue): il save ora porta `v: 4`, `loadState` rifiuta `v ≠ 4` (mondo
+  nuovo, come server) + filtro field-level che scarta cibo/carcasse **annegate**
+  nel terreno rigenerato (`heightAt ≤ WATER_Y + 0.3`); le celle si auto-riparano
+  invece via move() (scivolamento + filtri).
+- **Paesaggio**: massi/affioramenti nella banda h ≥ 4.5 (colline/montagne sulla
+  nuova scala); alberi/cespugli/fiori mantengono la banda vecchia; `scene.js`
+  SEG 180→256 per i nuovi crinali.
+
+**Modelli toccati:** terrain.js (riscrittura) · config.js (`CFG.terrain` +
+`SEASONS.migr`/`snowLine`) · entities.js (slopeSpeedMul, steering valle/migrazione,
+chaseBoost, pickPredTarget, filtri spawn, scivolamento OPEN_OFFSETS) ·
+persistence.js (gate v + filtro annegate) · server/index.js (v 4) · veg.js ·
+scene.js · tests/smoke.test.mjs.
+
+**Verifiche:** smoke 85 → **94/94** (sezione 4i "terreno issue #8": slopeAt
+determinismo/range, bande quote su 4242, fiumi 1–3 con sorgenti ≥ 4.5, formula +
+floor di slopeSpeedMul, segni migr di stagioni + snowLine invernale, spawn senza
+versati dopo resetSim, pickPredTarget preferisce il prey più in basso; + 2 test
+persistenza: save senza v o v<4 rifiutato, cibo/carcasse annegate filtrate al
+load) · fix di contorno: test coesione del branco su terreno piano
+(`slopeAt ≤ 0.10` nell'area di ricerca — sul nuovo terreno la valle dilata
+deliberatamente il gruppo, altrimenti si misurerebbe il relieve e non il
+branco), soglia dislivello di pickPredTarget 1.5→1.0, `initTerrain(777)` prima
+della sezione persistenza (mismatch terreno/seed → 911≠1000 cibo), scansione
+zoneInfo estesa a r < 2000 (l'isola nuova è più grande: acqua profonda da ~1335u
+sul seed 4242) · gate balance **default OK su 1 7 42** (prede min 1202/735/753 su
+cap 2000, pred min 15/62/53 con cap-toccato solo come info, scav min 1/2/2,
+zero prede < 10) · gate robustezza **OK su 1 5 7 42 99 256** (prede min
+735–1202 su cap 2000, pred min 15–62 mai zero, scav min 1–3, zero prede < 10;
+a cap 0–10/14 e malati max ~1890 solo come info) · misurazioni comportamentali
+(`temp/check-terrain-behavior.mjs`: drift di migrazione inverno/estate, ticks-to-kill
+chase on/off su preda ferma, salita vs piano con jitter isolato, celle su
+steep/acqua) in corso — numeri alla fine ·
+browser: check-veg **27/27** + check-solo **11/11** + check-seed-reset **12/12**
+(save v4 su disco, ?seed= solo al primo avvio) + check-server boot OK (zero
+errori JS), build vite + single-file OK.

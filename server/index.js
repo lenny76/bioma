@@ -32,7 +32,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 function serialize() {
   const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t });
   return {
-    v: 3,                       // v3: necrofagi (save v2 scartati -> nuovo seed)
+    v: 4,                       // v4: terreno issue #8 (save v3 scartati -> nuovo seed)
     seed: getSeed(),
     rngState: getRngState(),
     st: {
@@ -59,7 +59,7 @@ function loadDisk() {
   let d;
   try { d = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st) return false;
-  if (d.v !== 3) return false;                 // save di una versione precedente (mondo più piccolo / senza necrofagi): lo scarta
+  if (d.v !== 4) return false;                 // save di una versione precedente (mondo più piccolo / senza necrofagi / terreno pre-issue #8): lo scarta
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const st = d.st;
   clearWorld();

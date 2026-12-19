@@ -183,7 +183,10 @@ ok('zoneInfo: coerente con heightAt/moistureAt e deterministico', () => {
 
 ok('zoneInfo: punto sommerso -> scheda acqua (depth > 0)', () => {
   let wp = null;                                  // cerca il mare scandendo verso l'esterno
-  for (let r = 50; r < 1200; r += 5) {
+  // issue #8: l'isola nuova è più grande (terra ~44% del quadrato vs ~18%) —
+  // il mare profondo parte oltre 1200u (misurato: prima cella < WATER_Y−1 a
+  // ~1335u su seed 4242); la scansione arriva a 2000 (copertura heightmap).
+  for (let r = 50; r < 2000; r += 5) {
     if (terrain.heightAt(r, 0) < cfg.WATER_Y - 1) { wp = { x: r, z: 0 }; break; }
   }
   assert.ok(wp, 'nessun punto sommerso trovato');
@@ -872,11 +875,16 @@ ok('wx: persistenza — save/load conserva il calendario; save vecchio -> null (
 console.log('branco prede');
 const { pickPredTarget } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
 
-ok('branco: la coesione contrae il gruppo (griglia 3x3 su terra ferma)', () => {
+ok('branco: la coesione contrae il gruppo (griglia 3x3 su terra ferma e PIANA)', () => {
   clearWorld();
   // centro "piatto": tutti e 9 i punti della griglia 3x3 (passo 20 > sepR 14,
-  // quindi separazione fuori gioco: qui misuriamo solo coesione/jitter)
-  const OK = (x, z) => terrain.heightAt(x, z) >= cfg.WATER_Y + 0.8 && !terrain.nearRiver(x, z, 5);
+  // quindi separazione fuori gioco: qui misuriamo solo coesione/jitter).
+  // issue #8: anche slopeAt <= 0.10 — su un versato lo steering "preferenza
+  // valli" (valleyW) spinge le celle in basso di proposito: misurerebbe il
+  // relieue, non il branco (misurato: griglia su collina -> il gruppo si
+  // allarga; su piano -> si contrae).
+  const OK = (x, z) => terrain.heightAt(x, z) >= cfg.WATER_Y + 0.8 && !terrain.nearRiver(x, z, 5)
+    && terrain.slopeAt(x, z) <= 0.10;
   let cx = 0, cz = 0, found = false;
   for (let x = -400; x <= 400 && !found; x += 50) {
     for (let z = -400; z <= 400 && !found; z += 50) {
@@ -1073,7 +1081,129 @@ ok('eco: il cibo si deposita dove la vegetazione è viva (ovest steriato -> spaw
   veg.resetVegField();
 });
 
+/* ---------- 4i. issue #8 — terreno a bande (pianure/colline/montagne) e
+   comportamento sensibile alla pendenza: quota nel movimento (salita lenta,
+   valli, migrazione stagionale), vantaggio dell'alta quota dei predatori,
+   spawn su terreni non ripidi ---------- */
+console.log('terreno issue #8');
+const { slopeSpeedMul } = await import(pathToFileURL(path.join(root, 'js/entities.js')).href);
+
+terrain.initTerrain(4242);
+
+ok('terrain: slopeAt deterministico e in range', () => {
+  let maxS = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.8, z = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.8;
+    const s = terrain.slopeAt(x, z);
+    assert.ok(s >= 0 && s <= 1.5, 'slope fuori range: ' + s);
+    assert.strictEqual(terrain.slopeAt(x, z), s, 'slopeAt non deterministico');
+    if (s > maxS) maxS = s;
+  }
+  assert.ok(maxS > 0.2, 'il terreno deve avere pendenze misurabili (max ' + maxS.toFixed(3) + ')');
+});
+
+ok('terrain: bande di quota distinte (p95−p5 ≥ 10u, pendenza p95 ≥ 10%, cime > neve)', () => {
+  const hs = [], ss = [];
+  for (let i = 0; i < 20000; i++) {
+    const x = (cfg.rng() * 2 - 1) * cfg.WORLD, z = (cfg.rng() * 2 - 1) * cfg.WORLD;
+    const h = terrain.heightAt(x, z);
+    if (h >= cfg.WATER_Y + 0.6) { hs.push(h); ss.push(terrain.slopeAt(x, z)); }
+  }
+  assert.ok(hs.length > 5000, 'campione di terra sufficiente: ' + hs.length);
+  hs.sort((a, b) => a - b); ss.sort((a, b) => a - b);
+  const q = (arr, p) => arr[Math.floor(p * (arr.length - 1))];
+  const p5 = q(hs, 0.05), p95 = q(hs, 0.95);
+  assert.ok(p95 - p5 >= 10, 'dislivello p95−p5 = ' + (p95 - p5).toFixed(2) + 'u < 10');
+  assert.ok(q(ss, 0.95) >= 0.10, 'pendenza p95 = ' + q(ss, 0.95).toFixed(3) + ' < 0.10');
+  assert.ok(q(hs, 0.99) > cfg.SEASONS[3].snowLine, 'le cime devono superare la neve invernale');
+});
+
+ok('terrain: 1-3 fiumi per seed, sorgenti in quota', () => {
+  assert.ok(terrain.rivers.length >= 1 && terrain.rivers.length <= 3, 'fiumi: ' + terrain.rivers.length);
+  for (const pts of terrain.rivers) {
+    const h = terrain.heightAt(pts[0].x, pts[0].z);
+    assert.ok(h >= 4.5, 'sorgente troppo bassa (non in quota): h=' + h.toFixed(2));
+  }
+});
+
+ok('slopeSpeedMul: salita rallenta (floor rispettato), piano/discesa = 1', () => {
+  const T = cfg.CFG.terrain;
+  // cerca un punto in netta salita verso NE (heading fisso) e uno in discesa
+  let up = null, down = null;
+  for (let i = 0; i < 4000 && !(up && down); i++) {
+    const x = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.7, z = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.7;
+    const dh = terrain.heightAt(x + Math.cos(0.7) * 12, z + Math.sin(0.7) * 12) - terrain.heightAt(x, z);
+    if (!up && dh > 1.0) up = { x, z, dh };
+    if (!down && dh <= -0.5) down = { x, z };
+  }
+  assert.ok(up, 'deve esistere un punto in salita');
+  const mul = slopeSpeedMul(up.x, up.z, 0.7);
+  const expect = Math.max(T.upSlopeFloor, 1 - T.upSlopeK * (up.dh / 12));
+  assert.ok(mul < 1, 'in salita la velocità deve calare: ' + mul);
+  assert.ok(mul >= T.upSlopeFloor - 1e-12, 'floor non rispettato: ' + mul);
+  assert.ok(Math.abs(mul - expect) < 1e-9, 'formula: atteso ' + expect + ', ottenuto ' + mul);
+  if (down) assert.strictEqual(slopeSpeedMul(down.x, down.z, 0.7), 1, 'in discesa mul = 1');
+});
+
+ok('stagioni: migrazione in quota (estate su, inverno giù), neve invernale abbassata', () => {
+  const S = cfg.SEASONS;
+  assert.strictEqual(S[0].migr, 0, 'primavera: nessuna migrazione');
+  assert.ok(S[1].migr > 0, 'estate: le prede salgono in quota');
+  assert.strictEqual(S[2].migr, 0, 'autunno: nessuna migrazione');
+  assert.ok(S[3].migr < 0, 'inverno: le prede scendono in quota');
+  assert.ok(S[3].snowLine !== undefined && S[3].snowLine < 7, 'inverno: snowLine abbassata');
+});
+
+cfg.setSeed(4242);
+resetSim();
+ok('spawn: nessuna cella e nessun cibo su versati ripidi (issue #8)', () => {
+  const maxS = cfg.CFG.terrain.spawnSlopeMax;
+  const cells = preyCells.concat(predCells, decCells, scavCells);
+  for (const c of cells) {
+    const s = terrain.slopeAt(c.x, c.z);
+    assert.ok(s <= maxS + 1e-9, 'cella su versato (slope ' + s.toFixed(3) + ' > ' + maxS + ')');
+  }
+  for (const f of foodList) {
+    const s = terrain.slopeAt(f.x, f.z);
+    assert.ok(s <= maxS + 1e-9, 'cibo su versato (slope ' + s.toFixed(3) + ')');
+  }
+  assert.ok(cells.length > 300 && foodList.length > 0, 'mondo popolato: ' + cells.length + ' celle, ' + foodList.length + ' cibi');
+});
+
+ok('pickPredTarget: a parità di distanza/vizini preferisce la preda più in basso', () => {
+  clearWorld();
+  // predatore su un'altura + due prede alla STESSA distanza (anello r=40),
+  // entrambe più in basso del predatore: il bonus quota (dh × predElev) deve
+  // spezzare il pareggio a favore della più bassa (il brute in discesa).
+  let P = null;
+  for (let i = 0; i < 6000 && !P; i++) {
+    const x = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.6, z = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.6;
+    const h = terrain.heightAt(x, z);
+    if (h > 8 && terrain.slopeAt(x, z) < 0.15) P = { x, z, h };
+  }
+  assert.ok(P, 'serve un\'altura per il test');
+  const R = 40;
+  const ring = [];
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const x = P.x + Math.cos(a) * R, z = P.z + Math.sin(a) * R;
+    const h = terrain.heightAt(x, z);
+    if (h >= cfg.WATER_Y + 0.6 && h < P.h - 1) ring.push({ x, z, h });
+  }
+  assert.ok(ring.length >= 2, 'punti sull\'anello sufficienti: ' + ring.length);
+  ring.sort((a, b) => a.h - b.h);
+  const lo = ring[0], hi = ring[ring.length - 1];
+  assert.ok(hi.h - lo.h >= 1.0, 'dislivello tra le due prede: ' + (hi.h - lo.h).toFixed(2));
+  const pred = new Cell(P.x, P.z, 'pred', { speed: 1, size: 1, sense: R + 20, eff: 1, hue: 340, res: 0 });
+  const pLo = new Cell(lo.x, lo.z, 'prey', { speed: 1, size: 1, sense: 40, eff: 1, hue: 160, res: 0 });
+  const pHi = new Cell(hi.x, hi.z, 'prey', { speed: 1, size: 1, sense: 40, eff: 1, hue: 160, res: 0 });
+  pLo.nbr = 1; pHi.nbr = 1;
+  assert.strictEqual(pickPredTarget(pred), pLo, 'il predatore deve preferire la preda più in basso');
+  pred.destroy(); pLo.destroy(); pHi.destroy();
+});
+
 cfg.setSeed(777);
+terrain.initTerrain(777);                 // il terreno segue il seed (come nell'app):
+                                          // spawn e load devono condividere lo stesso mondo
 resetSim();                              // mondo popolato per i test successivi (persistence)
 
 /* ---------- 5. persistence round-trip ---------- */
@@ -1108,6 +1238,43 @@ ok('loadState su formato corrotto ritorna false senza lanciare', () => {
   assert.strictEqual(loadState(), false);
   globalThis.localStorage.removeItem('bioma3d.save.v1');
   assert.strictEqual(loadState(), false);
+});
+ok('save pre-issue #8 (senza v o v<4) viene scartato', () => {
+  saveState();
+  const key = 'bioma3d.save.v1';
+  const raw = JSON.parse(globalThis.localStorage.getItem(key));
+  assert.strictEqual(raw.v, 4, 'il save deve portare v:4');
+  delete raw.v;
+  globalThis.localStorage.setItem(key, JSON.stringify(raw));
+  assert.strictEqual(loadState(), false, 'save senza v deve essere scartato (terreno vecchio)');
+  raw.v = 3;
+  globalThis.localStorage.setItem(key, JSON.stringify(raw));
+  assert.strictEqual(loadState(), false, 'save v3 deve essere scartato (terreno pre-issue #8)');
+  globalThis.localStorage.removeItem(key);
+});
+ok('load scarta cibo/carcasse finite sott\'acqua nel terreno rigenerato (issue #8)', () => {
+  // il load ri-inizializza il terreno dal seed del save (777): un save vecchio
+  // può avere cibo/carcasse dove il NUOVO mondo è acqua — irraggiungibili.
+  terrain.initTerrain(777);
+  let wet = null, dry = null;
+  for (let i = 0; i < 6000 && !(wet && dry); i++) {
+    const x = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.8, z = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.8;
+    const h = terrain.heightAt(x, z);
+    if (!wet && h <= cfg.WATER_Y + 0.3) wet = { x, z };
+    if (!dry && h >= cfg.WATER_Y + 1) dry = { x, z };
+  }
+  assert.ok(wet && dry, 'mondo 777: servono un punto sommerso e uno emerso');
+  saveState();
+  const key = 'bioma3d.save.v1';
+  const raw = JSON.parse(globalThis.localStorage.getItem(key));
+  raw.food.push({ x: wet.x, z: wet.z });
+  raw.carc.push({ x: wet.x, z: wet.z, life: 1, hue: 40 });
+  raw.food.push({ x: dry.x, z: dry.z });            // controllo positivo: su terra entra
+  globalThis.localStorage.setItem(key, JSON.stringify(raw));
+  assert.strictEqual(loadState(), true);
+  assert.ok(!foodList.some(f => f.x === wet.x && f.z === wet.z), 'cibo sommerso non scartato');
+  assert.ok(!carcasses.some(k => k.x === wet.x && k.z === wet.z), 'carcassa sommersa non scartata');
+  assert.ok(foodList.some(f => f.x === dry.x && f.z === dry.z), 'cibo emerso scartato per errore');
 });
 ok('resistenza: round-trip di persistenza del tratto (issue #6)', () => {
   clearWorld();

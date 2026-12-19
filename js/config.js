@@ -170,14 +170,45 @@ export const CFG = {
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
   worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza
+  // issue #8 — terreno e movimento: le celle seguono il relieve. Numeri di
+  // bilanciamento (non di generazione): compongono con speedMul di stagione/
+  // meteo/infezione. Tuning conservativo: gate temp/check-balance.mjs.
+  terrain: {
+    // velocità per pendenza: in salita si rallenta (gradiente lungo la rotta,
+    // baseline 12u = scala della griglia SLOPE), mai sotto upSlopeFloor;
+    // in discesa/piano piena velocità.
+    upSlopeK: 1.6, upSlopeFloor: 0.55,
+    // versati troppo ripidi = ostacolo (scivolamento OPEN_OFFSETS come l'acqua):
+    // le montagne si attraversano dai valichi, non si scalano. Misurato:
+    // pendenze land p95 ~0.20, max ~0.55 → 0.35 blocca ~0-0.2% della terra.
+    steep: 0.35,
+    // preferenza valli (non predatori): steering soft verso pendenze basse —
+    // i branchi attraversano pianure e valichi. Gradiente di slopeAt su
+    // baseline valleyE (4 lookup).
+    valleyW: 0.22, valleyE: 24,
+    // migrazione stagionale in quota (prede): forza = ∇h × migr × migrK su
+    // baseline migrE. Il coefficiente vive in SEASONS[].migr (estate +,
+    // inverno −). Soft: non prevale su cibo/fuga/branco.
+    migrK: 0.5, migrE: 40,
+    // predatori e quota: il prey SOTTO il predatore vale un bonus di score
+    // ∝ dislivello (cap predElevCap) in pickPredTarget + boost di velocità
+    // in inseguimento quando il target è in quota più bassa (predChaseK,
+    // cap predChaseCap): il vantaggio dell'alta quota nel brute.
+    predElev: 0.35, predElevCap: 12, predChaseK: 0.01, predChaseCap: 0.12,
+    // spawn: celle/cibo non su pendenze oltre spawnSlopeMax (sotto la soglia
+    // ostacolo steep: nessuna cella nasce impigliata su un versato).
+    spawnSlopeMax: 0.30,
+  },
 };
 // base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
-// non ripingendo l'isola; snowLine abbassa la neve (solo inverno)
+// non ripingendo l'isola; snowLine abbassa la neve (solo inverno).
+// migr (issue #8): coef. di migrazione stagionale in quota delle PREDE —
+// estate + (salgono), inverno − (scendono); forza = ∇h × migr × CFG.terrain.migrK.
 export const SEASONS = [
-  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
-  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0 },
-  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0 },
-  { name: '❄️ Inverno',   grass: 0xa9b6ae, grass2: 0x93a39b, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, accent: 0xeef4f8, accentGate: 0.6, accentAmt: 0.6, snowLine: 4.5, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25 },
+  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 0 },
+  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 1 },
+  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0, migr: 0 },
+  { name: '❄️ Inverno',   grass: 0xa9b6ae, grass2: 0x93a39b, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, accent: 0xeef4f8, accentGate: 0.6, accentAmt: 0.6, snowLine: 6, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25, migr: -1 },
 ];
 
 /* ---------- RNG deterministico (mulberry32, stato serializzabile) ---------- */

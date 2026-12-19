@@ -60,15 +60,15 @@ export function planVegetation() {
     plan.trees.push({ x, z, s, rot });
   }
 
-  /* --- massi: la soglia antica era h >= 2.5, ma l'isola attuale tocca al max
-     ~1.6u => i massi NON venivano mai piazzati (residuo della vecchia scala del
-     terreno, misurato: rocks=0 su ogni seed). Ora 0.62: rocce sparse sulle alture
-     basse, come previsto dall'idea originale. */
+  /* --- massi: le rocce stanno sulle ALTURE (issue #8: il nuovo terreno ha
+      colline a 4-7u e montagne ≥7u) — h >= 4.5 le limita a colline/montagne,
+      come previsto dall'idea originale (sulla nuova scala i massi non invadono
+      le pianure). Soglia antica 0.62: era tarata sull'isola vecchia (~1.6u max). */
   for (let i = 0; i < 300000 && plan.rocks.length < VEG_CAPS.rocks; i++) {
     const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
     if (nearRiver(x, z, 3)) continue;
     const h = heightAt(x, z);
-    if (h < 0.62) continue;
+    if (h < 4.5) continue;
     plan.rocks.push({ x, z, rx: rnd() * TAU, ry: rnd() * TAU, rz: rnd() * TAU, s: 1.25 + rnd() * 3.25 });
   }
 
@@ -122,14 +122,15 @@ export function planVegetation() {
     plan.stumps.push({ x, z, s: 0.7 + rnd() * 0.6, rot: rnd() * TAU });
   }
 
-  /* --- affioramenti: roccia a filo del suolo sulle alture (h >= 0.72, le più
-     alte dell'isola), lontane dai fiumi. Fittamente "raggruppati" dalle poche
-     alture esistenti: sono il dettaglio che segna le colline. */
+  /* --- affioramenti: roccia a filo del suolo sulle alture (issue #8: h >= 4.5
+      = colline/montagne, la nuova scala del terreno), lontane dai fiumi.
+      Fittamente "raggruppati" dalle poche alture esistenti: sono il dettaglio
+      che segna le colline. Soglia antica 0.72: tarata sull'isola vecchia. */
   for (let i = 0; i < 340000 && plan.outcrops.length < VEG_CAPS.outcrops; i++) {
     const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
     if (nearRiver(x, z, 12)) continue;
     const h = heightAt(x, z);
-    if (h < 0.72) continue;
+    if (h < 4.5) continue;
     plan.outcrops.push({ x, z, s: 1.6 + rnd() * 2.6, rot: rnd() * TAU, tilt: (rnd() - 0.5) * 0.3 });
   }
 

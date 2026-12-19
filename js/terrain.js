@@ -1,8 +1,11 @@
-// Terreno: heightmap procedurale GUIDATO DAL SEED (fbm con value-noise hashato)
-// + scultura dei fiumi + campo di umidità (biomi: la vegetazione e le risorse
-// seguono l'umidità). Tutto è funzione pura di (x, z, seed): il terreno NON
-// consuma l'RNG di simulazione (config.js resta dedicato all'ecosistema), così
-// server e client rigenerano il mondo identico dal solo seed via initTerrain().
+// Terreno: heightmap procedurale GUIDATO DAL SEED (fbm con value-noise hashato,
+// domain-warped) + maschere di rugosità/montagne + ridged noise (issue #8:
+// pianure, colline e montagne) + scultura dei fiumi + campo di umidità (biomi:
+// la vegetazione e le risorse seguono l'umidità) + campo di pendenza precalcolato
+// (il movimento delle celle segue il relieve: entities.js). Tutto è funzione pura
+// di (x, z, seed): il terreno NON consuma l'RNG di simulazione (config.js resta
+// dedicato all'ecosistema), così server e client rigenerano il mondo identico dal
+// solo seed via initTerrain().
 import { WORLD, WATER_Y, RIVER_W, getSeed, clamp, localRng } from './config.js';
 
 /* ---------- noise seedato: value-noise su hash di cella (niente RNG globale) ----------
@@ -25,21 +28,95 @@ function vnoise(x, z, s) {
 let TERRAIN_SEED = 0;
 export function terrainSeed() { return TERRAIN_SEED; }
 
-/* fbm del terreno: 5 ottave, output ~[-1, 1] (stesso inviluppo del vecchio fbm
-   trigonometrico: forma isola preservata — margine che scende in mare, plateau
-   interno basso). Ogni ottave usa un offset di seed diverso (decorrelate). */
-export function fbm(x, z) {
-  let v = 0, amp = 1, freq = 0.014;
-  for (let o = 0; o < 5; o++) {
-    v += amp * (2 * vnoise(x * freq + o * 17.3, z * freq * 1.31 - o * 9.1, TERRAIN_SEED + o * 1013) - 1);
-    amp *= 0.55; freq *= 2.13;
-  }
-  return v;
+/* ---------- issue #8: warp + maschere + ridged ----------
+   Il terreno vecchio era ~piatto (dislivello ~3u su 3400u): tre strati
+   sovrapposti creano le bande di quota pianure/colline/montagne:
+    1) base fbm DOMAIN-WARPED (coordinate offset da un noise a bassa frequenza
+       → forme organiche, niente pattern di rumore ripetitivo);
+    2) maschera di RUGOSITÀ (low-freq): modula l'ondulazione della base —
+       rugosità bassa = pianure, alta = colline (e le solleva: H_LIFT, così le
+       valli collinari restano sopra il mare e non si formano laghi interni);
+    3) maschera MONTAGNA (molto low-freq, sharpened) × ridged noise: massidi
+       con creste distinte dalle colline — da lì nascono i fiumi.
+   Costanti di generazione (non di bilanciamento: stanno qui come nel vecchio
+   terrain.js; i numeri che toccano l'ecosistema vivono in CFG, config.js). */
+const WARP_F = 0.0022;        // frequenza del warp (chiazze ~900u)
+const WARP_D = 110;           // spostamento delle coordinate (u)
+const H_PLAIN = 2.0;          // ondulazione base dove la rugosità è 0 (piana)
+const H_HILL = 8.5;           // ondulazione base dove la rugosità è 1 (collina)
+const H_LIFT = 3.8;           // sollevamento delle colline (valli sopra il mare)
+const M_BASE = 4.5;           // sollevamento minimo dei massidi montani
+const M_RIDGE = 7.5;          // contributo delle creste ridged (cime fino a ~20)
+const RIM_DROP = 8;           // immersione del margine verso il mare (invariato)
+
+function smoothstep(a, b, t) { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }
+
+/* Warp: due noise a bassissima frequenza offsettano le coordinate → forme
+   organiche. Seed-offset dedicato (non collide con gli altri campi). */
+const _warp = { x: 0, z: 0 };
+function warpAt(x, z) {
+  const s = (TERRAIN_SEED ^ 0x51ab) | 0;
+  const w1 = vnoise(x * WARP_F + 31.7, z * WARP_F - 11.3, s);
+  const w2 = vnoise(x * WARP_F - 47.1, z * WARP_F + 23.9, s ^ 0x7c3d);
+  _warp.x = x + (w1 - 0.5) * 2 * WARP_D;
+  _warp.z = z + (w2 - 0.5) * 2 * WARP_D;
 }
+/* Noise a 3 ottave per le maschere → ~[0,1] (chiazze alla scala di f0).
+   Seed-offset diversi → maschere indipendenti (rugosità vs montagne). */
+function maskAt(x, z, seedXor, f0) {
+  let v = 0, amp = 1, freq = f0;
+  for (let o = 0; o < 3; o++) {
+    v += amp * vnoise(x * freq + o * 5.3 + 19.7, z * freq * 1.21 - o * 2.9 - 8.3,
+      ((TERRAIN_SEED ^ seedXor) | 0) + o * 617);
+    amp *= 0.5; freq *= 2.3;
+  }
+  return v / 1.75;
+}
+/* fbm base su coordinate warpate: 5 ottave, output ~[-1, 1]. Ogni ottava usa
+   un offset di seed diverso (decorrelate), come prima. Le escursioni negative
+   sono compresse (×0.4): le colline non sprofondano sotto il livello del mare
+   (niente laghi interni / enclave acquatiche) e le bande di quota si separano
+   nettamente per quota (issue #8). */
+function fbmAt(wx, wz) {
+  let v = 0, amp = 1, freq = 0.013;
+  for (let o = 0; o < 5; o++) {
+    v += amp * (2 * vnoise(wx * freq + o * 17.3, wz * freq * 1.31 - o * 9.1, TERRAIN_SEED + o * 1013) - 1);
+    amp *= 0.5; freq *= 2.13;
+  }
+  return v < 0 ? v * 0.4 : v;
+}
+/* ridged noise su coordinate warpate: 4 ottave di (1 − |2n − 1|)² → creste
+   aguzze, normalizzato ~[0,1]. Catene montane distinte dalle colline. */
+function ridgedAt(wx, wz) {
+  let v = 0, amp = 1, freq = 0.006;
+  for (let o = 0; o < 4; o++) {
+    const n = 1 - Math.abs(2 * vnoise(wx * freq + o * 23.7, wz * freq * 1.19 - o * 6.1,
+      TERRAIN_SEED + 5000 + o * 733) - 1);
+    v += amp * n * n;
+    amp *= 0.5; freq *= 2.05;
+  }
+  return v / 1.875;
+}
+/* API storica: fbm puro (warp + base) in (x, z) — scene.js la usa. */
+export function fbm(x, z) { warpAt(x, z); return fbmAt(_warp.x, _warp.z); }
+
 export function baseHeight(x, z) {
   const d = Math.hypot(x, z) / WORLD;
   const edge = clamp(1 - d * d * 1.15, 0, 1);
-  return fbm(x, z) * edge - (1 - edge) * 8;
+  warpAt(x, z);
+  const wx = _warp.x, wz = _warp.z;
+  // pianure → colline: fbm base × maschera di rugosità (+ sollevamento)
+  const rough = smoothstep(0.18, 0.64, maskAt(x, z, 0x2f1b, 0.0018));
+  let h = fbmAt(wx, wz) * (H_PLAIN + (H_HILL - H_PLAIN) * rough) + H_LIFT * rough;
+  // massidi: maschera montagna × (base + creste ridged). Soglia bassa + scala
+  // grande: i massidi devono comparire su ogni seed (il criterio issue #8
+  // vuole cime misurabili ovunque), anche dove la maschera è solo media.
+  // 0.36-0.68 (vs 0.42-0.72): il seed più "piatto" (7) arrivava a p95−p5 8.7,
+  // sotto il target ~10u — una maschera più generosa porta le cime ovunque
+  // (misurato: seed 7 → 9.8, gli altri ≥ 11).
+  const mm = smoothstep(0.36, 0.68, maskAt(x, z, 0x6a4d, 0.0009));
+  if (mm > 0) h += mm * (M_BASE + M_RIDGE * ridgedAt(wx, wz));
+  return h * edge - (1 - edge) * RIM_DROP;
 }
 
 /* umidità (biomi): fbm a frequenza più bassa (chiazze larghe ~200-400u), 4
@@ -58,13 +135,15 @@ function moistureNoise(x, z) {
 /* genero i fiumi scorrendo in discesa dalla montagna. RNG LOCALE seedato
    (localRng): i fiumi sono funzione pura del seed — server e client li
    rigenerano identici senza toccare il flusso RNG di simulazione.
-   Selezione sorgenti "best-of-K": il terreno (fbm*edge) raggiunge al max ~1.2,
-   quindi una soglia assoluta irraggiungibile (es. >=3) non farebbe nascere
-   nessun fiume. Campioniamo K punti, teniamo il più alto raggiungibile, lontano
-   dalle sorgenti già scelte (spread) — la discesa e lo smoothing sono invariati. */
+   Selezione sorgenti "best-of-K": campioniamo K punti, tengo il più alto sopra
+   la soglia di quota (issue #8: sorgenti IN QUOTA — colline/montagne), lontano
+   dalle sorgenti già scelte (spread). Discesa: LOOKAHEAD (12 direzioni, quota
+   a 30u + inerzia) — i fiumi seguono le valli e attraversano i valichi tra i
+   crinali ridged; la discesa a gradiente puro li intrappolava nelle conche.
+   Max 3 tentativi: il criterio issue #8 vuole 1–3 fiumi per seed. */
 export const rivers = [];
 const RIVER_SRC_K = 200;                 // campioni per sorgente (best-of-K)
-const RIVER_SRC_MIN_H = 0.35;            // quota minima sorgente (max terreno ~1.2)
+const RIVER_SRC_MIN_H = 5.0;             // quota minima sorgente (colline/montagne)
 const RIVER_SRC_MIN_SEP = WORLD * 0.22;  // distanza minima tra sorgenti (spread)
 function pickRiverSource(rnd, chosen) {
   let bx = 0, bz = 0, bh = -Infinity;
@@ -82,31 +161,51 @@ function pickRiverSource(rnd, chosen) {
 }
 function genRivers(rnd) {
   const chosen = [];
-  for (let r = 0; r < 6; r++) {
+  for (let r = 0; r < 3; r++) {   // max 3 fiumi per seed (criterio issue #8)
     const src = pickRiverSource(rnd, chosen);
     if (!src) continue;
     chosen.push(src);
     let x = src.x, z = src.z;
     const pts = [{ x, z }];
     let ax = x, az = z, still = 0;   // stall-guard: ancora + contatore step
-    for (let step = 0; step < 400; step++) {
-      if (baseHeight(x, z) < WATER_Y + 0.8) break;
-      // gradiente su scala larga (e grande): il fiume segue la pendenza macro
-      // (dell'isola verso il mare) invece del rumore fbm locale, che lo
-      // intrappolerebbe in avallamenti facendolo oscillare sul posto.
-      const e = 16;
+    let ang = 0;                     // direzione corrente della discesa (rad)
+    // direzione iniziale: gradiente macro (verso il mare), fallback est
+    {
+      const e = 26;
       const gx = baseHeight(x + e, z) - baseHeight(x - e, z);
       const gz = baseHeight(x, z + e) - baseHeight(x, z - e);
-      const gl = Math.hypot(gx, gz) || 1;
-      let dx = -gx / gl, dz = -gz / gl;
-      const me = Math.sin(step * 0.12 + r * 2.4) * 0.6;
-      const ca = Math.cos(me), sa = Math.sin(me);
-      const rx = dx * ca - dz * sa, rz = dx * sa + dz * ca;
-      x += rx * 2.2; z += rz * 2.2;
+      ang = (gx || gz) ? Math.atan2(-gz, -gx) : 0;
+    }
+    const LOOK = 30;                 // lookahead della discesa (u)
+    for (let step = 0; step < 600; step++) {
+      if (baseHeight(x, z) < WATER_Y + 0.8) break;
+      // discesa con lookahead: 12 direzioni attorno a quella corrente,
+      // punteggio = quota a LOOK + inerzia (le svolte costano). Il fiume
+      // sceglie la valle più in basso tra quelle raggiungibili: attraversa i
+      // valichi tra i crinali ridged invece di impigliarsi in una conca
+      // (misurato col gradiente puro: foci a quota 2-7 dopo 500 step).
+      let bestScore = Infinity, bestAng = ang;
+      const radOut = Math.atan2(z, x);        // direzione radiale uscente: il mare
+      for (let k = 0; k < 12; k++) {
+        const a = ang + (k - 5.5) * (Math.PI / 6);
+        // quota a LOOK + inerzia (le svolte costano) + bias radiale: in quota il
+        // gradiente domina e il fiume segue le valli; in pianura (Δquote < 0.5)
+        // il bias radiale prevale e accompagna il fiume alla foce invece di
+        // farlo vagare all'infinito (misurato: 600 step in pianura senza mare).
+        const s = baseHeight(x + Math.cos(a) * LOOK, z + Math.sin(a) * LOOK)
+                + Math.abs(a - ang) * 0.3
+                + (1 - Math.cos(a - radOut)) * 0.22;
+        if (s < bestScore) { bestScore = s; bestAng = a; }
+      }
+      let da = bestAng - ang;
+      if (da > Math.PI) da -= Math.PI * 2; else if (da < -Math.PI) da += Math.PI * 2;
+      ang += da * 0.55;                             // steering soft: niente svolte a 90°
+      const me = Math.sin(step * 0.12 + r * 2.4) * 0.35;   // meandro naturale
+      x += Math.cos(ang + me) * 2.2; z += Math.sin(ang + me) * 2.2;
       pts.push({ x, z });
       if (Math.hypot(x, z) > WORLD * 1.05) break;
-      if (++still >= 12) {                          // ogni 12 step: ha progredito?
-        if (Math.hypot(x - ax, z - az) < 2) break;  // no -> incastrato, fermiamo
+      if (++still >= 14) {                          // ogni 14 step: ha progredito?
+        if (Math.hypot(x - ax, z - az) < 2.5) break;   // conca isolata: fermiamo
         still = 0; ax = x; az = z;
       }
     }
@@ -122,7 +221,7 @@ function genRivers(rnd) {
 }
 
 /* -------- heightmap precalcolata + distanza min dai fiumi + umidità --------
-   fbm + scultura fiume sono calmi(_HOT_SPOT) e vengono interrogati per ogni
+   fbm + scultura fiume sono hot path: vengono interrogati per ogni cellula/tick:
    cellula/tick: precalcoliamo una griglia bilineare a cell = 6u e un campo
    di distanza minima ai fiumi che nearRiver consulta in O(1). L'umidità viaggia
    sulla stessa griglia (stessa lookup bilineare). */
@@ -132,7 +231,9 @@ const HM_N = Math.ceil((HM_HALF * 2) / HM_CELL) + 1;
 const HMAP = new Float32Array(HM_N * HM_N);
 const RIVER_DIST = new Float32Array(HM_N * HM_N);
 const MOIST = new Float32Array(HM_N * HM_N);
-/* buildPrecomputed: due passate.
+const SLOPE = new Float32Array(HM_N * HM_N);     // issue #8: |gradiente h|
+const SLOPE_T = new Float32Array(HM_N * HM_N);   // buffer per il blur 3×3
+/* buildPrecomputed: tre passate.
    A) terreno base + umidità: fbm puro per ogni cella (nessun fiume coinvolto).
    B) contributo fiumi — loop INVERTITO: invece di scansionare tutti i segmenti
       per ogni cella (O(celle×segmenti), ~10^8 bbox check), si scorrono i
@@ -140,7 +241,8 @@ const MOIST = new Float32Array(HM_N * HM_N);
       Risultato identico al vecchio loop per-cella: l'ordine di scansione
       (fiumi in ordine, segmenti in ordine) è lo stesso, quindi lo sculpt
       sequenziale del letto fiume coincide; fuori dal raggio RIVER_DIST resta
-      Infinity (come prima: nearRiver -> false). */
+      Infinity (come prima: nearRiver -> false).
+   C) campo pendenza da HMAP (dopo lo sculpt dei fiumi) + blur 3×3. */
 function buildPrecomputed() {
   for (let iz = 0; iz < HM_N; iz++) {
     const z = -HM_HALF + iz * HM_CELL;
@@ -176,6 +278,35 @@ function buildPrecomputed() {
       }
     }
   }
+  /* Campo pendenza (issue #8): |gradiente| di HMAP con differenza centrale
+     (baseline 2 celle = 12u) + un blur 3×3. Il gradiente su griglia 6u è
+     rumoroso (ottave alte dell'fbm sotto la risoluzione della griglia:
+     aliasing); una passata liscia il campo prima che lo steering (entities.js)
+     lo legga: salita rallenta, versati oltre CFG.terrain.steep = ostacolo.
+     Il letto dei fiumi è incluso: le sponde fluviali sono ripide e le celle
+     le evitano già anche via nearRiver. */
+  for (let iz = 0; iz < HM_N; iz++) {
+    const iz0 = Math.max(0, iz - 1) * HM_N, iz1 = Math.min(HM_N - 1, iz + 1) * HM_N;
+    const gzDiv = (Math.min(HM_N - 1, iz + 1) - Math.max(0, iz - 1)) * HM_CELL;
+    const base = iz * HM_N;
+    for (let ix = 0; ix < HM_N; ix++) {
+      const ix0 = Math.max(0, ix - 1), ix1 = Math.min(HM_N - 1, ix + 1);
+      const gx = (HMAP[base + ix1] - HMAP[base + ix0]) / ((ix1 - ix0) * HM_CELL);
+      const gz = (HMAP[iz1 + ix] - HMAP[iz0 + ix]) / gzDiv;
+      SLOPE[base + ix] = Math.hypot(gx, gz);
+    }
+  }
+  for (let iz = 0; iz < HM_N; iz++) {
+    const iz0 = Math.max(0, iz - 1), iz1 = Math.min(HM_N - 1, iz + 1);
+    for (let ix = 0; ix < HM_N; ix++) {
+      const ix0 = Math.max(0, ix - 1), ix1 = Math.min(HM_N - 1, ix + 1);
+      let s = 0;
+      for (let jz = iz0; jz <= iz1; jz++)
+        for (let jx = ix0; jx <= ix1; jx++) s += SLOPE[jz * HM_N + jx];
+      SLOPE_T[iz * HM_N + ix] = s / ((iz1 - iz0 + 1) * (ix1 - ix0 + 1));
+    }
+  }
+  SLOPE.set(SLOPE_T);
 }
 
 function bilinear(grid, x, z) {
@@ -210,6 +341,13 @@ export function heightAt(x, z) {
 /* moistureAt: umidità [0,1] sulla stessa griglia (biomi/risorse) */
 export function moistureAt(x, z) {
   return bilinear(MOIST, x, z);
+}
+/* slopeAt: pendenza |gradiente h| (adimensionale: 0.2 = 20% ≈ 11°) sulla griglia
+   precalcolata (issue #8). Lo steering del movimento la usa (entities.js):
+   salita = rallenta, versati oltre CFG.terrain.steep = ostacolo (scivolamento
+   via OPEN_OFFSETS, come l'acqua). Headless e funzione pura del seed. */
+export function slopeAt(x, z) {
+  return bilinear(SLOPE, x, z);
 }
 
 /* Hook per il client (scene.js, ui.js): invocato dopo OGNI (ri)generazione del

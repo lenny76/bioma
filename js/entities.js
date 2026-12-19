@@ -3,7 +3,7 @@
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
 import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav, rand, rng, TAU, clamp } from './config.js';
-import { heightAt, nearRiver, moistureAt } from './terrain.js';
+import { heightAt, nearRiver, moistureAt, slopeAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
@@ -81,19 +81,38 @@ export function infectChanceFor(res) {
   return CFG.disease.infectChance * (1 - (Number.isFinite(res) ? res : 0));
 }
 /* Scelta della preda da parte del predatore (branchio): score = distanza +
-   vizini × predExpose — il centro denso del branco è "costoso", il predatore
-   sceglie i margini/ritardatari. Esportata per i test headless (deterministica:
-   nessuna RNG, solo stato delle griglie). */
+   vizini × predExpose − bonus quota (issue #8) — il centro denso del branco è
+   "costoso", il predatore sceglie i margini/ritardatari; il prey SOTTO il
+   predatore costa meno (il brute in discesa è più facile). Esportata per i
+   test headless (deterministica: nessuna RNG, solo stato delle griglie). */
 export function pickPredTarget(pred) {
   const S = pred.t.sense;
+  const T = CFG.terrain;
+  const hP = heightAt(pred.x, pred.z);          // quota del predatore (una volta)
   let best = Infinity, bestD = 0, tgt = null;
   gridPrey.query(pred.x, pred.z, S, p => {
     if (p.dead) return;
     const d = Math.hypot(p.x - pred.x, p.z - pred.z);
-    const score = d + (p.nbr || 1) * CFG.herd.predExpose;
+    // vantaggio dell'alta quota: dislivello predatore−prey (solo se il prey è
+    // più in basso), cap per non dominare la distanza a lunga gittata.
+    const dh = clamp(hP - heightAt(p.x, p.z), 0, T.predElevCap);
+    const score = d + (p.nbr || 1) * CFG.herd.predExpose - dh * T.predElev;
     if (score < best) { best = score; bestD = d; tgt = p; }
   });
   return bestD < S ? tgt : null;
+}
+
+/* issue #8 — penalità di salita: gradiente lungo la rotta (differenza in avanti
+   su baseline SLOPE_E = 12u, la stessa scala della griglia SLOPE di terrain.js).
+   In salita la velocità cala linearmente (upSlopeK), mai sotto upSlopeFloor;
+   in discesa/piano = 1. Funzione pura di (x, z, heading): esportata per i test
+   headless e usata da move() (moltiplica speed, come gli altri mul). */
+const SLOPE_E = 12;
+export function slopeSpeedMul(x, z, heading) {
+  const T = CFG.terrain;
+  const dh = heightAt(x + Math.cos(heading) * SLOPE_E, z + Math.sin(heading) * SLOPE_E) - heightAt(x, z);
+  if (dh <= 0) return 1;
+  return Math.max(T.upSlopeFloor, 1 - T.upSlopeK * (dh / SLOPE_E));
 }
 
 export class Cell {
@@ -138,12 +157,20 @@ export class Cell {
   move(dt) {
     let ax = 0, az = 0;
     let panic = 1;
+    let chaseBoost = 1;                        // issue #8: boost discesa del predatore
     const S = this.t.sense;
     if (this.isPred) {
       // branchio: non la preda più vicina ma quella con score minimo (distanza
       // + vizini × predExpose): i margini del branco, non il centro
       this._tgt = pickPredTarget(this);
-      if (this._tgt) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
+      if (this._tgt) {
+        ax += this._tgt.x - this.x; az += this._tgt.z - this.z;
+        // issue #8: vantaggio dell'alta quota nell'inseguimento — prey più in
+        // basso del predatore = boost di velocità proporzionale al dislivello
+        // (cap). Il predatore attacca in discesa, non in salita.
+        const dh = heightAt(this.x, this.z) - heightAt(this._tgt.x, this._tgt.z);
+        if (dh > 0) chaseBoost = 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
+      }
       this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
     } else if (this.isDec || this.isScav) {
       let best = Infinity;
@@ -204,19 +231,45 @@ export class Cell {
       ax = fx + fx2 * CFG.fleeBlend + gx; az = fz + fz2 * CFG.fleeBlend + gz;
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     }
+    /* issue #8 — steering morbido sul relieve (non predatori). Preferenza
+       valli: il gradiente di slopeAt (baseline valleyE) punta verso le
+       pendenze basse — i branchi attraversano pianure e valichi, non i versati.
+       Migrazione stagionale in quota (solo prede): gradiente di heightAt ×
+       SEASONS[].migr × migrK — estate su, inverno giù. Pesi < cibo/fuga
+       (~1.0): è una preferenza, non uno script (il branco resta padrone). */
+    if (!this.isPred) {
+      const T = CFG.terrain;
+      const ve = T.valleyE;
+      const sx = slopeAt(this.x + ve, this.z) - slopeAt(this.x - ve, this.z);
+      const sz = slopeAt(this.x, this.z + ve) - slopeAt(this.x, this.z - ve);
+      const sl = Math.hypot(sx, sz);
+      if (sl > 1e-4) { ax -= (sx / sl) * T.valleyW; az -= (sz / sl) * T.valleyW; }
+      const migr = SEASONS[ST.seasonIdx].migr || 0;
+      if (migr && !this.isDec && !this.isScav) {
+        const me = T.migrE;
+        const mx = heightAt(this.x + me, this.z) - heightAt(this.x - me, this.z);
+        const mz = heightAt(this.x, this.z + me) - heightAt(this.x, this.z - me);
+        const ml = Math.hypot(mx, mz);
+        if (ml > 1e-4) { ax += (mx / ml) * migr * T.migrK; az += (mz / ml) * migr * T.migrK; }
+      }
+    }
     const wx = wxFx();
     if (wx.wind && ST.storm) { ax += Math.cos(ST.storm.wind) * wx.wind; az += Math.sin(ST.storm.wind) * wx.wind; }
     if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-CFG.headingJitter, CFG.headingJitter);
     const season = SEASONS[ST.seasonIdx];
-    const spd = this.t.speed * season.speedMul * panic *
+    // issue #8: la salita rallenta (slopeSpeedMul), la discesa del predatore
+    // lo acelera (chaseBoost): il relieve entra nella velocità come gli altri mul.
+    const spd = this.t.speed * season.speedMul * panic * chaseBoost *
+      slopeSpeedMul(this.x, this.z, this.heading) *
       (this.isPred ? 1 : (this.energy < CFG.lowEnergySpeed ? CFG.lowEnergySpeedMul : 1)) *
       (this.inf > 0 ? CFG.disease.speedMul : 1) * wx.speed;
     let nx = this.x + Math.cos(this.heading) * spd * dt;
     let nz = this.z + Math.sin(this.heading) * spd * dt;
     if (Math.hypot(nx, nz) > WORLD * CFG.worldBounce) { nx = this.x; nz = this.z; this.heading += Math.PI * rand(0.7, 1.3); }
-    else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5)) {
-      // Rimbalzo da acqua/fiume: NON congelare la cellula. L'attrazione (cibo
-      // oltre l'acqua, fuga) ri-punterebbe la stessa cella bloccata a ogni tick
+    else if (heightAt(nx, nz) < WATER_Y + 0.6 || nearRiver(nx, nz, 0.5) || slopeAt(nx, nz) > CFG.terrain.steep) {
+      // Rimbalzo da acqua/fiumi/versati (issue #8): NON congelare la cellula.
+      // L'attrazione (cibo oltre l'acqua, fuga) ri-punterebbe la stessa cella
+      // bloccata a ogni tick
       // e la rotazione casuale verrebbe sovrascrita subito dopo: la cellula
       // vibra sul posto e muore di fame a pochi passi dal cibo (misurato: 44%
       // delle prede ferme sul nuovo terreno seedato). Si sceglie invece la
@@ -227,7 +280,7 @@ export class Cell {
       for (let i = 0; i < OPEN_OFFSETS.length; i++) {
         const h = this.heading + OPEN_OFFSETS[i] + rand(-0.12, 0.12);
         const tx = this.x + Math.cos(h) * step, tz = this.z + Math.sin(h) * step;
-        if (heightAt(tx, tz) >= WATER_Y + 0.6 && !nearRiver(tx, tz, 0.5)) {
+        if (heightAt(tx, tz) >= WATER_Y + 0.6 && !nearRiver(tx, tz, 0.5) && slopeAt(tx, tz) <= CFG.terrain.steep) {
           this.heading = h; nx = tx; nz = tz; found = true; break;
         }
       }
@@ -389,17 +442,20 @@ export class Cell {
 }
 
 /* ---------- spawn / seed ---------- */
+/* issue #8: nessun spawn su versati (spawnSlopeMax < soglia ostacolo steep):
+   le celle non nascono impigliate sulle montagne — attraversano i valichi. */
 export function spawnOnLand() {
   for (let i = 0; i < 40; i++) {
     const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
     if (nearRiver(x, z, 15)) continue;
     if (heightAt(x, z) < WATER_Y + 1) continue;
+    if (slopeAt(x, z) > CFG.terrain.spawnSlopeMax) continue;
     return { x, z };
   }
   // fallback: griglia di ricerca (stessa logica di spawnFoodOnLand)
   for (let x = -WORLD * 0.9; x <= WORLD * 0.9; x += 25) {
     for (let z = -WORLD * 0.9; z <= WORLD * 0.9; z += 25) {
-      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1 && slopeAt(x, z) <= CFG.terrain.spawnSlopeMax) return { x, z };
     }
   }
   return { x: 0, z: 0 };
@@ -417,7 +473,7 @@ export function spawnNearFood() {
     // Riprova pochi offset; fallback alla posizione del cibo (che è su terra).
     for (let i = 0; i < 8; i++) {
       const x = f.x + rand(-10, 10), z = f.z + rand(-10, 10);
-      if (!nearRiver(x, z, 2) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+      if (!nearRiver(x, z, 2) && heightAt(x, z) >= WATER_Y + 1 && slopeAt(x, z) <= CFG.terrain.spawnSlopeMax) return { x, z };
     }
     return { x: f.x, z: f.z };
   }
@@ -455,6 +511,7 @@ export function spawnFoodOnLand() {
     const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
     if (nearRiver(x, z, 15)) continue;
     if (heightAt(x, z) < WATER_Y + 1) continue;
+    if (slopeAt(x, z) > CFG.terrain.spawnSlopeMax) continue;   // issue #8: niente cibo su versati
     const s = foodSpotInfo(x, z);
     if (s.score < bestScore) { bestScore = s.score; best = { x, z }; }
     // L'early-exit resta solo sul gap IDEALE (vuoto + verde); nei mondi
@@ -466,7 +523,7 @@ export function spawnFoodOnLand() {
   // punto valido (raro; la griglia trova terra se esiste)
   for (let x = -WORLD * 0.9; x <= WORLD * 0.9; x += 25) {
     for (let z = -WORLD * 0.9; z <= WORLD * 0.9; z += 25) {
-      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1) return { x, z };
+      if (!nearRiver(x, z, 15) && heightAt(x, z) >= WATER_Y + 1 && slopeAt(x, z) <= CFG.terrain.spawnSlopeMax) return { x, z };
     }
   }
   return { x: 0, z: 0 };

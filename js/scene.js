@@ -139,7 +139,10 @@ let stars;
 }
 
 /* ---------- terreno 3D ---------- */
-const SEG = 180, TSIZE = WORLD * 2.6;
+// SEG 256 (issue #8): il nuovo terreno ha creste ridged (wl ~170u) e fbm
+// (wl ~77u) — a 180 segmenti (passo ~24u) i versati erano spigolosi; 256
+// (passo ~17u) li distendono senza pesare (66k vertici, normals on-the-fly).
+const SEG = 256, TSIZE = WORLD * 2.6;
 const terrainGeo = new THREE.PlaneGeometry(TSIZE, TSIZE, SEG, SEG);
 terrainGeo.rotateX(-Math.PI / 2);
 const tPos = terrainGeo.attributes.position;

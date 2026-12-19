@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test — the only tracked test, and what CI runs: `node tests/smoke.test.mjs`
-  (currently 85 tests; keep it green).
+  (currently 94 tests; keep it green).
 - `npm test` = smoke + `temp/check-balance.mjs`. Fails on a fresh clone: `temp/` is
   gitignored, so the gate only exists locally.
 - Balance gate — run manually before committing any balance/ecology change:
