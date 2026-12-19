@@ -19,6 +19,7 @@ export const EVOLVE_TRAITS = [
   { key: 'sense', label: 'Senso' },
   { key: 'eff',   label: 'Efficienza' },
   { key: 'res',   label: 'Resistenza' },
+  { key: 'maxAge', label: 'Longevità' },   // #10: senescenza — distribuzione di maxAge per specie
 ];
 
 /* Range del tratto per specie: specchio dei clamp di mutazione (CFG.clamp) —
@@ -31,6 +32,7 @@ export function traitRange(speciesKey, traitKey) {
   if (traitKey === 'size') return [...CFG.clamp.size];
   if (traitKey === 'eff') return [...CFG.clamp.eff];
   if (traitKey === 'res') return [...CFG.clamp.res];
+  if (traitKey === 'maxAge') return [...CFG.clamp.maxAge];   // #10
   return [0, 1];
 }
 

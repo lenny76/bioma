@@ -38,11 +38,19 @@ export const CFG = {
   speed: { prey: [24, 32], pred: [32, 44], scav: [28, 40], dec: [12, 20] },
   sense: { prey: [40, 64], pred: [40, 64], scav: [70, 110], dec: [50, 80] },
   size:  { prey: [1.8, 2.6], pred: [1.8, 2.6], scav: [1.4, 2.0], dec: [1.2, 1.8] },
+  // #10: senescenza — maxAge (secondi di vita) è un trait ereditabile: alla
+  // nascita rand(...) per tipo, mutato alla divisione come res (±5-10%),
+  // clampato da clamp.maxAge. Solo mortalità età-dipendente (nessuna
+  // penalità di stato/stadi di vita — fuori scope dichiarato in issue #10).
+  // anno = 280s (4 stagioni × 70s): ipotesi di partenza prede ~0.8-1.2 anni,
+  // predatori più longevi, decompositori/necrofagi più corti. Tuning
+  // conservativo: il gate temp/check-balance.mjs decide i range.
+  age: { prey: [224, 336], pred: [360, 520], dec: [140, 220], scav: [160, 260] },
   // limiti di mutazione alla divisione (devono scalare coi range sopra, senò
   // i discendenti vengono ri-troncati al vecchio ordine di grandezza)
   // eff: clamp estratto da entities.js (prima hardcoded) così la dashboard
   // (evolve.js) legge gli stessi range da cui derivano le distribuzioni.
-  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0], eff: [0.5, 2.5], res: [0, 0.9] },
+  clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0], eff: [0.5, 2.5], res: [0, 0.9], maxAge: [100, 700] },
   // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
   // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
   // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.

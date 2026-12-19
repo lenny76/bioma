@@ -89,7 +89,7 @@ function makeCell(s) {
   const isPred = s.k === 'pred', isDec = s.k === 'dec', isScav = s.k === 'scav';
   const t = s.t || {};
   const p = { id: s.id, kind: s.k, isPred, isDec, isScav, x: s.x, z: s.z, tx: s.x, tz: s.z,
-    energy: s.e, inf: s.i || 0, heading: s.h, t, dead: false };
+    energy: s.e, inf: s.i || 0, heading: s.h, age: s.a || 0, t, dead: false };   // #10: age (pannello)
   p.r = 1.4 * (t.size || 1);
   return p;
 }
@@ -103,7 +103,7 @@ function reconcileCells(list, arr, map) {
     seen.add(s.id);
     let p = map.get(s.id);
     if (!p) { p = makeCell(s); map.set(s.id, p); arr.push(p); }
-    else { p.tx = s.x; p.tz = s.z; p.energy = s.e; p.inf = s.i || 0; p.heading = s.h; }
+    else { p.tx = s.x; p.tz = s.z; p.energy = s.e; p.inf = s.i || 0; p.heading = s.h; p.age = s.a || 0; }
   }
   for (let i = arr.length - 1; i >= 0; i--) {
     if (!seen.has(arr[i].id)) { arr[i].dead = true; map.delete(arr[i].id); arr.splice(i, 1); }
@@ -131,6 +131,7 @@ function applySnapshot(d) {
   ST.speed = st.speed ?? ST.speed;
   ST.storms = st.storms ?? 0; ST.generation = st.generation ?? 0;
   ST.mutations = st.mutations ?? 0; ST.kills = st.kills ?? 0; ST.starved = st.starved ?? 0;
+  ST.aged = st.aged ?? 0;                     // #10: compat — server vecchio senza aged -> 0
   ST.fires = st.fires ?? 0;
   // seed del mondo: se il server ne ha uno diverso dal nostro (reset/seed
   // remoti, o primo snapshot dopo che il server ha caricato un save), il

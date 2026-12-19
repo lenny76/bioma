@@ -139,12 +139,19 @@ export class Cell {
     // non devono mai fuori range (divide() già clampa, questo copre restore/vecchi save).
     const r = Number(this.t.res);
     this.t.res = Number.isFinite(r) ? clamp(r, ...CFG.clamp.res) : 0;
+    // #10: senescenza — maxAge ereditabile come res: assente/fuori range (save
+    // vecchi, snapshot manomettibili) → clamp difensivo o rand nel range del
+    // tipo. Un maxAge ≤ 0 sarebbe morte senile istantanea: mai accettarlo.
+    const ma = Number(this.t.maxAge);
+    this.t.maxAge = Number.isFinite(ma) ? clamp(ma, ...CFG.clamp.maxAge)
+      : rand(...CFG.age[this.isPred ? 'pred' : this.isScav ? 'scav' : this.isDec ? 'dec' : 'prey']);
     this.r = 1.4 * this.t.size;
     this.energy = this.isPred ? CFG.startEnergyPred : this.isScav ? CFG.startEnergyScav : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
     this.inf = 0;                           // secondi di infezione residui (0 = sano)
     this.cooldown = 0;
     this.handle = 0;                        // #9: secondi di elaborazione del pasto (handling time, transiente)
+    this.age = 0;                           // #10: secondi vissuti (persistito; il child di divide() nasce fresh)
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
                                             // 1 finché la prima mossa non è avvenuta
@@ -422,7 +429,13 @@ export class Cell {
     if (this.handle > 0) this.handle -= dt;
     const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy);
     if (this.energy >= splitThresh) this.divide();
-    if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
+    // #10: senescenza — l'età accumula a ogni tick; a maxAge morte naturale
+    // (la carcassa la deposita il loop di cleanup di sim.js, come le altre
+    // morti). La senescenza ha la precedenza sulla fame: la morte programmata
+    // è quella che conta per il turnover (ST.aged).
+    this.age += dt;
+    if (this.age >= this.t.maxAge) { this.dead = true; ST.aged++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
+    else if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
   }
   divide() {
     const list = this.isPred ? predCells : this.isScav ? scavCells : this.isDec ? decCells : preyCells;
@@ -442,6 +455,7 @@ export class Cell {
       sense: clamp(this.t.sense * (1 + mut()), ...(this.isScav ? CFG.clamp.senseScav : CFG.clamp.sense)),
       eff: clamp(this.t.eff * (1 + mut()), ...CFG.clamp.eff),
       res: clamp(this.t.res * (1 + mut()), ...CFG.clamp.res),   // issue #6: eredità della resistenza
+      maxAge: clamp(this.t.maxAge * (1 + mut()), ...CFG.clamp.maxAge),   // #10: eredità della longevità (il child nasce con age=0)
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
     list.push(child);
@@ -565,7 +579,7 @@ export function clearWorld() {
   preyCells.length = 0; predCells.length = 0; decCells.length = 0; scavCells.length = 0;
   foodList.length = 0; carcasses.length = 0;
   fxQueue.length = 0;                        // svuota gli eventi visivi in sospeso
-  ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0;
+  ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0; ST.aged = 0;
   ST.storms = 0; ST.fires = 0;
   popHistory.length = 0;
   foodAcc = 0;                               // riproducibilità: l'accumulatore cibo è

@@ -340,6 +340,10 @@ function renderCellPanel() {
     ' <span style="color:#5d8f88">(×' + infectChanceFor(c.t.res).toFixed(3) + '/vicino)</span></b></div>' +
     (c.inf > 0 ? '<div class="row"><span>🦠 stato</span><b style="color:#8aff4a">infetta</b></div>' : '') +
     (c.handle > 0 ? '<div class="row"><span>🍖 stato</span><b style="color:#e8a33a">in elaborazione ' + c.handle.toFixed(1) + 's</b></div>' : '') +
+    // #10: età/maxAge — ambra quando la cella è senile (> 75% della vita)
+    (c.t.maxAge > 0 ? '<div class="row"><span>⏳ età</span><b style="color:' +
+    (c.age >= 0.75 * c.t.maxAge ? '#e8a33a' : 'inherit') + '">' + c.age.toFixed(0) + 's / ' +
+    c.t.maxAge.toFixed(0) + 's' + (c.age >= 0.75 * c.t.maxAge ? ' · senile' : '') + '</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
     '✕ o ESC per chiudere</div>';

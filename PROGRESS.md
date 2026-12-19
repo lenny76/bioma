@@ -1368,3 +1368,57 @@ stanziano attorno alla valvola d'immigrazione (`respawnPredBelow: 16`),
 non sono congelati: 27-73 kill/min continuativi, oscillazione transitoria
 (1/14 campioni sotto 16). La pressione predatoria ora è limitata dalla
 dinamica, non dal cap: ecosystem vivo e stabile, prede mai sopraffitte.
+
+## Issue #10 — Senescenza: le celle invecchiano e muoiono di vecchiaia (FATTO 2026-12-19)
+
+Contesto: le celle erano **immortali** — muore solo chi ha fame (o malattia/
+fuoco); un individuo con energia a sufficienza vive per sempre e si divide
+all'infinito. Il turnover generazionale era tutto demandato al churn da fame
+(`ST.starved`), e i trait non venivano riciclati dalla morte degli individui
+vecchi. La mortalità età-dipendente è il secondo motore di ricambio classico
+dei modelli individual-based.
+
+**Modifiche (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
+`server/index.js`, `js/net.js`, `js/ui.js`, `js/evolve.js`):**
+- `CFG.age` — range per tipo (anno = 280s = 4 stagioni × 70s): prede
+  [224,336] (~0.8-1.2 anni), pred [360,520] (più longevi), dec [140,220],
+  scav [160,260]; `CFG.clamp.maxAge` [100,700]. Solo mortalità
+  età-dipendente (fuori scope dichiarato: penalità di stato/stadi di vita).
+- Trait ereditabile **`maxAge`** come `res`: mutato alla divisione (±5-10%,
+  clamp), default alla nascita `rand(...)` nel range del tipo; compat
+  difensiva al restore (fuori range/NaN → clamp o rand, **mai ≤ 0**: niente
+  morte senile istantanea da save manomessi).
+- Campo **persistito `age`**: `age += dt` in `tick()`; il child di `divide()`
+  nasce fresh (`age=0`, `maxAge` ereditato).
+- **Morte senile** a `age >= maxAge` con precedenza sulla fame (la morte
+  programmata è quella che conta per il turnover); carcassa depositata dal
+  loop di cleanup di `sim.js` come le altre morti (prede/pred/scav).
+- `ST.aged` (morti per senescenza) persistito server+localStorage e
+  sincronizzato al client (compat: server vecchio → 0).
+- **Bump save v6 → v7**: i save v6 (celle senza età) vengono scartati →
+  nuovo mondo. Senza il bump un restore porrebbe tutto il mondo a `age=0` →
+  onda di morti senili sincronizzata al primo `maxAge`.
+- Pannello cellula: riga ⏳ età/maxAge, ambra oltre il 75% del `maxAge`
+  ("· senile"). Dashboard evolutiva (#7): trait `maxAge` ("Longevità") —
+  ora 6 tratti per specie.
+- 5 nuovi test smoke deterministici (incremento età + morte + `ST.aged`,
+  carcassa, eredità con mutazione+clamp, nascita nel range + clamp
+  difensivo, round-trip persistenza) + gate v7 (scarto v6) → **103/103**.
+
+**Turnover misurato** (`temp/probe-age10.mjs`, seed 42, 840s): **618 morti
+senili vs 13946 di fame vs 458 di predazione** (~4% dei decessi). La fame
+uccide prima della vecchiaia: lifespan media prede ~112s (churn dominante a
+cap 2000) contro `maxAge` 224-336s — la senescenza è la **coda longeva**:
+chi resiste alla fame muore di vecchiaia (~0.74 senili/s), liberando spazio e
+lasciando carcasse a dec/scav. Prima morte senile a t=240 (min `maxAge`
+224: coerente). Il turnover generazionale esiste anche a energia piena, come
+voleva l'issue.
+
+**Gate** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): **OK su tutti e
+6** — prede min 729-1529 su cap 2000 (mai <10, picchi ≥40), predatori min
+14-15 mai zero, necrofagi min 2-3, **a cap 0/14**. Nessun tuning di
+`CFG.age` necessario: i range conservativi dell'issue reggono l'ecosistema.
+
+**Verifiche:** smoke **103/103** (save v7) · balance 6 seed **OK** ·
+check-server boot **OK** (v7) · check-seed-reset **12/12** (reset → save
+v7) · check-solo **11/11** · `npm run build` + `build:single` OK.

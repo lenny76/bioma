@@ -513,7 +513,7 @@ ok('evolve: traitStats (n / quantili / media, vuoto -> null)', () => {
   const mixed = [{ t: { speed: 5 } }, { t: { speed: NaN } }, {}, null];
   assert.strictEqual(traitStats(mixed, 'speed').n, 1, 'trait non finiti/assenti filtrati');
 });
-ok('evolve: sampleEvolution copre 4 specie × 5 tratti', () => {
+ok('evolve: sampleEvolution copre 4 specie × 6 tratti', () => {
   const s = sampleEvolution({ prey: [{ t: { speed: 30 } }], pred: [], dec: [], scav: [] });
   for (const sp of EVOLVE_SPECIES) {
     assert.ok(s[sp.key], 'specie mancante: ' + sp.key);
@@ -574,6 +574,7 @@ ok('evolve: traitRange specchia i clamp CFG (e restituisce copie)', () => {
   assert.deepStrictEqual(traitRange('pred', 'size'), cfg.CFG.clamp.size);
   assert.deepStrictEqual(traitRange('dec', 'eff'), cfg.CFG.clamp.eff);
   assert.deepStrictEqual(traitRange('scav', 'res'), cfg.CFG.clamp.res);
+  assert.deepStrictEqual(traitRange('prey', 'maxAge'), cfg.CFG.clamp.maxAge);   // #10
   const r = traitRange('prey', 'speed');
   r[0] = -999;
   assert.notStrictEqual(cfg.CFG.clamp.speed.other[0], -999, 'traitRange deve restituire una copia');
@@ -1003,6 +1004,95 @@ ok('#9: handle è transiente — non serializzato, azzerato al load', () => {
   assert.ok(restored && restored.handle === 0, 'al load handle riparte da 0');
 });
 
+/* ---------- senescenza (issue #10): le celle invecchiano e muoiono di vecchiaia ---------- */
+console.log('senescenza (issue #10)');
+
+ok('#10: age incrementa per tick; a maxAge morte senile + ST.aged', () => {
+  clearWorld();
+  const s = spawnOnLand();
+  const c = new Cell(s.x, s.z, 'prey');
+  preyCells.push(c);
+  c.t.maxAge = 1;                              // vita breve per il test
+  const a0 = ST.aged;
+  c.tick(0.5);
+  assert.ok(Math.abs(c.age - 0.5) < 1e-9, 'age += dt: ' + c.age);
+  assert.ok(!c.dead, 'sotto maxAge: la cella è viva');
+  c.tick(0.6);
+  assert.ok(c.dead, 'age >= maxAge: morte senile');
+  assert.strictEqual(ST.aged, a0 + 1, 'ST.aged incrementa di 1');
+  for (const x of preyCells) x.destroy();
+  preyCells.length = 0;
+});
+
+ok('#10: la morte senile lascia la carcassa (loop di cleanup di sim.js)', () => {
+  clearWorld();
+  const s = spawnOnLand();
+  const c = new Cell(s.x, s.z, 'prey');
+  c.t.maxAge = 0.5;
+  preyCells.push(c);
+  const a0 = ST.aged, k0 = carcasses.length;
+  sim(0.6);                                    // un tick: la senescente muore, il loop la ricicla
+  assert.ok(!preyCells.includes(c), 'cella morta rimossa dal listino');
+  assert.ok(carcasses.length > k0, 'carcassa depositata');
+  // la carcassa è al punto di MORTE (move() precede il check di senescenza nel tick)
+  assert.ok(carcasses.some(k => k.x === c.x && k.z === c.z), 'carcassa nel punto della morte');
+  assert.strictEqual(ST.aged, a0 + 1, 'una sola morte senile (le immigrazioni sono neonate)');
+});
+
+ok('#10: maxAge ereditato con mutazione + clamp alla divisione; il child nasce fresh', () => {
+  clearWorld();
+  const s = spawnOnLand();
+  const p = new Cell(s.x, s.z, 'prey');
+  preyCells.push(p);
+  p.t.maxAge = 300;
+  p.energy = cfg.CFG.splitEnergy + 10;         // sopra soglia: divide al tick
+  const g0 = ST.generation;
+  p.tick(1 / 30);
+  assert.ok(ST.generation > g0, 'divisione avvenuta');
+  const child = preyCells.find(c => c !== p);
+  assert.ok(child, 'child in preyCells');
+  // mut() = rand(-1,1)×rand(0.05,0.10): |mut| <= 0.10 → child ∈ [270, 330]
+  assert.ok(child.t.maxAge >= 300 * 0.89 && child.t.maxAge <= 300 * 1.11,
+    'maxAge child = genitore × (1±mut): ' + child.t.maxAge);
+  assert.ok(child.t.maxAge >= cfg.CFG.clamp.maxAge[0] && child.t.maxAge <= cfg.CFG.clamp.maxAge[1],
+    'dentro il clamp');
+  assert.strictEqual(child.age, 0, 'il child nasce con age=0');
+  for (const x of preyCells) x.destroy();
+  preyCells.length = 0;
+});
+
+ok('#10: nascita con maxAge nel range del tipo + clamp difensivo (fuori range/NaN)', () => {
+  const inRange = (c, range) => c.t.maxAge >= range[0] && c.t.maxAge <= range[1];
+  const def = new Cell(0, 0, 'prey');
+  assert.ok(inRange(def, cfg.CFG.age.prey), 'prede: maxAge nel range: ' + def.t.maxAge);
+  const prd = new Cell(0, 0, 'pred');
+  assert.ok(inRange(prd, cfg.CFG.age.pred), 'predatori: maxAge nel range: ' + prd.t.maxAge);
+  const hi = new Cell(0, 0, 'prey', { maxAge: 99999 });
+  assert.strictEqual(hi.t.maxAge, cfg.CFG.clamp.maxAge[1], 'fuori range alto → clamp');
+  const lo = new Cell(0, 0, 'prey', { maxAge: -5 });
+  assert.strictEqual(lo.t.maxAge, cfg.CFG.clamp.maxAge[0], 'fuori range basso → clamp');
+  const na = new Cell(0, 0, 'prey', { maxAge: NaN });
+  assert.ok(inRange(na, cfg.CFG.age.prey), 'NaN → default rand nel range: ' + na.t.maxAge);
+  for (const c of [def, prd, hi, lo, na]) c.destroy();
+});
+
+ok('#10: round-trip di persistenza di age/maxAge/ST.aged', () => {
+  clearWorld();
+  const c = new Cell(0, 0, 'prey');
+  c.t.maxAge = 250;
+  c.age = 42.5;
+  preyCells.push(c);
+  ST.aged = 7;
+  saveHandling();
+  preyCells.length = 0;                        // corrompiamo e ricarichiamo
+  assert.strictEqual(loadHandling(), true);
+  assert.strictEqual(preyCells.length, 1);
+  assert.ok(Math.abs(preyCells[0].age - 42.5) < 1e-12, 'age ripristinato: ' + preyCells[0].age);
+  assert.ok(Math.abs(preyCells[0].t.maxAge - 250) < 1e-12, 'maxAge (tratto) ripristinato');
+  assert.strictEqual(ST.aged, 7, 'ST.aged ripristinato');
+  clearWorld();
+});
+
 ok('branco: stessa seed = stessa run (determinismo con il branco attivo)', () => {
   const hash = () => {
     resetSim();
@@ -1249,24 +1339,26 @@ ok('pickPredTarget: a parità di distanza/vizini preferisce la preda più in bas
   // predatore su un'altura + due prede alla STESSA distanza (anello r=40),
   // entrambe più in basso del predatore: il bonus quota (dh × predElev) deve
   // spezzare il pareggio a favore della più bassa (il brute in discesa).
-  let P = null;
+  // Scansione robusta: la prima altura il cui anello ha dislivello >= 1.0 tra
+  // il punto più basso e il più alto — indipendente dalla posizione nel flusso
+  // RNG (qualsiasi cambio che consuma rng agli spawn sposta questa ricerca).
+  let P = null, ring = null;
+  const R = 40;
   for (let i = 0; i < 6000 && !P; i++) {
     const x = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.6, z = (cfg.rng() * 2 - 1) * cfg.WORLD * 0.6;
     const h = terrain.heightAt(x, z);
-    if (h > 8 && terrain.slopeAt(x, z) < 0.15) P = { x, z, h };
+    if (!(h > 8 && terrain.slopeAt(x, z) < 0.15)) continue;
+    const rr = [];
+    for (let a = 0; a < Math.PI * 2; a += 0.05) {
+      const xx = x + Math.cos(a) * R, zz = z + Math.sin(a) * R;
+      const hh = terrain.heightAt(xx, zz);
+      if (hh >= cfg.WATER_Y + 0.6 && hh < h - 1) rr.push({ x: xx, z: zz, h: hh });
+    }
+    rr.sort((a, b) => a.h - b.h);
+    if (rr.length >= 2 && rr[rr.length - 1].h - rr[0].h >= 1.0) { P = { x, z, h }; ring = rr; }
   }
-  assert.ok(P, 'serve un\'altura per il test');
-  const R = 40;
-  const ring = [];
-  for (let a = 0; a < Math.PI * 2; a += 0.05) {
-    const x = P.x + Math.cos(a) * R, z = P.z + Math.sin(a) * R;
-    const h = terrain.heightAt(x, z);
-    if (h >= cfg.WATER_Y + 0.6 && h < P.h - 1) ring.push({ x, z, h });
-  }
-  assert.ok(ring.length >= 2, 'punti sull\'anello sufficienti: ' + ring.length);
-  ring.sort((a, b) => a.h - b.h);
+  assert.ok(P, 'serve un\'altura con anello a dislivello >= 1.0');
   const lo = ring[0], hi = ring[ring.length - 1];
-  assert.ok(hi.h - lo.h >= 1.0, 'dislivello tra le due prede: ' + (hi.h - lo.h).toFixed(2));
   const pred = new Cell(P.x, P.z, 'pred', { speed: 1, size: 1, sense: R + 20, eff: 1, hue: 340, res: 0 });
   const pLo = new Cell(lo.x, lo.z, 'prey', { speed: 1, size: 1, sense: 40, eff: 1, hue: 160, res: 0 });
   const pHi = new Cell(hi.x, hi.z, 'prey', { speed: 1, size: 1, sense: 40, eff: 1, hue: 160, res: 0 });
@@ -1313,17 +1405,17 @@ ok('loadState su formato corrotto ritorna false senza lanciare', () => {
   globalThis.localStorage.removeItem('bioma3d.save.v1');
   assert.strictEqual(loadState(), false);
 });
-ok('save di un terreno precedente (senza v o v<6) viene scartato', () => {
+ok('save di una versione precedente (senza v o v<7) viene scartato', () => {
   saveState();
   const key = 'bioma3d.save.v1';
   const raw = JSON.parse(globalThis.localStorage.getItem(key));
-  assert.strictEqual(raw.v, 6, 'il save deve portare v:6');
+  assert.strictEqual(raw.v, 7, 'il save deve portare v:7');
   delete raw.v;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
   assert.strictEqual(loadState(), false, 'save senza v deve essere scartato (terreno vecchio)');
-  raw.v = 5;
+  raw.v = 6;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
-  assert.strictEqual(loadState(), false, 'save v5 deve essere scartato (terreno pre-issue #8ter)');
+  assert.strictEqual(loadState(), false, 'save v6 deve essere scartato (pre-issue #10: celle senza età)');
   globalThis.localStorage.removeItem(key);
 });
 ok('load scarta cibo/carcasse finite sott\'acqua nel terreno rigenerato (issue #8)', () => {
