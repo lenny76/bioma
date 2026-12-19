@@ -18,6 +18,13 @@ export const CFG = {
   // (pop predatore piu' densa, meno valanga di mortalita').
   decayPrey: 1.5, decayPred: 2.6, decayDec: 1.2, decayScav: 2.4,
   predCooldown: 9,   // #2: 14->9 (cap piu' alto, colonizzazione piu' rapida)
+  // #9: handling time (risposta funzionale di Type II) — dopo un'uccisione il
+  // predatore non caccia per predHandling secondi (vagola vicino al pasto):
+  // la kill rate resta limitata anche a prede fitte, cosi la crescita
+  // predatoria non schiaccia piu' la popolazione al cap. Campo transiente
+  // (Cell.handle, non persistito: nessun bump di versione save). Tuning
+  // conservativo: gate temp/check-balance.mjs.
+  predHandling: 8,
   predSplitEnergy: 220,   // #2: 300->220 (soglia divisione scalata col nuovo cap)
   // #2: foodEnergy 50->65 — introito prede per cella di cibo (+30%): alza la
   // capacita' di carico delle prede senza toccare la rete predatoria (preyEnergy

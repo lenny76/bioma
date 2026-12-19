@@ -144,6 +144,7 @@ export class Cell {
     this.dead = false;
     this.inf = 0;                           // secondi di infezione residui (0 = sano)
     this.cooldown = 0;
+    this.handle = 0;                        // #9: secondi di elaborazione del pasto (handling time, transiente)
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
                                             // 1 finché la prima mossa non è avvenuta
@@ -160,16 +161,24 @@ export class Cell {
     let chaseBoost = 1;                        // issue #8: boost discesa del predatore
     const S = this.t.sense;
     if (this.isPred) {
-      // branchio: non la preda più vicina ma quella con score minimo (distanza
-      // + vizini × predExpose): i margini del branco, non il centro
-      this._tgt = pickPredTarget(this);
-      if (this._tgt) {
-        ax += this._tgt.x - this.x; az += this._tgt.z - this.z;
-        // issue #8: vantaggio dell'alta quota nell'inseguimento — prey più in
-        // basso del predatore = boost di velocità proporzionale al dislivello
-        // (cap). Il predatore attacca in discesa, non in salita.
-        const dh = heightAt(this.x, this.z) - heightAt(this._tgt.x, this._tgt.z);
-        if (dh > 0) chaseBoost = 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
+      if (this.handle > 0) {
+        // #9: pasto in elaborazione (handling time) — non insegue: pianerebbe
+        // sulla preda ri-puntandoci a ogni tick. Vagola vicino al punto di
+        // caccia (direzione corrente + rumore), come le prede senza stimoli.
+        const h = this.heading + rand(-0.6, 0.6);
+        ax = Math.cos(h); az = Math.sin(h);
+      } else {
+        // branchio: non la preda più vicina ma quella con score minimo (distanza
+        // + vizini × predExpose): i margini del branco, non il centro
+        this._tgt = pickPredTarget(this);
+        if (this._tgt) {
+          ax += this._tgt.x - this.x; az += this._tgt.z - this.z;
+          // issue #8: vantaggio dell'alta quota nell'inseguimento — prey più in
+          // basso del predatore = boost di velocità proporzionale al dislivello
+          // (cap). Il predatore attacca in discesa, non in salita.
+          const dh = heightAt(this.x, this.z) - heightAt(this._tgt.x, this._tgt.z);
+          if (dh > 0) chaseBoost = 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
+        }
       }
       this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
     } else if (this.isDec || this.isScav) {
@@ -384,18 +393,23 @@ export class Cell {
       }
     }
     if (this.isPred) {
-      // cacca la preda più vicina entro r+rp
-      let best = null, bd = Infinity;
-      gridPrey.query(this.x, this.z, this.r + 3.0, p => {
-        if (p.dead) return;
-        const d = Math.hypot(p.x - this.x, p.z - this.z);
-        if (d < this.r + p.r && d < bd) { bd = d; best = p; }
-      });
-      if (best) {
-        best.dead = true;
-        this.energy += CFG.preyEnergy * this.t.eff;
-        ST.kills++;
-        pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue });
+      // cacca la preda più vicina entro r+rp — #9: bloccata durante l'elaborazione
+      // del pasto precedente (handling time): la kill rate resta limitata anche a
+      // prede fitte (risposta funzionale di Type II, stabilizzatore classico).
+      if (this.handle <= 0) {
+        let best = null, bd = Infinity;
+        gridPrey.query(this.x, this.z, this.r + 3.0, p => {
+          if (p.dead) return;
+          const d = Math.hypot(p.x - this.x, p.z - this.z);
+          if (d < this.r + p.r && d < bd) { bd = d; best = p; }
+        });
+        if (best) {
+          best.dead = true;
+          this.energy += CFG.preyEnergy * this.t.eff;
+          this.handle = CFG.predHandling;      // #9: pasto da elaborare prima di cacciare di nuovo
+          ST.kills++;
+          pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue });
+        }
       }
     }
     // Cap morbido: l'energia non supera mai la soglia di divisione; l'eccesso
@@ -403,8 +417,9 @@ export class Cell {
     // altrimenti il predatore accumula centinaia di punti sopra il massimo.
     const capE = this.isPred ? CFG.predSplitEnergy : this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy;
     if (this.energy > capE) this.energy = capE;
-    // Cooldown divisione
+    // Cooldown divisione + #9: countdown dell'elaborazione del pasto
     if (this.cooldown > 0) this.cooldown -= dt;
+    if (this.handle > 0) this.handle -= dt;
     const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy);
     if (this.energy >= splitThresh) this.divide();
     if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
@@ -413,8 +428,8 @@ export class Cell {
     const list = this.isPred ? predCells : this.isScav ? scavCells : this.isDec ? decCells : preyCells;
     const cap = this.isPred ? MAX_PRED : this.isScav ? MAX_SCav : this.isDec ? MAX_DEC : MAX_PREY;
     if (list.length >= cap) { this.energy *= 0.995; return; }
-    // i predatori hanno un cooldown tra divisioni: la dinamica, non il cap,
-    // bilancia l'ecosistema (vedi TODO item 1)
+    // i predatori hanno un cooldown tra divisioni + handling time (#9): la
+    // dinamica, non il cap, bilancia l'ecosistema
     if (this.isPred) {
       if (this.cooldown > 0) { this.energy *= 0.995; return; }
       this.cooldown = CFG.predCooldown;

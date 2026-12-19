@@ -339,6 +339,7 @@ function renderCellPanel() {
     '<div class="row"><span>🛡 resistenza</span><b>' + (c.t.res || 0).toFixed(2) +
     ' <span style="color:#5d8f88">(×' + infectChanceFor(c.t.res).toFixed(3) + '/vicino)</span></b></div>' +
     (c.inf > 0 ? '<div class="row"><span>🦠 stato</span><b style="color:#8aff4a">infetta</b></div>' : '') +
+    (c.handle > 0 ? '<div class="row"><span>🍖 stato</span><b style="color:#e8a33a">in elaborazione ' + c.handle.toFixed(1) + 's</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
     '✕ o ESC per chiudere</div>';

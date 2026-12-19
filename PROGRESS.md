@@ -1332,3 +1332,39 @@ check-solo parte C (dist/bioma.html). Le soglie bande di check-terrain
 (piana<5/collina 5-15/monte≥15) restano invariate: etichette informative
 comparabili tra versioni di terreno; la morfologia nuova la misura
 probe-mount.mjs.
+
+## Issue #9 — Handling time: il predatore elabora il pasto (FATTO 2026-12-19)
+
+Contesto: con risposta funzionale di Type I (kill rate illimitata a prede
+fitte) i predatori restavano **inchiodati al cap MAX_PRED=140** in 6-9/14
+campioni di balance (solo info, ma sintomo: la crescita predatoria
+schiacciava il cap e la popolazione crollava dopo l'overshoot). Lo
+stabilizzatore classico della letteratura è l'**handling time** (Hassell-
+Varley / Type II): dopo un'uccisione il predatore impiega un tempo fisso a
+"processare" il pasto e non caccia durante quella finestra.
+
+**Modifiche (`js/config.js`, `js/entities.js`, `js/ui.js`):**
+- `CFG.predHandling: 8` — secondi di elaborazione dopo ogni uccisione
+  (accanto a `predCooldown: 9`: i due timer sommano ~17s fra un kill e
+  l'altro, la kill rate resta limitata anche a prede fitte).
+- `Cell.handle` (transiente, **non serializzato** → nessun bump save):
+  dopo un kill `handle = predHandling`, decrementato in `tick()` accanto al
+  cooldown di divisione; l'uccisione è gated da `handle <= 0`.
+- Durante l'elaborazione il predatore **non insegue** (pianerebbe sulla
+  preda ri-puntandoci a ogni tick): vagola vicino al punto di caccia
+  (direzione corrente + rumore `rand(-0.6, 0.6)`), come le prede senza
+  stimoli. L'energia vinta al kill resta invariata.
+- Pannello cellula: riga 🍖 "in elaborazione Xs" mentre `handle > 0`.
+- 4 nuovi test smoke deterministici (finestra + immunità della preda
+  successiva, decremento per tick, wander in elaborazione, transientezza
+  del campo nel round-trip save) → **98/98**.
+
+**Misurazioni** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): gate
+**OK su tutti e 6** — prede min 660-1632 su cap 2000 (mai <10), predatori
+min 15 mai zero, necrofagi min 2-3, **a cap 0/14** (prima 6-9/14: i
+predatori non toccano più il cap). Sonda traiettoria
+(`temp/probe-pred9.mjs`, seed 1 e 7): predatori 15-25 con mediana 16-17 —
+stanziano attorno alla valvola d'immigrazione (`respawnPredBelow: 16`),
+non sono congelati: 27-73 kill/min continuativi, oscillazione transitoria
+(1/14 campioni sotto 16). La pressione predatoria ora è limitata dalla
+dinamica, non dal cap: ecosystem vivo e stabile, prede mai sopraffitte.
