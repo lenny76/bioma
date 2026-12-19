@@ -5,6 +5,8 @@ import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, spa
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { pushFx } from './fx.js';
 import { resetEvolution } from './evolve.js';
+import { chronLog, chronSeason, chronSpecies, chronWeatherStart, chronWeatherEnd,
+  chronFireStart, chronFireEnd, chronOutbreak, chronReset } from './chronicle.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
@@ -23,13 +25,14 @@ export function startStorm(type) {
   const t = type || pickWeatherType();
   ST.storm = { type: t, t: 0, dur: rand(CFG.weather.min, CFG.weather.max), wind: rand(0, TAU) };
   ST.storms++;
+  chronWeatherStart(t);              // cronaca: evento degno di nota
 }
 function updateWeather(dt) {
   const s = ST.storm;
   if (s) {
     s.t += dt;
     if (s.type === 'storm' || s.type === 'rain') s.wind += dt * 0.3;
-    if (s.t >= s.dur) ST.storm = null;
+    if (s.t >= s.dur) { chronWeatherEnd(s.type); ST.storm = null; }
   } else if (rng() < CFG.weather.chance * dt) {
     startStorm();
   }
@@ -44,6 +47,7 @@ export function startFire() {
   const p = spawnOnLand();
   ST.fire = { x: p.x, z: p.z, r: CFG.fire.radius, t: 0, dur: rand(CFG.fire.min, CFG.fire.max) };
   ST.fires++;
+  chronFireStart();
 }
 function fireChanceNow() {
   let c = CFG.fire.chance;
@@ -56,7 +60,7 @@ function updateFire(dt) {
   const f = ST.fire;
   if (f) {
     f.t += dt;
-    if (f.t >= f.dur) ST.fire = null;
+    if (f.t >= f.dur) { chronFireEnd(); ST.fire = null; }
   } else if (rng() < fireChanceNow() * dt) {
     startFire();
   }
@@ -113,6 +117,7 @@ export function startOutbreak() {
   };
   infectNear(preyCells);
   infectNear(predCells);
+  chronOutbreak();
 }
 function diseaseChanceNow() {
   let c = CFG.disease.chance;
@@ -133,6 +138,7 @@ export function updateSeason() {
   const frac = yearT - Math.floor(yearT);
   const transStart = 1 - 6 / SEASON_LEN;
   if (idx !== ST.seasonIdx || (frac > transStart && ST.seasonBlend < 1)) {
+    if (idx !== ST.seasonIdx) chronSeason(idx);   // cronaca: cambio di stagione
     ST.seasonIdx = idx;
     ST.seasonBlend = frac > transStart ? clamp((frac - transStart) / (1 - transStart), 0, 1) : 1;
   }
@@ -221,6 +227,8 @@ export function sim(dt) {
   // medie tratti ogni ~1s di simulazione
   avgAcc += dt;
   if (avgAcc >= 1) { avgAcc = 0; updateAverages(); }
+  // cronaca: estinzioni/ritorni delle specie (transizioni, non conteggi)
+  chronSpecies({ prey: preyCells.length, pred: predCells.length, dec: decCells.length, scav: scavCells.length });
 }
 
 /* reset centralizzato: stato iniziale + risemina con il seed corrente.
@@ -236,6 +244,8 @@ export function resetSim() {
                              // altrimenti il seed mostrato non riproduce la run
   avgAcc = 0;
   resetEvolution();          // issue #7: la dashboard evolativa riparte pulita
+  chronReset();              // cronaca effimera: il registro riparte con il mondo
   seed();                    // clearWorld + spawn iniziali (azzera contatori e popHistory)
   updateAverages();
+  chronLog('🌍', 'Nuovo mondo — seed #' + ST.seed);
 }

@@ -15,6 +15,7 @@ import { resetSim } from '../js/sim.js';
 import { applyCommand, runSimTicks } from '../js/host.js';
 import { initTerrain } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
+import { chronAll, chronVersion } from '../js/chronicle.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
 const projRoot = path.dirname(here);                          // root del progetto
@@ -101,9 +102,14 @@ function loadDisk() {
 }
 
 /* ---------- snapshot per i client ---------- */
-function snapshot() {
+// cronaca: anello effimero allegato allo snapshot SOLO quando cambia (version)
+// o su richiesta (primo client: snapshot(true)) — ~5KB al cambio, non a 10Hz.
+let chronSentVer = -1;
+function snapshot(full = false) {
   const fx = fxQueue.splice(0, fxQueue.length);   // eventi visivi prodotti dall'ultimo tick
   const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t });
+  const withChron = full || chronVersion() !== chronSentVer;
+  if (withChron) chronSentVer = chronVersion();
   return {
     st: {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
@@ -120,6 +126,7 @@ function snapshot() {
     food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
     carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
     fx,
+    ...(withChron ? { chron: chronAll() } : {}),
   };
 }
 const wss = new WebSocketServer({ noServer: true });
@@ -196,7 +203,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 wss.on('connection', ws => {
-  try { ws.send(JSON.stringify(snapshot())); } catch {}
+  try { ws.send(JSON.stringify(snapshot(true))); } catch {}   // full: il nuovo client riceve l'anello cronaca
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     handleCommand(m);

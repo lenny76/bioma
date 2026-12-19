@@ -10,6 +10,7 @@ import { applyCommand, runSimTicks } from './host.js';
 import { hasSaved, loadState, saveState } from './persistence.js';
 import { seed } from './entities.js';
 import { resetSim } from './sim.js';
+import { chronReplace } from './chronicle.js';
 import { setSeed, getSeed, urlSeed } from './config.js';
 
 export let connected = false;
@@ -145,6 +146,8 @@ function applySnapshot(d) {
   ST.fire = (st.fire && isFinite(st.fire.t) && isFinite(st.fire.x)) ? { ...st.fire } : null;
   ST.saved = !!st.saved;
   if (d.avg) ST.avg = d.avg;
+  // cronaca effimera: il server è autorevole, l'anello viaggia solo quando cambia
+  if (Array.isArray(d.chron)) chronReplace(d.chron);
 
   reconcileCells(d.prey || [], preyCells, maps.prey);
   reconcileCells(d.pred || [], predCells, maps.pred);

@@ -100,7 +100,9 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 
 ## Features
 
-- Terreno procedurale con 3 fiumi scolpiti, mare, vegetazione, rocce
+- Terreno procedurale con 3 fiumi scolpiti, mare e vegetazione su 9 categorie
+  (pini, massi, cespugli, erba, fiori, ceppi, affioramenti, canne, salici —
+  js/veg.js: stesso seed = stesso paesaggio, tinte stagionali)
 - Ciclo giorno/notte (80s): stelle, bioluminescenza notturna, tramonto
 - 4 stagioni (70s ciascuna) con palette, carestia invernale, crescita autunnale
 - Catena alimentare: prede -> predatori -> decompositori
@@ -128,6 +130,12 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
   fisso (= clamp di mutazione, grafici confrontabili nel tempo e tra run),
   istogramma della popolazione attuale, n/quantili/media e trend di selezione
   Δp50. Storico effimero (~4 min, non persistito), azzerato al cambio di mondo
+- **Cronaca del bioma** (pulsante 📜 o tasto C): registro effimero degli eventi
+  degni di nota (meteo, fuochi, epidemie, stagioni, estinzioni/ritorni delle
+  specie) con l'ora di gioco + record cumulativi in testa; gli eventi major
+  (fuoco, epidemia, estinzione) salgono anche come toast. In modalità rete
+  l'anello viaggia nello snapshot solo quando cambia (server autorevole) e non
+  viene persistito (js/chronicle.js)
 - **Griglia spaziale** (js/grid.js): query di prossimita' O(1) ammortizzata
   invece di loop O(n) per ogni cellula
 - **RNG deterministico** seedato (mulberry32 in config.js): stesso seed = stessa
@@ -156,12 +164,13 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 |---|---|
 | Trascina / rotella | orbita / zoom |
 | Click cellula | apre il pannello info a lato |
-| ESC | chiude il pannello info / la scheda zona / la dashboard / la guida |
+| ESC | chiude il pannello info / la scheda zona / la dashboard / la cronaca / la guida |
 | Spazio | pausa |
 | F | camera-follow |
 | S | forza una tempesta |
 | H | guida/help |
 | E | dashboard evolativa (📈) |
+| C | cronaca del bioma (📜) |
 | ☰ Comandi (solo mobile) | apre/chiude la foglia dei comandi (griglia con etichette) |
 | ⛈ / 🔴 / ☄ / ↺ | tempesta / +predatore / pioggia cibo / reset |
 | 🦠 | focolaio (epidemia: contagio tra prede e predatori) |

@@ -9,6 +9,7 @@ import { gridCycle } from './gridinspect.js';
 import { send, connected, solo } from './net.js';
 import { infectChanceFor } from './entities.js';
 import { EVOLVE_SPECIES, EVOLVE_TRAITS, traitRange, traitStats, traitTrend, histogram, evolveHistory } from './evolve.js';
+import { chronAll, chronVersion, chronArrived } from './chronicle.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 
@@ -84,6 +85,7 @@ export function updateHUD() {
   if (panelCell && now - panelAcc >= 250) { panelAcc = now; renderCellPanel(); }
   // dashboard evolativa: ridisegno live ~4/s finché è aperta (dati a 1 Hz)
   if (evolveOpen && now - evolvePanelAcc >= 250) { evolvePanelAcc = now; drawEvolve(); }
+  updateChron();   // toast major + lista del pannello (se aperto)
 }
 let histLast = 0;
 let sparkLen = -1;   // -1: al primo frame disegna comunque (canvas vuoto, come prima)
@@ -126,6 +128,62 @@ export function toast(msg, ms = 1800) {
   t.classList.add('show');
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- cronaca del bioma (📜 / tasto C) ----------
+   Pannello in basso a sinistra: record cumulativi + registro eventi (ultimo
+   sopra). Toast separati per gli eventi major (fuoco, epidemia, estinzione):
+   il toast di feedback (#toast) è a vocazione singola, qui la pila serve. */
+let chronOpen = false;
+let chronSeenVer = -1;     // ridisegno la lista solo quando l'anello cambia
+let chronLastId = 0;       // ultima voce "vista": i toast sono solo per le più nuove
+let chronInit = false;     // primo payload di rete = storia, nessun toast
+export function toggleChron() {
+  chronOpen = !chronOpen;
+  $('chronpanel').classList.toggle('show', chronOpen);
+  $('btn-chron').classList.toggle('active', chronOpen);
+  if (chronOpen) { chronSeenVer = -1; updateChron(); }
+}
+export function closeChron() {
+  if (!chronOpen) return;
+  chronOpen = false;
+  $('chronpanel').classList.remove('show');
+  $('btn-chron').classList.remove('active');
+}
+/* timestamp di gioco: giorno + orologio (stesso offset del clock HUD) */
+function chronStamp(t) {
+  const day = Math.floor(t / DAY_LEN) + 1;
+  const hh = (((t / DAY_LEN) % 1) * 24 + 6) % 24;
+  return 'g' + day + ' ' + String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
+}
+function chronToast(e) {
+  const box = $('chrontoasts');
+  const d = document.createElement('div');
+  d.className = 'ct';
+  d.textContent = e.icon + ' ' + e.text;
+  box.appendChild(d);
+  while (box.children.length > 3) box.firstChild.remove();
+  requestAnimationFrame(() => d.classList.add('show'));
+  setTimeout(() => { d.classList.remove('show'); setTimeout(() => d.remove(), 300); }, 4200);
+}
+export function updateChron() {
+  const ring = chronAll();
+  // toast: primo payload di rete adottato in silenzio (storia); in solo il
+  // registro parte vuoto e ogni voce major successiva sale a toast
+  if (!chronInit && chronArrived()) { chronInit = true; chronLastId = ring.length ? ring[ring.length - 1].id : 0; }
+  for (const e of ring) if (e.id > chronLastId) { chronLastId = e.id; if (e.major) chronToast(e); }
+  if (!chronOpen) return;
+  const v = chronVersion();
+  if (v === chronSeenVer) return;
+  chronSeenVer = v;
+  $('chron-records').textContent = '⛈ ' + ST.storms + ' · 🔥 ' + ST.fires +
+    ' · 🧬 gen ' + ST.generation + ' · 🧪 ' + ST.mutations;
+  let html = '';
+  for (let i = ring.length - 1; i >= 0; i--) {
+    const e = ring[i];
+    html += '<div class="ce' + (e.major ? ' major' : '') + '"><b>' + chronStamp(e.t) + '</b><span>' + e.icon + ' ' + e.text + '</span></div>';
+  }
+  $('chron-list').innerHTML = html || '<div class="ce"><b>—</b><span>niente di registrato ancora</span></div>';
 }
 
 /* ---------- velocità: slider + preset sincronizzati ---------- */
@@ -550,6 +608,8 @@ export function wireUI() {
      cambio, niente listener per bottone) */
   $('btn-evolve').onclick = toggleEvolve;
   $('evolvepanel-close').onclick = closeEvolve;
+  $('btn-chron').onclick = toggleChron;
+  $('chronpanel-close').onclick = closeChron;
   /* menu comandi mobile: pill ☰ apre/chiude la foglia; dopo il tap su un'azione
      la foglia si chiude da sola (è un menu, non una toolbar) — lo slider no */
   $('btn-menu').onclick = () => $('bottombar').classList.toggle('menu-open');
@@ -623,6 +683,7 @@ export function wireUI() {
       if (panelCell) closeCellPanel();               // chiude il pannello info cellula
       else if (panelZone) closeZonePanel();          // o la scheda ispezione terreno
       else if (evolveOpen) closeEvolve();            // o la dashboard evolativa
+      else if (chronOpen) closeChron();              // o la cronaca
       else if ($('bottombar').classList.contains('menu-open')) $('bottombar').classList.remove('menu-open');  // o il menu mobile
       else $('overlay').classList.remove('show');    // o la guida
     }
@@ -631,5 +692,6 @@ export function wireUI() {
     else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
     else if (e.code === 'KeyG') cycleGrid();
     else if (e.code === 'KeyE') toggleEvolve();
+    else if (e.code === 'KeyC') toggleChron();
   });
 }

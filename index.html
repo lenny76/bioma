@@ -74,7 +74,18 @@
   <canvas id="evolve-hist" width="256" height="54"></canvas>
   <div id="evolve-info"></div>
 </div>
+<div id="chronpanel">
+  <div id="chronpanel-head">
+    <span>📜 Cronaca del bioma</span>
+    <button id="chronpanel-close" title="chiudi (ESC)">✕</button>
+  </div>
+  <div id="chron-records" title="record cumulativi del mondo"></div>
+  <div id="chron-list"></div>
+  <div class="note">registro effimero: non viene salvato con il mondo</div>
+</div>
+
 <div id="toast"></div>
+<div id="chrontoasts"></div>
 
 <div id="bottombar">
   <div id="hint">trascina per ruotare · pizzica o rotella per zoom · due dita = pan</div>
@@ -96,6 +107,7 @@
   <button id="btn-follow">🎥 Segui</button>
   <button id="btn-grid" title="Modalità griglia d'ispezione (G): colora le caselle del terreno per umidità, quota, cibo">🗺 Griglia</button>
   <button id="btn-evolve" title="Dashboard evolativa (E): distribuzioni dei tratti nel tempo per specie">📈 Evoluzione</button>
+  <button id="btn-chron" title="Cronaca del bioma (C): eventi e record del mondo">📜 Cronaca</button>
   <button id="btn-save">💾 Salva</button>
   <button id="btn-load">📂 Carica</button>
   <button id="btn-reset" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
@@ -116,8 +128,9 @@
     <p><b class="c-storm">🔥 Fuochi</b> — disturbi localizzati (più probabili in estate e durante la siccità): bruciano energia e cibo nel raggio; le celle più deboli muoiono e lasciano carcasse per i decompositori. Si può forzare con il pulsante 🔥.</p>
     <p><b class="c-sick">🦠 Malattie</b> — i focolai infettano prede e predatori in un punto; poi il contagio passa ai vicini entro il senso. Il malato consuma energia più in fretta e si muove piano: a fine infezione guarisce se ha energia, altrimenti muore (la carcassa va ai decompositori). Più probabili in estate e durante siccità/ondata. Pulsante 🦠 per forzarne uno. Ogni cellula porta una <b>resistenza</b> ereditabile (🛡 nel pannello cellula): riduce il rischio di contagio ma costa energia — senza epidemie la selezione la sfavorisce, dopo un focolaio la premia.</p>
     <p><b>📈 Evoluzione</b> — la dashboard (tasto <b>E</b> o pulsante 📈) mostra le distribuzioni dei tratti nel tempo: banda p25–p75 + mediana per specie e tratto, istogramma della popolazione attuale e trend di selezione. Lo storico è effimero (~4 minuti) e si azzera a ogni mondo nuovo.</p>
+    <p><b>📜 Cronaca</b> — il registro del mondo (tasto <b>C</b> o pulsante 📜): meteo, fuochi, epidemie, stagioni ed estinzioni con l'ora di gioco; gli eventi importanti salgono anche come notifica in alto. In testa al pannello, i record cumulativi (tempeste, fuochi, generazioni, mutazioni). Il registro è effimero: non viene salvato con il mondo.</p>
   </div>
-  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in alto a sinistra, sotto il titolo</p>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>C</b> per la cronaca (📜 eventi e record del mondo) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in alto a sinistra, sotto il titolo</p>
   <button id="btn-close-help">✕ Chiudi</button>
   </div>
 </div>

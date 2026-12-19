@@ -934,3 +934,33 @@ agganciati al fiume, ceppi vicino ai pini madre, diversità per seed) ·
 `temp/check-veg.mjs` **27/27** su server e solo (conteggi InstancedMesh via
 traversal, scheda zona con sottobosco, zero errori JS) · `npm run build` verde
 · screenshot `temp/veg-overview.png`, `temp/veg-river*.png`, `temp/veg-zone.png`.
+
+## Cronaca del bioma — registro eventi + record (FATTO 2026-12-19)
+
+Il mondo racconta sé stesso: eventi degni di nota finiscono in un registro
+consultabile, invece di vivere solo nei contatori HUD.
+
+- **`js/chronicle.js`** (nuovo, headless puro): ring effimero (`CHRON_CAP` 80,
+  id monotoni, `version` per il dirty tracking) con `chronLog/chronAll/
+  chronReplace/chronReset` + watch delle specie (transizioni >0↔0:
+  estinzione major, ritorno). Log da `sim.js`: inizio/fine di ogni evento
+  meteo, fuoco (major), epidemia (major), cambio di stagione, watch specie;
+  `resetSim()` azzera l'anello e registra «Nuovo mondo — seed #N».
+- **Trasporto in modalità rete**: il server allega l'anello allo snapshot
+  **solo quando cambia** (version ≠ sentVer; ~5KB al cambio, non a 10Hz) o
+  al primo client connesso (`snapshot(true)`); il client lo adotta con
+  `chronReplace` in `net.js applySnapshot`. Il primo payload di rete è
+  *storia* per la UI (nessun toast a raffica); i payload successivi sono live.
+- **UI**: pannello 📜 in basso a sinistra (pulsante o tasto **C**, ESC chiude):
+  record cumulativi in testa (⛈ tempeste · 🔥 fuochi · 🧬 generazioni · 🧪
+  mutazioni) + lista dall'ultimo evento sopra, con timestamp di gioco
+  (stesso clock dell'HUD). Toast dedicati (`#chrontoasts`, pila max 3) per gli
+  eventi major — il `#toast` esistente è a vocazione singola (save/load).
+- **Effimero per scelta**: l'anello non entra in `serialize()` → il save resta
+  v3, nessun bump di versione (compat di default: campo assente = registro vuoto).
+
+**Verifiche:** smoke **67/67** (sezione 4e: id monotoni/major, ring cap +
+copia, replace di rete, watch specie senza doppioni, meteo/fuoco/stagioni in
+sim, reset) · `temp/check-chronicle.mjs` **14/14** su server e solo (pannello,
+trasporto snapshot, toast major, record, C/ESC) · `npm run build` verde ·
+screenshot `temp/chron-panel.png`, `temp/chron-toast.png`.
