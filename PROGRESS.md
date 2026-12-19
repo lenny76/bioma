@@ -1240,3 +1240,26 @@ separato con check terreno); bersagli predatori sotto il predatore 49–50% ·
 browser: check-veg **27/27** + check-solo **11/11** +
 check-seed-reset **12/12** (save v5 su disco) + check-server boot OK · build
 vite + single-file OK (873 kB).
+
+**Follow-up neve+accent (feedback live: "la neve dov'è? dovrebbe essere sulle
+montagne"):** lo screenshot era del vecchio build v12.11 (pre-#8bis); il live
+serve i sorgenti di main, quindi dopo il push di d493289 (deploy 12:42Z) il
+live è v13.21 — basta un refresh. Due cose emerse verificando con il nuovo
+harness `temp/check-snow.mjs` (**10/10**: camera sulla cima per stagione +
+assert numerico sui vertici del terreno + viste valle, screenshot
+`temp/snow-*.png`):
+- **Bug accent autunno**: il lerp ruggine delle chiazze stagionali tingeva ANCHE
+  i cappucci di neve (45% dei vertici sopra la linea mezzo ruggine). Fix in
+  `js/scene.js`: il lerp dell'accent decade col peso della neve
+  (`(1 - snowFrac(h, line))`, snowFrac = rampa 2.5u sopra la linea) — la neve
+  resta bianca in ogni stagione, l'accent resta su erba/roccia. Assert: tutti i
+  vertici sopra line+2.5 bianchi in tutte e 4 le stagioni (colori in linear
+  space: neve 0xdfe8ee ≈ 0.74/0.81/0.86, non sRGB!).
+- **Trabocchetto harness**: `server/index.js` serve `dist/` se buildato
+  (`staticBase()`), quindi i check headless testavano il bundle vecchio fino al
+  rebuild — **rilasciare `npm run build` prima dei browser check** (il live non
+  è toccato: Pages serve i sorgenti).
+Neve per stagione (linea → bianco pieno a +2.5u): primavera 12→14.5u, estate
+16→18.5u, autunno 10→12.5u, inverno 6→8.5u; cime 35-44u → cappucci in ogni
+stagione, d'inverno imbiancano anche le colline (verificato: 1633/1057/1847/
+2315 vertici campione bianchi 100%).

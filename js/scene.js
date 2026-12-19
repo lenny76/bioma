@@ -190,15 +190,19 @@ function seasonPalette(h, s, m = 1) {
   return tmpA.set(s.rock).lerp(tmpB.set(s.snow), clamp((h - (s.snowLine ?? 7)) / 2.5, 0, 1));
 }
 const tmpD = new THREE.Color();
+/* l'accent stagionale (chiazze autunno) tinge erba e roccia, NON i cappucci di
+   neve: il lerp decade con il peso della neve (linea+2.5u), così la neve resta
+   bianca in ogni stagione (issue #8bis: "la neve dovrebbe essere sulle montagne") */
+const snowFrac = (h, line) => clamp((h - (line ?? 7)) / 2.5, 0, 1);
 function refreshTerrain(sA, sB, t) {
   const col = terrainGeo.attributes.color;
   for (let i = 0; i < tPos.count; i++) {
     const h = tHeights[i], gate = tHash[i], m = tMoist[i];
     seasonPalette(h, sA, m); tmpD.copy(tmpA);
-    if (sA.accent && gate > (sA.accentGate ?? 0)) tmpD.lerp(tmpB.set(sA.accent), sA.accentAmt ?? 0.4);
+    if (sA.accent && gate > (sA.accentGate ?? 0)) tmpD.lerp(tmpB.set(sA.accent), (sA.accentAmt ?? 0.4) * (1 - snowFrac(h, sA.snowLine)));
     if (t > 0) {
       seasonPalette(h, sB, m); tmpC.copy(tmpA);
-      if (sB.accent && gate > (sB.accentGate ?? 0)) tmpC.lerp(tmpB.set(sB.accent), sB.accentAmt ?? 0.4);
+      if (sB.accent && gate > (sB.accentGate ?? 0)) tmpC.lerp(tmpB.set(sB.accent), (sB.accentAmt ?? 0.4) * (1 - snowFrac(h, sB.snowLine)));
       tmpD.lerp(tmpC, t);
     }
     col.setXYZ(i, tmpD.r, tmpD.g, tmpD.b);
