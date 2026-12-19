@@ -201,13 +201,17 @@ export const CFG = {
   },
 };
 // base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
-// non ripingendo l'isola; snowLine abbassa la neve (solo inverno).
+// non ripingendo l'isola.
+// snowLine (issue #8bis, SOLO visiva — palette scene.js; la neve sta sopra la
+// linea + 2.5u di rampa): con le cime a 35-44u il vecchio default 7 imbiancava
+// metà isola tutto l'anno. Ciclo stagionale del bianco: estate 16 (solo le
+// cime), autunno 10, inverno 6 (tutte le alture) — la neve scende d'inverno.
 // migr (issue #8): coef. di migrazione stagionale in quota delle PREDE —
 // estate + (salgono), inverno − (scendono); forza = ∇h × migr × CFG.terrain.migrK.
 export const SEASONS = [
-  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 0 },
-  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 1 },
-  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0, migr: 0 },
+  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 0, snowLine: 12 },
+  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 1, snowLine: 16 },
+  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0, migr: 0, snowLine: 10 },
   { name: '❄️ Inverno',   grass: 0xa9b6ae, grass2: 0x93a39b, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, accent: 0xeef4f8, accentGate: 0.6, accentAmt: 0.6, snowLine: 6, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25, migr: -1 },
 ];
 

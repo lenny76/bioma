@@ -1174,3 +1174,69 @@ muoiono lì; candidato a fix separato) ·
 browser: check-veg **27/27** + check-solo **11/11** + check-seed-reset **12/12**
 (save v4 su disco, ?seed= solo al primo avvio) + check-server boot OK (zero
 errori JS), build vite + single-file OK.
+
+## Issue #8bis — Scala visiva: il relief domina la vegetazione (FATTO 2026-12-19)
+
+Feedback sul sito live: "il dislivello delle montagne o colline è veramente
+pochissimo, gli alberi sono più alti" + la domanda: "perché non usi proporzioni
+come nel mondo reale? Le celle potrebbero essere grandi come uomini".
+
+**Perché le proporzioni reali pure non stanno in piedi:** la simulazione è un
+time-lapse (giorno 80s, stagione 70s, celle a 24–44 u/s). Se cella ≈ umano
+(2u ≈ 1,8m → 1u ≈ 0,9m): i pini 14–25u sarebbero realistici (13–22m ✓), ma le
+colline 4–7u diventerebbero 3,5–6m, le cime 22u → 20m, le velocità 22–40 m/s e
+il mondo 3400u → 3km — una montagna vera da 1000m occuperebbe 1/3 del mondo.
+Allargare il mondo ×10 farebbe esplodere la griglia heightmap precalcolata
+(memoria ×100) e invaliderebbe tutto il tuning spaziale (crowd r=60, sense ~50,
+fuoco r=60, camera). Decisione: scala da caricatura (celle ~4–5u, velocità e
+tuning intatti) ma relief scalato perché DOMINI la vegetazione — la gerarchia
+interna che mancava.
+
+**Modifiche:**
+- **Terreno** (`js/terrain.js`, costanti di generazione): H_HILL 8.5→10.5,
+  H_LIFT 3.8→4.8, M_BASE 4.5→12, M_RIDGE 7.5→24 (×~2,5–3).
+- **Pini** (`js/veg.js`): scala 0.8–1.4 → 0.55–0.8 → altezza al suolo 14–25u →
+  **~10–14u** (stesso consumo RNG: posizioni invariate). Filtri di piazzamento
+  invariati (h 0.3–6: linea degli alberi ai piedi delle colline; massi/
+  affioramenti h ≥ 4.5 ora coprono davvero le alture).
+- **SnowLine stagionale** (`js/config.js`, SOLO visiva — palette scene.js):
+  primavera 12, estate 16, autunno 10, inverno 6 (prima: default 7 tranne
+  inverno). Con cime 35–44u il vecchio default imbiancava metà isola tutto
+  l'anno; ora d'estate la neve sta solo sulle cime e d'inverno scende su tutte
+  le alture (le prede in inverno scendono visivamente sotto la neve).
+- **Persistenza save v 4→5**: la forma del terreno è cambiata → i save vecchi
+  starebbero sul mondo sbagliato (stesso scarto del v3→v4: `loadDisk` server +
+  `loadState` localStorage rifiutano v ≠ 5 → mondo nuovo).
+- **Smoke**: scansione del test coesione branco ±400→±1200 (col terreno più alto
+  il centro del seed 4242 è tutto in colline: ±400 non bastava a trovare una
+  griglia 3×3 PIANA, slopeAt ≤ 0.10).
+
+**Gerarchia ottenuta** (misurata, `temp/check-terrain.mjs`, seed 1 5 7 42 5 99
+256 4242): celle ~4–5u < pini ~10–14u < colline ~8–15u < cime **35,4–44,1u**
+(3–4× i pini). p95−p5 land **20,0–28,0u** (prima 9,8–13,4); pendenze p95
+0,249–0,293 (max 0,59–0,80); steep (>0.35) 0,9–2,3% della terra (i nuclei
+montani sono ostacolo, i valichi restano aperti); connettività 98,8–99,9%
+(nessun enclave); 3 fiumi/seed con sorgenti a **18,7–35,5u** (prima 5,8–15,3).
+`steep: 0.35` e `spawnSlopeMax: 0.30` invariati: la distribuzione delle
+pendenze blocca ancora ~1–2% della terra.
+
+**Verifiche:** smoke **94/94** (test v5 aggiornato, scansione branco allargata) ·
+balance default **OK su 1 7 42** (prede min 1321/645/753 su cap 2000 — più alte
+di prima, pred min 50/64/65 più stabili del 15–62 precedente, scav min 2/2/3,
+zero prede < 10) · gate robustezza **OK su 1 5 7 42 99 256** (prede min
+581–1592 su cap 2000, pred min 16–65 mai zero, scav min 1–3, zero prede < 10;
+malati max ~1910 e a cap 6–9/14 solo come info) · misurazioni comportamentali
+**OK su 1 7 42** (`temp/check-terrain-behavior.mjs`, terreno #8bis): drift di
+migrazione Δ(inverno−estate) tutte le prede **−7,04/−5,28/−4,89u** vs controllo
++0,41/−0,85/−0,20 — più forte di prima (−3,29/−2,20/−2,62) perché i gradienti
+sono più ripidi: le prede salgono a 8,6–12,5u d'estate e scendono a 3,3–5,5u
+d'inverno (la coorte piccola è rumorosa, solo informativa); chaseBoost su preda
+stazionaria: ticks-to-kill on **128,0–128,4** vs off **132,5–132,6** (12/12
+coppie su tutti i seed); salita: mul medio 0,759–0,794 con ratio misurato/atteso
+**1,000** (move() applica la formula alla lettera); celle su versati 0–20/300
+campioni e leak in acqua 90–217/300: stesso residuo noto dei child di `divide()`
+(±2u senza check terreno — ora atterrano anche sui versati; candidato a fix
+separato con check terreno); bersagli predatori sotto il predatore 49–50% ·
+browser: check-veg **27/27** + check-solo **11/11** +
+check-seed-reset **12/12** (save v5 su disco) + check-server boot OK · build
+vite + single-file OK (873 kB).

@@ -338,7 +338,8 @@ function buildVegetation() {
   vegGrass.length = 0; vegFlowers.length = 0; vegReeds.length = 0; vegWillows.length = 0;
   let i = 0;
   // pini: base del tronco a terra (centro h + 3.3s = metà altezza 6.6/2),
-  // chioma h + 10.8s → vertice h+17.55s → altezza al suolo 14-25u (vs celle 5-7u)
+  // chioma h + 10.8s → vertice h+17.55s → altezza al suolo ~10-14u (issue
+  // #8bis: s = 0.55-0.8 in veg.js; le colline/montagne devono dominarli)
   for (const t of plan.trees) {
     const h = heightAt(t.x, t.z);
     dummy.position.set(t.x, h + 3.3 * t.s, t.z);

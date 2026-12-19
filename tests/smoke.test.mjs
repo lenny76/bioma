@@ -886,8 +886,10 @@ ok('branco: la coesione contrae il gruppo (griglia 3x3 su terra ferma e PIANA)',
   const OK = (x, z) => terrain.heightAt(x, z) >= cfg.WATER_Y + 0.8 && !terrain.nearRiver(x, z, 5)
     && terrain.slopeAt(x, z) <= 0.10;
   let cx = 0, cz = 0, found = false;
-  for (let x = -400; x <= 400 && !found; x += 50) {
-    for (let z = -400; z <= 400 && !found; z += 50) {
+  // issue #8bis: scan ±1200 (il terreno più alto ha il centro di alcuni seed
+  // tutto in colline: ±400 non bastava più a trovare una griglia PIANA)
+  for (let x = -1200; x <= 1200 && !found; x += 50) {
+    for (let z = -1200; z <= 1200 && !found; z += 50) {
       found = true;
       for (let dx = -20; dx <= 20 && found; dx += 20)
         for (let dz = -20; dz <= 20; dz += 20)
@@ -1239,17 +1241,17 @@ ok('loadState su formato corrotto ritorna false senza lanciare', () => {
   globalThis.localStorage.removeItem('bioma3d.save.v1');
   assert.strictEqual(loadState(), false);
 });
-ok('save pre-issue #8 (senza v o v<4) viene scartato', () => {
+ok('save di un terreno precedente (senza v o v<5) viene scartato', () => {
   saveState();
   const key = 'bioma3d.save.v1';
   const raw = JSON.parse(globalThis.localStorage.getItem(key));
-  assert.strictEqual(raw.v, 4, 'il save deve portare v:4');
+  assert.strictEqual(raw.v, 5, 'il save deve portare v:5');
   delete raw.v;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
   assert.strictEqual(loadState(), false, 'save senza v deve essere scartato (terreno vecchio)');
-  raw.v = 3;
+  raw.v = 4;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
-  assert.strictEqual(loadState(), false, 'save v3 deve essere scartato (terreno pre-issue #8)');
+  assert.strictEqual(loadState(), false, 'save v4 deve essere scartato (terreno pre-issue #8bis)');
   globalThis.localStorage.removeItem(key);
 });
 ok('load scarta cibo/carcasse finite sott\'acqua nel terreno rigenerato (issue #8)', () => {

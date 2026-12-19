@@ -55,7 +55,10 @@ export function planVegetation() {
     // bioma: le prove nelle zone aride vengono scartate (bias soft), ma dopo
     // 300k il bias si rilassa per garantirsi che la cap si riempia
     if (i < 300000 && rnd() > 0.3 + 0.7 * moistureAt(x, z)) continue;
-    const s = 0.8 + rnd() * 0.6;
+    // issue #8bis — pini ~10-14u (17.55u per s=1 in scene.js): prima 0.8-1.4
+    // (14-25u) erano più alti delle colline. Stesso consumo RNG (1 draw) ⇒
+    // stesse posizioni; solo la dimensione scende.
+    const s = 0.55 + rnd() * 0.25;
     const rot = rnd() * TAU;
     plan.trees.push({ x, z, s, rot });
   }

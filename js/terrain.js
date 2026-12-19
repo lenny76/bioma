@@ -43,10 +43,18 @@ export function terrainSeed() { return TERRAIN_SEED; }
 const WARP_F = 0.0022;        // frequenza del warp (chiazze ~900u)
 const WARP_D = 110;           // spostamento delle coordinate (u)
 const H_PLAIN = 2.0;          // ondulazione base dove la rugosità è 0 (piana)
-const H_HILL = 8.5;           // ondulazione base dove la rugosità è 1 (collina)
-const H_LIFT = 3.8;           // sollevamento delle colline (valli sopra il mare)
-const M_BASE = 4.5;           // sollevamento minimo dei massidi montani
-const M_RIDGE = 7.5;          // contributo delle creste ridged (cime fino a ~20)
+// issue #8bis — scala visiva: le proporzioni interne devono reggere (feedback:
+// "il dislivello è pochissimo, gli alberi sono più alti delle montagne").
+// Gerarchia: celle ~4-5u < pini ~10-14u < colline ~8-15u < cime ~35-45u.
+// Le proporzioni "reali" pure non stanno in piedi (cella=umano ⇒ 1u≈0.9m ⇒
+// mondo 3400u=3km: una montagna vera occuperebbe 1/3 del mondo, e le velocità
+// 24-44 u/s sarebbero 22-40 m/s): il mondo è una caricatura time-lapse
+// (giorno 80s), quindi si scala il RELIEF perché domini la vegetazione, non
+// l'altro modo intorno. H_HILL/H_LIFT/M_BASE/M_RIDGE ×~2.5-3 rispetto a prima.
+const H_HILL = 10.5;          // ondulazione base dove la rugosità è 1 (collina)
+const H_LIFT = 4.8;           // sollevamento delle colline (valli sopra il mare)
+const M_BASE = 12;            // sollevamento minimo dei massidi montani
+const M_RIDGE = 24;           // contributo delle creste ridged (cime ~35-45u)
 const RIM_DROP = 8;           // immersione del margine verso il mare (invariato)
 
 function smoothstep(a, b, t) { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }
