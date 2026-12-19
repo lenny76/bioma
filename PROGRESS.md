@@ -1161,9 +1161,16 @@ cap 2000, pred min 15/62/53 con cap-toccato solo come info, scav min 1/2/2,
 zero prede < 10) · gate robustezza **OK su 1 5 7 42 99 256** (prede min
 735–1202 su cap 2000, pred min 15–62 mai zero, scav min 1–3, zero prede < 10;
 a cap 0–10/14 e malati max ~1890 solo come info) · misurazioni comportamentali
-(`temp/check-terrain-behavior.mjs`: drift di migrazione inverno/estate, ticks-to-kill
-chase on/off su preda ferma, salita vs piano con jitter isolato, celle su
-steep/acqua) in corso — numeri alla fine ·
+**OK su 1 7 42** (`temp/check-terrain-behavior.mjs`): drift di migrazione
+Δ(inverno−estate) **−3.29/−2.20/−2.62u** vs controllo −0.08/−0.28/−0.32 (le prede
+salgono in estate ~+1.9u e scendono in inverno); chaseBoost su preda stazionaria:
+ticks-to-kill on **128–129** vs off **132–133** (12/12 coppie, tutti i seed — in
+campo aperto la preda in fuga panic ×1.7 sfugge sempre, il vantaggio si misura
+sull'avvicinamento); salita: mul medio 0.71–0.83 con ratio misurato/atteso
+**1.000** (move() applica la formula alla lettera); **zero** celle su versati,
+leak residuo in acqua 0.01–0.03% dei cell-samples: child di `divide()` nati a ±2u
+dal genitore SENZA check terreno (path preesistente, non spawn — intrappolati,
+muoiono lì; candidato a fix separato) ·
 browser: check-veg **27/27** + check-solo **11/11** + check-seed-reset **12/12**
 (save v4 su disco, ?seed= solo al primo avvio) + check-server boot OK (zero
 errori JS), build vite + single-file OK.
