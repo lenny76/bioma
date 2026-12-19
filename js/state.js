@@ -10,6 +10,7 @@ export const ST = {
   wxNext: null,                        // meteo programmato (telegraph): { at, type, soon }
   fire: null, fires: 0,            // evento di fuoco (dinamica ambientale spaziale)
   generation: 0, mutations: 0, kills: 0, starved: 0, aged: 0,   // aged: #10 morti per senescenza
+  thirsty: 0,                          // thirsty: #11 morti per disidratazione
   seed: getSeed(),               // seed RNG corrente (riferimento per la UI)
   // medie dei tratti per tipo, ricalcolate ogni ~1s in sim.js (per la UI)
   avg: { preySpeed: 0, preyEff: 0, preySize: 0, preyRes: 0, predSpeed: 0, predEff: 0, predRes: 0, decSpeed: 0, scavSpeed: 0 },

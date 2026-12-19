@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { setSeed, getSeed, getRngState, setRngState, urlSeed } from '../js/config.js';
+import { setSeed, getSeed, getRngState, setRngState, urlSeed, clamp } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { resetSim } from '../js/sim.js';
@@ -30,15 +30,15 @@ fs.mkdirSync(dataDir, { recursive: true });
 
 /* ---------- persistenza su disco ---------- */
 function serialize() {
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t });
+  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t });
   return {
-    v: 7,                       // v7: senescenza issue #10 (age/maxAge per cella + ST.aged; save v6 e precedenti scartati -> nuovo mondo)
+    v: 8,                       // v8: idratazione issue #11 (sete thirst per cella + ST.thirsty; save v7 e precedenti scartati -> nuovo mondo)
     seed: getSeed(),
     rngState: getRngState(),
     st: {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
       storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-      kills: ST.kills, starved: ST.starved, aged: ST.aged, speed: ST.speed,
+      kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, speed: ST.speed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
     },
@@ -59,7 +59,7 @@ function loadDisk() {
   let d;
   try { d = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st) return false;
-  if (d.v !== 7) return false;                 // save di una versione precedente (pre-senescenza / mondo più piccolo / terreno pre-issue #8ter): lo scarta
+  if (d.v !== 8) return false;                 // save di una versione precedente (pre-idratazione / pre-senescenza / mondo più piccolo / terreno pre-issue #8ter): lo scarta
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const st = d.st;
   clearWorld();
@@ -70,6 +70,7 @@ function loadDisk() {
   ST.storms = num(st.storms, 0) | 0; ST.fires = num(st.fires, 0) | 0; ST.generation = num(st.generation, 0) | 0;
   ST.mutations = num(st.mutations, 0) | 0; ST.kills = num(st.kills, 0) | 0; ST.starved = num(st.starved, 0) | 0;
   ST.aged = num(st.aged, 0) | 0;
+  ST.thirsty = num(st.thirsty, 0) | 0;         // #11: morti per disidratazione
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
   ST.storm = (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
   // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
@@ -84,6 +85,9 @@ function loadDisk() {
       if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save v3 senza `i` -> 0 = sano)
       if (isFinite(c.h)) cell.heading = c.h;
       if (isFinite(c.a)) cell.age = c.a;       // #10: età vissuta (save senza `a` -> 0 = neonato)
+      // #11: sete (save senza `th` -> 0 = idratata); clamp difensivo come i
+      // trait: un th manomesso fuori [0,1] non deve dare morte istantanea né sete eterna.
+      if (isFinite(c.th)) cell.thirst = clamp(c.th, 0, 1);
       if (c.id) { cell.id = c.id; if (c.id > maxId) maxId = c.id; }
       list.push(cell);
     }
@@ -113,7 +117,7 @@ function loadDisk() {
 let chronSentVer = -1;
 function snapshot(full = false) {
   const fx = fxQueue.splice(0, fxQueue.length);   // eventi visivi prodotti dall'ultimo tick
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t });
+  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t });
   const withChron = full || chronVersion() !== chronSentVer;
   if (withChron) chronSentVer = chronVersion();
   return {
@@ -121,7 +125,7 @@ function snapshot(full = false) {
       simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
       paused: ST.paused, speed: ST.speed,
       storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-      kills: ST.kills, starved: ST.starved, aged: ST.aged, seed: ST.seed,
+      kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, seed: ST.seed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
       wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
       // il fuoco è transiente (8-16s): si trasmette ma non si persiste su disco

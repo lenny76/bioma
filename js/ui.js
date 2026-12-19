@@ -1,7 +1,7 @@
 // HUD (statistiche, grafico, mini-mappa), controlli, interazione, camera-follow
 import { $, WORLD, DAY_LEN, rand, clamp, CFG, WATER_Y } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
-import { rivers, heightAt, onTerrainChanged } from './terrain.js';
+import { rivers, heightAt, onTerrainChanged, riverDistAt } from './terrain.js';
 import { camera, controls, renderer, worldGroup, terrain, water, ribbonMeshes, vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds } from './scene.js';
 import { pickCellAt } from './views.js';
 import { zoneInfo, GRID_LABELS, GRID_QUOTA_COLORS, gridColorMoisture, gridColorFood } from './inspect.js';
@@ -329,6 +329,7 @@ function renderCellPanel() {
   const pct = Math.max(0, Math.min(100, (c.energy / maxE) * 100));
   title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',85%,60%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
   const a = ST.avg || {};
+  const riverD = riverDistAt(c.x, c.z);          // #11: distanza dal fiume più vicino (Infinity = fuori zona)
   body.innerHTML =
     '<div class="ebar" title="energia"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
     '<div class="row"><span>energia</span><b>' + c.energy.toFixed(0) + ' / ' + maxE + '</b></div>' +
@@ -344,6 +345,9 @@ function renderCellPanel() {
     (c.t.maxAge > 0 ? '<div class="row"><span>⏳ età</span><b style="color:' +
     (c.age >= 0.75 * c.t.maxAge ? '#e8a33a' : 'inherit') + '">' + c.age.toFixed(0) + 's / ' +
     c.t.maxAge.toFixed(0) + 's' + (c.age >= 0.75 * c.t.maxAge ? ' · senile' : '') + '</b></div>' : '') +
+    // #11: sete — riga sopra seekAt: "assetata" + distanza dal fiume più vicino
+    (c.thirst > CFG.water.seekAt ? '<div class="row"><span>💧 sete</span><b style="color:#e8a33a">assetata' +
+    (isFinite(riverD) ? ' · fiume a ' + Math.round(riverD) + 'u' : ' · nessun fiume vicino') + '</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
     '✕ o ESC per chiudere</div>';

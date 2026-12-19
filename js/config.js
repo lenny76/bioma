@@ -214,6 +214,28 @@ export const CFG = {
     // ostacolo steep: nessuna cella nasce impigliata su un versato).
     spawnSlopeMax: 0.30,
   },
+  // issue #11 — sete/idratazione: thirst ∈ [0,1] (0 idratata, 1 letale), vale
+  // per tutti e 4 i tipi. La sete cresce a rate/s modulata da stagione e meteo
+  // (siccità/ondata accelerano, pioggia rallenta); sopra seekAt la cella cerca
+  // il fiume più vicino (steering soft verso il gradiente decrescente di
+  // riverDistAt — peso come la preferenza valli, sotto cibo/fuga/branco);
+  // dalla sponda (drinkPad oltre la banda riparia) beve e si azzera; a 1
+  // morte da disidratazione (ST.thirsty). Le celle non possono entrare in
+  // acqua (ostacolo in move()): bevono dalla sponda, dove il rimbalzo le fa
+  // scorrere. Tuning conservativo: gate temp/check-balance.mjs decide.
+  water: {
+    rate: 0.007,                  // sete base per secondo (~143s senza bere = letale)
+    // moltiplicatori stagionali [primavera, estate, autunno, inverno]:
+    // l'estate asseta di più, l'inverno meno.
+    season: [1.0, 1.3, 1.0, 0.6],
+    // moltiplicatori meteo (ST.storm.type): siccità/ondata accelerano,
+    // pioggia rallenta; la tempesta è neutra (il rischio lì è un altro).
+    wx: { storm: 1.0, drought: 2.2, heat: 1.8, rain: 0.4 },
+    seekAt: 0.45,                 // sopra questa sete la cella cerca il fiume
+    seekW: 0.22,                  // peso steering (come terrain.valleyW: preferenza, non script)
+    seekE: 12,                    // baseline del gradiente di riverDistAt (4 lookup)
+    drinkPad: 4,                  // bere entro RIVER_W*0.9 + drinkPad dalla sponda
+  },
 };
 // base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
 // non ripingendo l'isola.

@@ -3,7 +3,7 @@
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
 import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav, rand, rng, TAU, clamp } from './config.js';
-import { heightAt, nearRiver, moistureAt, slopeAt } from './terrain.js';
+import { heightAt, nearRiver, moistureAt, slopeAt, riverDistAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
@@ -115,6 +115,26 @@ export function slopeSpeedMul(x, z, heading) {
   return Math.max(T.upSlopeFloor, 1 - T.upSlopeK * (dh / SLOPE_E));
 }
 
+/* issue #11 — ricerca d'acqua: direzione verso il fiume più vicino = gradiente
+   DECRESCENTE di riverDistAt (differenze centrali su baseline e, 4 lookup).
+   Guardie: centro fuori dalla zona d'influenza dei fiumi (Infinity/NaN) →
+   null (niente steering, vagolamento); campioni non finiti → proxy "lontano"
+   (FAR): la distanza vera oltre la zona è comunque maggiore, così la
+   direzione del gradiente resta quella giusta (verso il fiume) invece di
+   annullarsi al bordo della zona. Gradiente degenere → null. Funzione pura
+   del seed, headless — testata come slopeSpeedMul, usata da move(). */
+const SEEK_FAR = 1e4;
+export function waterSeekDir(x, z, e) {
+  const d0 = riverDistAt(x, z);
+  if (!isFinite(d0)) return null;                 // fuori zona d'influenza: vagolamento
+  const g = d => (isFinite(d) ? d : SEEK_FAR);    // proxy: oltre la zona = "lontissimo"
+  const gx = g(riverDistAt(x + e, z)) - g(riverDistAt(x - e, z));
+  const gz = g(riverDistAt(x, z + e)) - g(riverDistAt(x, z - e));
+  const gl = Math.hypot(gx, gz);
+  if (gl <= 1e-4) return null;                    // gradiente nullo: nessuna direzione
+  return { x: -gx / gl, z: -gz / gl };            // verso la distanza MINORE (il fiume)
+}
+
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
@@ -152,6 +172,7 @@ export class Cell {
     this.cooldown = 0;
     this.handle = 0;                        // #9: secondi di elaborazione del pasto (handling time, transiente)
     this.age = 0;                           // #10: secondi vissuti (persistito; il child di divide() nasce fresh)
+    this.thirst = 0;                        // #11: sete ∈ [0,1] (0 idratata, 1 letale; persistita, nasce idratata)
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
                                             // 1 finché la prima mossa non è avvenuta
@@ -268,6 +289,14 @@ export class Cell {
         const ml = Math.hypot(mx, mz);
         if (ml > 1e-4) { ax += (mx / ml) * migr * T.migrK; az += (mz / ml) * migr * T.migrK; }
       }
+    }
+    // issue #11 — sete: sopra seekAt cerca il fiume più vicino (tutti i tipi):
+    // steering soft verso il gradiente decrescente di riverDistAt (waterSeekDir,
+    // guardia isFinite: fuori dalla zona d'influenza niente steering, vagolamento).
+    // Peso come la preferenza valli: sotto cibo/fuga/branco (preferenza, non script).
+    if (this.thirst >= CFG.water.seekAt) {
+      const dir = waterSeekDir(this.x, this.z, CFG.water.seekE);
+      if (dir) { ax += dir.x * CFG.water.seekW; az += dir.z * CFG.water.seekW; }
     }
     const wx = wxFx();
     if (wx.wind && ST.storm) { ax += Math.cos(ST.storm.wind) * wx.wind; az += Math.sin(ST.storm.wind) * wx.wind; }
@@ -429,12 +458,21 @@ export class Cell {
     if (this.handle > 0) this.handle -= dt;
     const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy);
     if (this.energy >= splitThresh) this.divide();
+    // issue #11 — sete: cresce al rate base modulato da stagione e meteo
+    // (siccità/ondata accelerano, pioggia rallenta); entro drinkPad dalla
+    // sponda beve e si azzera (le celle non possono entrare in acqua —
+    // bevono dalla sponda, dove il rimbalzo le fa scorrere).
+    this.thirst += dt * CFG.water.rate * CFG.water.season[ST.seasonIdx] *
+      (ST.storm ? (CFG.water.wx[ST.storm.type] ?? 1) : 1);
+    if (nearRiver(this.x, this.z, CFG.water.drinkPad)) this.thirst = 0;
     // #10: senescenza — l'età accumula a ogni tick; a maxAge morte naturale
     // (la carcassa la deposita il loop di cleanup di sim.js, come le altre
-    // morti). La senescenza ha la precedenza sulla fame: la morte programmata
-    // è quella che conta per il turnover (ST.aged).
+    // morti). Precedenza: senescenza (programmata) → disidratazione (#11) →
+    // fame: la morte più "specificata" è quella che conta per il turnover
+    // (ST.aged / ST.thirsty / ST.starved).
     this.age += dt;
     if (this.age >= this.t.maxAge) { this.dead = true; ST.aged++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
+    else if (this.thirst >= 1) { this.dead = true; ST.thirsty++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
     else if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
   }
   divide() {
@@ -579,7 +617,7 @@ export function clearWorld() {
   preyCells.length = 0; predCells.length = 0; decCells.length = 0; scavCells.length = 0;
   foodList.length = 0; carcasses.length = 0;
   fxQueue.length = 0;                        // svuota gli eventi visivi in sospeso
-  ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0; ST.aged = 0;
+  ST.generation = 0; ST.mutations = 0; ST.kills = 0; ST.starved = 0; ST.aged = 0; ST.thirsty = 0;
   ST.storms = 0; ST.fires = 0;
   popHistory.length = 0;
   foodAcc = 0;                               // riproducibilità: l'accumulatore cibo è

@@ -1422,3 +1422,63 @@ voleva l'issue.
 **Verifiche:** smoke **103/103** (save v7) · balance 6 seed **OK** ·
 check-server boot **OK** (v7) · check-seed-reset **12/12** (reset → save
 v7) · check-solo **11/11** · `npm run build` + `build:single` OK.
+
+## Issue #11 — Idratazione: le celle hanno sete e cercano i fiumi (FATTO 2026-12-19)
+
+Contesto: dai fiumi dell'issue #8 l'acqua era per le celle solo un **ostacolo**
+(il rimbalzo in `move()`) — mai una risorsa. In un ecosistema reale l'acqua è il
+bisogno che modella la distribuzione nello spazio (point d'acqua, corridoi
+ripariali) e la siccità è un motore di mortalità. Con il relief #8ter i fiumi
+sono già "geografia": mancava la biologia.
+
+**Modifiche (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
+`server/index.js`, `js/net.js`, `js/ui.js`):**
+- `CFG.water` — sete base `rate` 0.007/s (~143s senza bere = letale), moltiplicatori
+  stagionali [1.0, 1.3, 1.0, 0.6] (l'estate asseta di più, l'inverno meno),
+  meteo {storm 1.0, drought 2.2, heat 1.8, rain 0.4} (siccità/ondata accelerano,
+  pioggia rallenta); `seekAt` 0.45, `seekW` 0.22, `seekE` 12, `drinkPad` 4.
+- Campo **persistito `thirst`** ∈ [0,1] (0 idratata, 1 letale): `thirst += dt ×
+  rate × season × wx` in `tick()`; vale per **tutti e 4 i tipi**.
+- **Ricerca acqua**: helper puro esportato `waterSeekDir(x, z, e)` (come
+  `slopeSpeedMul`) = gradiente *decrescente* di `riverDistAt` (differenze centrali
+  su baseline `seekE`, 4 lookup), guardia `isFinite` (fuori dalla zona d'influenza
+  dei fiumi `riverDistAt` è Infinity → `null`, niente steering/vagolamento) +
+  proxy "lontano" (`SEEK_FAR`) per i campioni non finiti, così la direzione non si
+  annulla al bordo della zona. Steering **soft** sopra `seekAt` (peso `seekW`, come
+  la preferenza valli — sotto cibo/fuga/branco).
+- **Bere**: entro `drinkPad` dalla sponda (`riverDistAt ≤ RIVER_W*0.9 + drinkPad`)
+  la sete si azzera. Le celle non possono entrare in acqua (ostacolo): bevono dalla
+  sponda, dove il rimbalzo le fa scorrere.
+- **Morte da disidratazione** a `thirst ≥ 1` (carcassa come le altre morti;
+  contatore `ST.thirsty` persistito). Precedenza: senescenza → disidratazione →
+  fame (la morte più "specificata" conta per il turnover).
+- **Bump save v7 → v8**: i save v7 (celle senza sete) vengono scartati → nuovo
+  mondo. Senza il bump un restore porrebbe tutto il mondo a `thirst=0` → onda di
+  morti da disidratazione sincronizzata al primo `seekAt`.
+- Pannello cellula: riga 💧 sete sopra `seekAt` ("assetata" + distanza dal fiume più
+  vicino); la scheda zona (inspect.js) già mostrava il fiume (`riverDist`) —
+  allineata.
+- 7 nuovi test smoke deterministici (sete modulata stagione/meteo, bere azzera per
+  tutti e 4 i tipi, morte a `thirst ≥ 1` + `ST.thirsty` + precedenza, carcassa,
+  helper `waterSeekDir` puro [null fuori zona + banda fluviale unitaria/decrescente/
+  deterministica], round-trip persistenza + clamp difensivo) + gate v8 (scarto v7)
+  → **110/110**.
+
+**Comportamento misurato** (`temp/probe-water11.mjs`, seed 42 e 1, 840s):
+morti da disidratazione 3414 / 5062 (vs fame 16186 / 13738, senili 42 / 2,
+predazioni 424 / 459) — la sete è un motore di mortalità reale (≈17-27% delle
+morti per fame o sete) ma non dominante. **Nessuna morte da sete vicino ai
+fiumi** (0/3414 e 0/5062 — tutte lontano, dove non c'è acqua da bere): nessun
+intrappolamento idrico, lo steering funziona. Stato "assetato" (`thirst ≥
+seekAt`) 32.6% / 35.5% delle celle; stasi (< 0.5u in 10s) 0.3% / 0.4% fra
+assetate vs 0.2% altre → nessuna vibrazione su ostacoli.
+
+**Gate** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): **6/6 OK** — prede
+min 633 (mai < 10) · predatori min 13 · necrofagi min 2 · picchi prede 2000
+(≥ 40) · predatori mai a cap. I valori `CFG.water` di partenza reggono
+l'ecosistema senza tuning (nessun piano B necessario: tutti e 4 i tipi tollerano
+la sete).
+
+**Verifiche:** smoke **110/110** (save v8) · balance 6 seed **OK** ·
+check-server boot **OK** (v8) · check-seed-reset **12/12** (reset → save v8) ·
+check-solo **11/11** · `npm run build` + `build:single` OK.

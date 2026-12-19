@@ -2,7 +2,7 @@
 // Questo modulo non importa three.js direttamente (solo le classi di entities).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { Cell, Food, Carcass, clearWorld } from './entities.js';
-import { setSeed, getSeed, getRngState, setRngState, WATER_Y } from './config.js';
+import { setSeed, getSeed, getRngState, setRngState, WATER_Y, clamp } from './config.js';
 import { initTerrain, heightAt } from './terrain.js';
 
 const KEY = 'bioma3d.save.v1';
@@ -20,23 +20,23 @@ export function saveState() {
   if (!ls) return;
   try {
     const data = {
-      v: 7,                       // issue #10: senescenza (trait maxAge + age per cella + ST.aged) —
-                                  // i save v6 non hanno l'età delle celle: un restore le
-                                  // riporterebbe tutte a age=0 (onda di morti senili al primo
-                                  // maxAge): v<7 scartati → nuovo mondo
+      v: 8,                       // issue #11: idratazione (sete thirst per cella + ST.thirsty) —
+                                  // i save v7 non hanno la sete: un restore le riporterebbe tutte
+                                  // a thirst=0 (onda di morti da disidratazione sincronizzata al
+                                  // primo seekAt): v<8 scartati → nuovo mondo
       seed: getSeed(),
       rngState: getRngState(),
       st: {
         simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
         storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-        kills: ST.kills, starved: ST.starved, aged: ST.aged, speed: ST.speed,
+        kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, speed: ST.speed,
         storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
         wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
       },
-      prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t })),
-      pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t })),
-      dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t })),
-      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, t: c.t })),
+      prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
+      pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
+      dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
+      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
       food: foodList.map(f => ({ x: f.x, z: f.z })),
       carc: carcasses.map(k => ({ x: k.x, z: k.z, life: k.life, hue: k.hue })),
       popHistory: popHistory.slice(),
@@ -58,10 +58,10 @@ export function loadState() {
     d = JSON.parse(raw);
   } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st || typeof d.st !== 'object') return false;
-  // issue #8/#8bis/#8ter/#10: save di una versione precedente (senza v o v<7) —
-  // le posizioni divergerebbero dal terreno E le celle non hanno l'età (restore a
-  // age=0 = onda di morti senili sincronizzata): stesso scarto del server (nuovo mondo)
-  if (d.v !== 7) return false;
+  // issue #8/#8bis/#8ter/#10/#11: save di una versione precedente (senza v o v<8) —
+  // le posizioni divergerebbero dal terreno E le celle non hanno età/sete (restore a
+  // age=0/thirst=0 = onde di morti senili/disidratazione sincronizzate): stesso scarto del server (nuovo mondo)
+  if (d.v !== 8) return false;
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const arr = a => Array.isArray(a) ? a : [];
   const st = d.st;
@@ -74,7 +74,7 @@ export function loadState() {
     seasonBlend: Math.min(1, Math.max(0, num(st.seasonBlend, 1))),
     storms: num(st.storms, 0) | 0, fires: num(st.fires, 0) | 0, generation: num(st.generation, 0) | 0,
     mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
-    aged: num(st.aged, 0) | 0,
+    aged: num(st.aged, 0) | 0, thirsty: num(st.thirsty, 0) | 0,
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
     // compat: save vecchi senza `type` -> tempesta
     storm: (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
@@ -94,7 +94,7 @@ export function loadState() {
     if (n.seed) { setSeed(n.seed); ST.seed = getSeed(); initTerrain(getSeed()); }   // il mondo procedurale segue il seed del save
     ST.simT = n.simT; ST.seasonIdx = n.seasonIdx; ST.seasonBlend = n.seasonBlend;
     ST.storms = n.storms; ST.fires = n.fires; ST.generation = n.generation; ST.mutations = n.mutations;
-    ST.kills = n.kills; ST.starved = n.starved; ST.aged = n.aged; ST.speed = n.speed; ST.storm = n.storm;
+    ST.kills = n.kills; ST.starved = n.starved; ST.aged = n.aged; ST.thirsty = n.thirsty; ST.speed = n.speed; ST.storm = n.storm;
     ST.wxNext = n.wxNext;
     const restore = (src, list) => {
       for (const c of src) {
@@ -103,6 +103,10 @@ export function loadState() {
         if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save senza `i` -> 0 = sano)
         if (isFinite(c.h)) cell.heading = c.h;
         if (isFinite(c.a)) cell.age = c.a;       // #10: età vissuta (save senza `a` -> 0 = neonato)
+        // #11: sete (save senza `th` -> 0 = idratata). Clamp difensivo: un th
+        // manomesso fuori [0,1] non deve dare morte istantanea (th=1) né sete
+        // eterna (th<0): clamp come per i trait.
+        if (isFinite(c.th)) cell.thirst = clamp(c.th, 0, 1);
         list.push(cell);
       }
     };
