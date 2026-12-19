@@ -123,6 +123,32 @@ export const CFG = {
   // con prede ~1600 la vecchia soglia schiacciava il decay nelle zone fitte; la
   // combo (sweep round 2) tiene prede min 697+ su tutti i seed di riferimento.
   crowd: { r: 60, threshold: 20, k: 0.06 },
+  // branco (comportamento delle prede): le prede si raggruppano (coesione/
+  // allineamento/separazione) sul vicinato locale — la stessa query spaziale
+  // del crowding (r = crowd.r): una sola query per preda e per tick. In
+  // presenza di un predatore vicino (panic) il branco si DISPERDE (scatter).
+  // A ciò si lega la predazione: i predatori valutano le prede con score =
+  // distanza + nbr × predExpose, quindi il centro denso del branco è "costoso"
+  // e i predatori prendono i ritardatari/margini — il raggrupparsi ha un
+  // vantaggio di sopravvivenza (selezione, non script).
+  herd: {
+    wCoh: 0.5, wAli: 0.4, wSep: 2.0,   // pesi steering (stessa scala di cibo/fuga)
+    sepR: 14,                          // spazio personale (separazione)
+    scatter: 0.25,                     // moltiplicatore branco in panic
+    predExpose: 2.0,                   // costo (unità di distanza) per vizino nel branco
+  },
+  // feedback ecosistema: vitalità della vegetazione su campo grossolano (veg.js).
+  // Le prede pascolano dove si trovano (v scende sotto il peso del branco), v
+  // rigenera verso la densità base del seed; il cibo si deposita dove v è alto
+  // (nutrienti seguono la vegetazione). L'overgrazing diventa visibile (erba che
+  // si rade) e in cronaca (🐾). Campo effimero: non persistito.
+  eco: {
+    graze: 0.05,          // v perso al secondo per preda nella cella
+    regrow: 0.05,         // rigenerazione esponenziale verso base (~20s di tempo)
+    vegFood: 1.2,         // preferenza di spawn del cibo per unità di v (score)
+    overgrazedAt: 0.30,   // soglia cronaca: attraversamento in discesa di v
+    chronCooldown: 25,    // secondi tra voci 🐾 (niente spam)
+  },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
   respawnDecBelow: 4, respawnDecRate: 0.5,      // soglia decompositori e rate/s

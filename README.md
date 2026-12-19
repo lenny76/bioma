@@ -134,6 +134,18 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
   fisso (= clamp di mutazione, grafici confrontabili nel tempo e tra run),
   istogramma della popolazione attuale, n/quantili/media e trend di selezione
   Δp50. Storico effimero (~4 min, non persistito), azzerato al cambio di mondo
+- **Prede in branco**: le prede si raggruppano (coesione/allineamento/separazione
+  sul vicinato locale, una sola query spaziale condivisa col crowding) e in
+  panic si disperdono. I predatori valutano le prede con `distanza + vizini nel
+  branco × predExpose`: il centro denso è "costoso", quindi cacciano i
+  ritardatari e i margini — raggrupparsi ha un vantaggio di sopravvivenza
+  emergente (selezione, non script)
+- **Feedback ecosistema** (vegetazione ↔ nutrienti ↔ pascolo): campo di vitalità
+  grossolano (64×64, effimero) con densità base per cella dal seed. Le prede
+  pascolano (v scende), la vegetazione rigenera verso la base, il cibo si
+  deposita dove v è alto; l'overgrazing rade visibilmente erba e cespugli e
+  finisce in cronaca (🐾). In modalità server il client approxima il campo in
+  locale (specchio dai proxy); in solo la sim vera lo guida
 - **Cronaca del bioma** (pulsante 📜 o tasto C): registro effimero degli eventi
   degni di nota (meteo, fuochi, epidemie, stagioni, estinzioni/ritorni delle
   specie) con l'ora di gioco + record cumulativi in testa; gli eventi major

@@ -2,19 +2,20 @@
 // (il loop interpola le posizioni dagli snapshot); senza server (o ?solo) parte la
 // modalità solo e la simulazione gira nel browser con lo stesso motore (host.js).
 import * as THREE from 'three';
-import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis } from './scene.js';
+import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis, updateVegVitality } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { gridInspectUpdate, gridDebug } from './gridinspect.js';
-import { connect, interpolate } from './net.js';
+import { connect, interpolate, connected, solo } from './net.js';
 import { ST, preyCells, predCells, decCells, scavCells } from './state.js';
 import { heightAt } from './terrain.js';
-import { WATER_Y } from './config.js';
+import { CFG, WATER_Y } from './config.js';
+import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './veg.js';
 import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality };
 
 connect();
 wireUI();
@@ -24,6 +25,7 @@ drawMinimap();
 let last = performance.now();
 let mmAcc = 0;
 let evolveAcc = 0;
+let vegAcc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000;
@@ -32,6 +34,16 @@ function loop(now) {
   updateFPS(raw);
   interpolate(dt);                          // posizioni verso il target del server
   syncViews(dt);
+  // feedback ecosistema (specchio client): in modalità server il campo di
+  // vitalità vive sul server — il client lo approssima con i proxy del branco
+  // (pascolo) e la rigenerazione verso la base. In solo la simulazione reale
+  // (host.js) aggiorna già il campo: niente doppia applicazione.
+  if (!solo && connected) {
+    updateVegField(dt);
+    for (const c of preyCells) grazeVeg(c.x, c.z, CFG.eco.graze * dt);
+  }
+  vegAcc += raw;                            // visuale overgrazing ~2Hz
+  if (vegAcc >= 0.5) { vegAcc = 0; updateVegVitality(); }
   applySeasons();
   updateHUD();
   updateRain(dt);

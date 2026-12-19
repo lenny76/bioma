@@ -8,7 +8,7 @@ import { TaaPass } from './taa.js';
 import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $ } from './config.js';
 import { ST } from './state.js';
 import { heightAt, baseHeight, rivers, moistureAt, onTerrainChanged } from './terrain.js';
-import { planVegetation, VEG_CAPS, FLOWER_COLORS } from './veg.js';
+import { planVegetation, VEG_CAPS, FLOWER_COLORS, vegVAt } from './veg.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -324,8 +324,13 @@ export const vegWillows = [];
 /* Riempe le mesh instanced dal piano di veg.js. Le altezze y sono relative al
    terreno (heightAt) perché il piano contiene solo (x,z): le geometrie sono
    centinate, quindi la base va a h + semialtezza×scala. */
+/* Riferimenti al piano di erba e cespugli (stesso oggetto, per seed):
+   updateVegVitality() ricomponne le loro matrici quando il campo di vitalità
+   cambia — overgrazing visibile come erba più rada / cespugli più sottili. */
+let grassPlan = [], bushPlan = [];
 function buildVegetation() {
   const plan = planVegetation();
+  grassPlan = plan.grass; bushPlan = plan.bushes;
   vegTrees.length = 0; vegRocks.length = 0; vegBushes.length = 0;
   vegGrass.length = 0; vegFlowers.length = 0; vegReeds.length = 0; vegWillows.length = 0;
   let i = 0;
@@ -441,6 +446,35 @@ function buildVegetation() {
 buildVegetation();
 scene.add(trunks, leaves, rocks, bushes, grassTufts, flowerStems, flowerHeads,
   stumpMesh, outcrops, reedMesh, willowTrunks, willowCrowns);
+
+/* Feedback ecosistema: overgrazing visibile. Il campo di vitalità (veg.js)
+   scende sotto il pressione del branco; erba e cespugli scalano con v — nelle
+   celle pascolate l'erba si rada (min 35% dell'altezza) e i cespugli si
+   assottigliano (min 55%). Ricomposto a bassa frequenza da main.js (~2Hz):
+   alcune migliaia di matrici, irrilevante; a 60fps sarebbe uno spreco.
+   v=1 (densità base del seed) = scala piena del piano. */
+export function updateVegVitality() {
+  let i = 0;
+  for (const g of grassPlan) {
+    const m = 0.35 + 0.65 * vegVAt(g.x, g.z);
+    dummy.position.set(g.x, heightAt(g.x, g.z) + 0.65 * g.s * m, g.z);
+    dummy.rotation.set(g.tilt, g.rot, g.tilt * 0.7);
+    dummy.scale.setScalar(g.s * m);
+    dummy.updateMatrix();
+    grassTufts.setMatrixAt(i++, dummy.matrix);
+  }
+  grassTufts.instanceMatrix.needsUpdate = true;
+  i = 0;
+  for (const b of bushPlan) {
+    const m = 0.55 + 0.45 * vegVAt(b.x, b.z);
+    dummy.position.set(b.x, heightAt(b.x, b.z) + 0.5 * b.s * m, b.z);
+    dummy.rotation.set(0, b.rot, 0);
+    dummy.scale.set(b.s * m, b.s * 0.72 * m, b.s * m);
+    dummy.updateMatrix();
+    bushes.setMatrixAt(i++, dummy.matrix);
+  }
+  bushes.instanceMatrix.needsUpdate = true;
+}
 
 /* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidità,
    fiumi, vegetazione, colorazione stagionale) sul terreno corrente. Registrata

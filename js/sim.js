@@ -5,8 +5,9 @@ import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, spa
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { pushFx } from './fx.js';
 import { resetEvolution } from './evolve.js';
+import { updateVegField, drainOvergraze, resetVegField } from './veg.js';
 import { chronLog, chronSeason, chronSpecies, chronWeatherStart, chronWeatherEnd,
-  chronFireStart, chronFireEnd, chronOutbreak, chronReset, chronWeatherSoon } from './chronicle.js';
+  chronFireStart, chronFireEnd, chronOutbreak, chronReset, chronWeatherSoon, chronOvergrazed } from './chronicle.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
@@ -178,12 +179,25 @@ export function updateAverages() {
   a.scavSpeed = mean(scavCells, 'speed');
 }
 
+/* cronaca overgrazing: il pascolo marca gli attraversamenti in discesa della
+   soglia (veg.js); la voce 🐾 esce al massimo una volta ogni chronCooldown —
+   i branchi pascolano in continuazione, il registro no. */
+let overgrazeAcc = 0;
+function updateGrazingChronicle(dt) {
+  overgrazeAcc -= dt;
+  if (drainOvergraze()) {
+    if (overgrazeAcc <= 0) { chronOvergrazed(); overgrazeAcc = CFG.eco.chronCooldown; }
+  }
+}
+
 export function sim(dt) {
   ST.simT += dt;
   updateSeason();          // prima di updateWeather: il meteo pesa il tipo sulla stagione
   updateWeather(dt);
   updateFire(dt);
   updateDisease(dt);
+  updateVegField(dt);      // feedback ecosistema: rigenerazione verso la densità base
+  updateGrazingChronicle(dt);
   // griglia spaziale ricostruita una volta per tick (entita' mutate sopra)
   gridPrey.rebuild(preyCells);
   gridPred.rebuild(predCells);
@@ -257,7 +271,9 @@ export function resetSim() {
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
                              // altrimenti il seed mostrato non riproduce la run
   avgAcc = 0;
+  overgrazeAcc = 0;
   resetEvolution();          // issue #7: la dashboard evolativa riparte pulita
+  resetVegField();           // feedback ecosistema: vitalità riparte dalla densità base
   chronReset();              // cronaca effimera: il registro riparte con il mondo
   seed();                    // clearWorld + spawn iniziali (azzera contatori e popHistory)
   scheduleWeather();         // primo evento in calendario (dopo seed(): flusso dal seed)

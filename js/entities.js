@@ -7,6 +7,7 @@ import { heightAt, nearRiver, moistureAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
+import { grazeVeg, vegVAt } from './veg.js';
 
 /* ---------- id entità (stabili per la sincronizzazione server->client) ---------- */
 let _id = 0;
@@ -79,6 +80,22 @@ const OPEN_OFFSETS = [0.8, -0.8, 1.6, -1.6, 2.3, -2.3, Math.PI];
 export function infectChanceFor(res) {
   return CFG.disease.infectChance * (1 - (Number.isFinite(res) ? res : 0));
 }
+/* Scelta della preda da parte del predatore (branchio): score = distanza +
+   vizini × predExpose — il centro denso del branco è "costoso", il predatore
+   sceglie i margini/ritardatari. Esportata per i test headless (deterministica:
+   nessuna RNG, solo stato delle griglie). */
+export function pickPredTarget(pred) {
+  const S = pred.t.sense;
+  let best = Infinity, bestD = 0, tgt = null;
+  gridPrey.query(pred.x, pred.z, S, p => {
+    if (p.dead) return;
+    const d = Math.hypot(p.x - pred.x, p.z - pred.z);
+    const score = d + (p.nbr || 1) * CFG.herd.predExpose;
+    if (score < best) { best = score; bestD = d; tgt = p; }
+  });
+  return bestD < S ? tgt : null;
+}
+
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
@@ -108,6 +125,10 @@ export class Cell {
     this.dead = false;
     this.inf = 0;                           // secondi di infezione residui (0 = sano)
     this.cooldown = 0;
+    this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
+                                            // ricalcola col query del branco/crowding;
+                                            // 1 finché la prima mossa non è avvenuta
+                                            // (load da save: i predatori hanno un default)
     // registrazione nella griglia spaziale in base al kind (MINOR-7):
     // così divide/immigrazioni/loadState/bottone UI sono bersagliabili subito.
     // (i necrofagi non stanno in griglie: nessuno li caccia, loro cercano carcasse)
@@ -119,14 +140,10 @@ export class Cell {
     let panic = 1;
     const S = this.t.sense;
     if (this.isPred) {
-      // preda più vicina entro il senso (query su griglia, era loop O(n))
-      let best = Infinity;
-      gridPrey.query(this.x, this.z, S, p => {
-        if (p.dead) return;
-        const d = Math.hypot(p.x - this.x, p.z - this.z);
-        if (d < best) { best = d; this._tgt = p; }
-      });
-      if (this._tgt && best < S) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
+      // branchio: non la preda più vicina ma quella con score minimo (distanza
+      // + vizini × predExpose): i margini del branco, non il centro
+      this._tgt = pickPredTarget(this);
+      if (this._tgt) { ax += this._tgt.x - this.x; az += this._tgt.z - this.z; }
       this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
     } else if (this.isDec || this.isScav) {
       let best = Infinity;
@@ -156,7 +173,35 @@ export class Cell {
           panic = Math.max(panic, 1 + (1 - d / S2) * CFG.fleePanic);
         }
       });
-      ax = fx + fx2 * CFG.fleeBlend; az = fz + fz2 * CFG.fleeBlend;
+      // branco: coesione/allineamento/separazione sul vicinato locale. Stessa
+      // query spaziale del crowding (r = CFG.crowd.r) => una sola query per
+      // preda e per tick; nbr (vizini + sé) lo riusano tick() (crowding) e
+      // pickPredTarget (predatori che scelgono i margini). In panic il branco
+      // si disperde: la fuga dal predatore prevale sul raggrupparsi.
+      let gx = 0, gz = 0, hn = 0, cx = 0, cz = 0, hx = 0, hz = 0, sx = 0, sz = 0;
+      gridPrey.query(this.x, this.z, CFG.crowd.r, p => {
+        if (p === this || p.dead) return;
+        const dx = p.x - this.x, dz = p.z - this.z;
+        hn++; cx += dx; cz += dz;
+        hx += Math.cos(p.heading); hz += Math.sin(p.heading);
+        const d = Math.hypot(dx, dz);
+        if (d < CFG.herd.sepR && d > 0.01) {   // separazione: spazio personale
+          const w = (1 - d / CFG.herd.sepR) / d;
+          sx -= dx * w; sz -= dz * w;
+        }
+      });
+      this.nbr = hn + 1;
+      if (hn > 0) {
+        const mul = panic > 1 ? CFG.herd.scatter : 1;
+        const inv = 1 / hn;
+        const cd = Math.hypot(cx, cz);
+        if (cd > 0.01) { gx += (cx * inv / cd) * CFG.herd.wCoh * mul; gz += (cz * inv / cd) * CFG.herd.wCoh * mul; }
+        const hd = Math.hypot(hx, hz);
+        if (hd > 0.01) { gx += (hx / hd) * CFG.herd.wAli * mul; gz += (hz / hd) * CFG.herd.wAli * mul; }
+        const sd = Math.hypot(sx, sz);
+        if (sd > 0.01) { gx += (sx / sd) * CFG.herd.wSep * mul; gz += (sz / sd) * CFG.herd.wSep * mul; }
+      }
+      ax = fx + fx2 * CFG.fleeBlend + gx; az = fz + fz2 * CFG.fleeBlend + gz;
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     }
     const wx = wxFx();
@@ -197,9 +242,13 @@ export class Cell {
     // soglia il decay cresce proporzionalmente all'eccesso, frenando l'overshoot.
     let crowd = 1;
     if (!this.isPred && !this.isDec && !this.isScav) {
-      let n = 0;
-      gridPrey.query(this.x, this.z, CFG.crowd.r, p => { if (!p.dead) n++; });
+      // nbr arriva da move() (stessa query del branco): un solo query per
+      // preda e per tick, prima due (crowding qui + branco in move)
+      const n = this.nbr;
       if (n > CFG.crowd.threshold) crowd = 1 + (n - CFG.crowd.threshold) * CFG.crowd.k;
+      // feedback ecosistema: pascolo continuo — il branco abbassa la vitalità
+      // della cella in cui si trova (veg.js); la cronaca legge gli attraversamenti
+      grazeVeg(this.x, this.z, CFG.eco.graze * dt);
     }
     // issue #6: la resistenza costa — il decay è moltiplicato per (1 + res·resCost).
     // Da infetti, inoltre, il decay-extra (decayMul − 1) è ridotto dalla
@@ -382,6 +431,18 @@ export function spawnNearFood() {
    foraggiano più e l'ecosistema collassa al floor di respawn). Dopo 30
    tentativi il bias è rilassato; fallback finale: griglia di ricerca (maiuscolo
    {x:0,z:0} potrebbe essere inondato → cibo inaccessibile che riempie il cap). */
+/* Analizza un punto per lo spawn del cibo: { local, veg, score }. score =
+   gap-filling (meno cibo locale = meglio) − umidità − vegetazione viva (bias
+   vegFood: i nutrienti seguono la vegetazione — tra i gap vuoti si preferisce
+   quello più verde). Più basso = migliore. Estratta ed esportata per i test
+   (smoke 4h): il bias è misurabile a parità di punto (Δ score = vegFood × Δv,
+   umidità e cibo locali invariati). */
+export function foodSpotInfo(x, z) {
+  let local = 0;
+  gridFood.query(x, z, 45, f => { if (!f.eaten) local++; });
+  const veg = vegVAt(x, z);
+  return { local, veg, score: local - 2 * moistureAt(x, z) - CFG.eco.vegFood * veg };
+}
 export function spawnFoodOnLand() {
   /* Copertura uniforme (fix Allee): il cibo si deposita dove c'è MENO cibo
     (gap-filling), con un leggero tie-break verso le zone umide. Senza questo il
@@ -394,11 +455,11 @@ export function spawnFoodOnLand() {
     const x = rand(-WORLD * 0.9, WORLD * 0.9), z = rand(-WORLD * 0.9, WORLD * 0.9);
     if (nearRiver(x, z, 15)) continue;
     if (heightAt(x, z) < WATER_Y + 1) continue;
-    let local = 0;
-    gridFood.query(x, z, 45, f => { if (!f.eaten) local++; });
-    const score = local - 2 * moistureAt(x, z);   // zone vuote prioritarie, +tie-break umido
-    if (score < bestScore) { bestScore = score; best = { x, z }; }
-    if (local === 0) break;                        // gap trovato: spawn qui e basta
+    const s = foodSpotInfo(x, z);
+    if (s.score < bestScore) { bestScore = s.score; best = { x, z }; }
+    // L'early-exit resta solo sul gap IDEALE (vuoto + verde); nei mondi
+    // pascolati si campiona l'intero budget di prove per il gap più vitalizzato.
+    if (s.local === 0 && s.veg >= CFG.eco.overgrazedAt) break;
   }
   if (best) return best;
   // fallback deterministico: scansiona una griglia grossolana e prende il primo

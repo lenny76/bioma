@@ -1,7 +1,7 @@
 # PROGRESS — Espansione bioma3d (mondo grande + procedurale)
 
 File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
-Ultimo aggiornamento: 2026-12-18.
+Ultimo aggiornamento: 2026-12-19.
 
 ## Obiettivo (visione confermata dall'utente)
 
@@ -1003,3 +1003,87 @@ cambio tocca il modello: intervalli meteo stessa media, varianza menor) ·
 `temp/check-weather.mjs` **16/16** su server e solo (countdown HUD, finestra
 telegraph, voce 🌘, evento col tipo in calendario, riprogrammazione) ·
 `npm run build` verde · screenshot `temp/wx-telegraph.png`.
+
+## Prede in branco — flocking + predazione ai margini (FATTO 2026-12-19)
+
+Le prede non vagano più isolate: si raggruppano (coesione/allineamento/
+separazione) e i predatori "pagano" per cenare al centro del branco — il
+raggrupparsi diventa un vantaggio di sopravvivenza **emergente** (selezione,
+non script).
+
+- **`js/config.js`** (`CFG.herd`): pesi steering `wCoh 0.5 / wAli 0.4 / wSep 2.0`
+  (stessa scala di cibo/fuga), `sepR 14` (spazio personale), `scatter 0.25`
+  (in panic i pesi del branco collassano al 25%: il gruppo si **disperde** —
+  il branco non è salvezza certa, diluisce il rischio), `predExpose 2.0`
+  (unità di distanza di costo per vizino nel branco).
+- **`js/entities.js`**: `move()` delle prede riusa la **stessa query spaziale
+  del crowding** (r = `CFG.crowd.r` 60): una sola query per preda e per tick,
+  dal vicinato derivano `this.nbr` (vizini + sé) e le tre forze (coesione verso
+  il centro locale, allineamento verso la heading media, separazione 1/d dentro
+  `sepR`). `tick()` riusa `nbr` per il crowding (prima lo contava da sé);
+  `pickPredTarget()` (nuovo, esportato) dà ai predatori score
+  `d + nbr × predExpose` → il centro denso è costoso, si prendono
+  **ritardatari e margini**.
+- **Nessuno stato persistito nuovo**: `nbr` è derivato e ricalcolato a ogni
+  tick (save v3 invariato, nessun bump).
+
+**Verifiche:** smoke 74 → **77/77** (sezione 4g: coesione su griglia 3×3 con
+direzioni forzate verso l'esterno — worst case deterministico, contrazione
+dello spread >0.7 in 60 tick; `pickPredTarget` sceglie l'isolato (score 32) non
+il centro branco (54); determinismo per seed con il branco attivo) · gate
+balance **OK su 1 5 7 42 99 256** (prede min 502-772, pred min 43-139: il
+flocking non destabilizza l'ecosistema).
+
+## Feedback ecosistema — vegetazione ↔ nutrienti ↔ pascolo (FATTO 2026-12-19)
+
+La vegetazione smette di essere arredo statico: diventa un **riservatoio di
+nutrienti** che il branco consuma, che il mondo rigenera e che narra di sé.
+
+- **Campo di vitalità** (`js/veg.js`): griglia 64×64 su ±`WORLD·1.2`
+  (`FIELD_EXT` 2040, cella ~64u), `v ∈ [0,1]` per cella. Densità **base** per
+  cella dal piano deterministico del seed (`planVegetation()`, ora
+  **memoizzata per terrainSeed**: serve sia al campo sia alla scena, i ~1M
+  tentativi di piazzamento si pagano una volta sola). `v` parte da `base` e
+  **rigenera esponenzialmente** verso di essa (`CFG.eco.regrow` 0.05/s ≈ 20s).
+- **Pascolo** (`CFG.eco.graze` 0.05/s per preda): ogni cella pascolata nel tick
+  perde v (`grazeVeg`); il pascolo intensivo azzera la cella (clamp a 0).
+- **Cibo biased verso v alto**: `foodSpotInfo(x,z)` (nuovo, esportato) =
+  `{local, veg, score}`; il campionamento di spawn usa score = cibo locale +
+  `vegFood × v` (`vegFood` 1.2 per unità di v) → i nutrienti si depositano dove
+  la vegetazione è viva. Testabile all'esatto: stesso punto, Δscore =
+  vegFood × Δv.
+- **Overgrazing visibile**: `scene.js updateVegVitality()` (ricomposta a ~2Hz
+  da `main.js`) scala le istanze di erba (min 35%) e cespugli (min 55%) per v →
+  le zone pascolate si **radono** letteralmente.
+- **Cronaca 🐾**: attraversamento in discesa di `overgrazedAt` (0.30) → voce
+  non-major `chronOvergrazed` (chronicle.js) con cooldown 25s
+  (`updateGrazingChronicle` in sim.js) — niente spam.
+- **Effimero per scelta**: il campo NON è persistito né snapshottato (save v3
+  invariato). In modalità server il campo del server non viaggia sul filo: il
+  client lo **approssima in locale** (pascolo dei proxy + `updateVegField`,
+  `main.js`); in solo (sito live) la sim vera lo guida. `resetSim()` azzera
+  (`resetVegField`).
+
+**Modelli toccati:** config.js (`CFG.eco`) · veg.js (campo + memoizzazione del
+piano) · entities.js (pascolo nel tick prey + `foodSpotInfo`/bias) · sim.js
+(`updateVegField`/`updateGrazingChronicle`/reset) · chronicle.js
+(`chronOvergrazed`) · scene.js (`updateVegVitality`) · main.js (specchio client
++ throttle 2Hz + hook `__bioma`).
+
+**Verifiche:** smoke 77 → **85/85** (sezione 4h: campo parte dalla base del
+seed, pascolo abbassa v + attraversamento soglia una tantum, rigenerazione
+monotona mai oltre la base, reset, pascolo dal tick delle prede (25 prede
+stazionarie azzerano la cella), 🐾 + cooldown anti-spam, bias vegFood esatto
+(Δ = vegFood×v), cibo a est con ovest steriato — ~84% degli spawn a est,
+soglia test 0.7: i restanti sono fallback legittimi dove l'umidità domina il
+campo debole) · `temp/check-eco.mjs` **7/7** su server e solo (hook veg su
+`__bioma`, campo coerente post-reset, pascolo → istanze erba radate (scala
+−20% o più, mai zero), v ∈ [0,1] su tutta la griglia, **specchio client che
+pascola davvero** (<1min), zero errori JS) · gate balance **OK su 1 5 7 42 99
+256** (prede min 516-870, pred min 94-137: pascolo + bias del cibo non
+destabilizzano — numeri anche migliori del gate D-only).
+
+**Gotcha harness scoperto:** `server/index.js` serve `dist/` se `dist/index.html`
+esiste (`staticBase()`) — un bundle locale stantio fa testare codice vecchio
+(falsi "hook mancanti"). `temp/check-eco.mjs` ora rigenera il bundle da sé se i
+sorgenti sono più recenti di `dist/`.

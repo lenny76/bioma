@@ -80,6 +80,9 @@ export function chronSeason(idx) {
   chronLog(em, 'Arriva ' + parts.join(' '));
 }
 export function chronWeatherStart(type) { const w = WX[type] || WX.storm; chronLog(w[0], w[1]); }
+/* feedback ecosistema: attraversamento in discesa della soglia di vitalità
+   (pascolo intensivo) — non major: è un trend, non un evento (niente toast). */
+export function chronOvergrazed() { chronLog('🐾', "Pascolo intensivo: l'erba si rada attorno al branco"); }
 export function chronWeatherSoon(type) { chronLog('🌘', WX_SOON[type] || WX_SOON.storm); }
 export function chronWeatherEnd(type) { const w = WX[type] || WX.storm; chronLog('🌤️', w[2]); }
 export function chronFireStart() { chronLog('🔥', 'Fuoco: disturbo localizzato in corso', true); }

@@ -8,7 +8,7 @@
 // Categorie (issue #4): pini (logica invariata) e massi (soglie corrette, see
 // sotto), più cespugli, ciuffi d'erba, fiori, ceppi, affioramenti rocciosi sulle
 // alture e vegetazione riparia (canne + salici lungo i fiumi).
-import { WORLD, WATER_Y, RIVER_W, TAU, localRng } from './config.js';
+import { WORLD, WATER_Y, RIVER_W, TAU, localRng, CFG } from './config.js';
 import { heightAt, nearRiver, moistureAt, terrainSeed, rivers } from './terrain.js';
 
 /* cap per categoria (instance mesh): abbastanza densi da "riempire" il bioma,
@@ -30,8 +30,15 @@ const WILLOW_MAX = REED_BAND + 45;
    grass:[…], flowers:[{…,col}], stumps:[…], outcrops:[…], reeds:[…], willows:[…] }
    Deterministico: stesso terrainSeed() = stesso piano (chiamato da scene.js a
    ogni rebuildWorld e testabile headless in smoke). */
+/* Memoizzazione per seed: la costruzione del piano costa ~1M di prove e il
+   campo di vitalità (sotto) si ricostruisce sopra — stesso seed = stesso
+   oggetto. Il piano è READ-ONLY: scene.js istanzia le mesh, ensureVegField()
+   aggrega le densità base. */
+let planCache = null, planCacheSeed = null;
 export function planVegetation() {
-  const rnd = localRng((terrainSeed() ^ 0x51633e25) | 0);
+  const seed = terrainSeed();
+  if (planCache && planCacheSeed === seed) return planCache;
+  const rnd = localRng((seed ^ 0x51633e25) | 0);
   const plan = {
     trees: [], rocks: [], bushes: [], grass: [], flowers: [],
     stumps: [], outcrops: [], reeds: [], willows: [],
@@ -168,5 +175,68 @@ export function planVegetation() {
       }
     }
   }
+  planCache = plan; planCacheSeed = seed;
   return plan;
 }
+
+/* ---------- campo di vitalità (feedback ecosistema) ----------
+   Griglia grossolana (VEG_FIELD_N per lato) sulla vegetazione pianificata:
+   densità BASE per cella (funzione pura del seed, dal piano: erba + cespugli +
+   fiori) e VITALITÀ corrente v (dinamica). Le prede pascolano dove si trovano
+   (entities.js: grazeVeg a ogni tick), v rigenera verso base (sim.js:
+   updateVegField) e il cibo si deposita dove v è alto (entities.js:
+   spawnFoodOnLand) — nutrienti seguono la vegetazione, l'overgrazing diventa
+   visibile (erba che si rade in scene.js) e in cronaca (🐾). Campo EFFIMERO:
+   non persistito (come la cronaca) — al load v riparte da base. */
+export const VEG_FIELD_N = 64;
+export const FIELD_EXT = WORLD * 1.2;              // stessa estensione del piano di veg
+let fBase = null, fV = null, fSeed = null;
+let overgrazeCross = false;                 // attraversamento in discesa in sospeso
+
+export function vegIndex(x, z) {
+  const fx = (x + FIELD_EXT) / (2 * FIELD_EXT) * VEG_FIELD_N;
+  const fz = (z + FIELD_EXT) / (2 * FIELD_EXT) * VEG_FIELD_N;
+  const ix = fx < 0 ? 0 : fx >= VEG_FIELD_N ? VEG_FIELD_N - 1 : fx | 0;
+  const iz = fz < 0 ? 0 : fz >= VEG_FIELD_N ? VEG_FIELD_N - 1 : fz | 0;
+  return iz * VEG_FIELD_N + ix;
+}
+/* Costruisce (una volta per seed) base da planVegetation() e azzera v su base.
+   planVegetation() è costoso (~1M di prove): la build è pigra (prima lettura
+   del campo) e per-seed — il server lo paga una volta all'avvio del mondo. */
+export function ensureVegField() {
+  if (fBase && fSeed === terrainSeed()) return;
+  const n = VEG_FIELD_N * VEG_FIELD_N;
+  fBase = new Float32Array(n); fV = new Float32Array(n); fSeed = terrainSeed();
+  const plan = planVegetation();
+  for (const g of plan.grass) fBase[vegIndex(g.x, g.z)] += 1;
+  for (const b of plan.bushes) fBase[vegIndex(b.x, b.z)] += 1.5;
+  for (const f of plan.flowers) fBase[vegIndex(f.x, f.z)] += 0.5;
+  for (let i = 0; i < n; i++) fBase[i] = Math.min(1, fBase[i] / 6);
+  fV.set(fBase);
+  overgrazeCross = false;
+}
+export function vegBaseAt(x, z) { ensureVegField(); return fBase[vegIndex(x, z)]; }
+export function vegVAt(x, z) { ensureVegField(); return fV[vegIndex(x, z)]; }
+/* pascolo: v scende ad amount; marca l'attraversamento in discesa della soglia
+   (letto dalla cronaca via drainOvergraze). Ritorna il nuovo v. */
+export function grazeVeg(x, z, amount) {
+  ensureVegField();
+  const i = vegIndex(x, z);
+  const v0 = fV[i];
+  const v = v0 - amount;
+  fV[i] = v < 0 ? 0 : v;
+  if (v0 >= CFG.eco.overgrazedAt && fV[i] < CFG.eco.overgrazedAt) overgrazeCross = true;
+  return fV[i];
+}
+/* rigenerazione esponenziale verso base (rate = CFG.eco.regrow, ~20s di
+   costante di tempo): le zone pascolate si richiudono quando il branco va via */
+export function updateVegField(dt) {
+  if (!fBase) ensureVegField();
+  const k = Math.min(1, CFG.eco.regrow * dt);
+  for (let i = 0; i < fV.length; i++) {
+    const v = fV[i];
+    if (v < fBase[i]) fV[i] = v + (fBase[i] - v) * k;
+  }
+}
+export function drainOvergraze() { const c = overgrazeCross; overgrazeCross = false; return c; }
+export function resetVegField() { ensureVegField(); fV.set(fBase); overgrazeCross = false; }
