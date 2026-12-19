@@ -108,8 +108,12 @@ temp/balance.mjs     misura di bilanciamento (gitignored, gate locale): 840s di 
 - Catena alimentare: prede -> predatori -> decompositori
 - **Decompositori**: riciclano le carcasse (+50 energia); se non consumate,
   dopo 25s i nutrienti tornano nel terreno come cibo
-- **Tempeste in estate**: pioggia, vento che spinge le cellule, cielo scuro,
-  cibo -60%; automatiche (~ogni 35s in estate) o manuali (tasto S / ⛈)
+- **Meteo variabile preannunciato (telegraph)**: il prossimo evento è
+  programmato (tempesta/pioggia/siccità/ondata, pesato dalla stagione) invece
+  di sorteggiato a ogni tick: l'HUD conta i secondi all'arrivo (⛈ in arrivo
+  ~24s), negli ultimi 12s il cielo prende il colore del meteo e la cronaca
+  aggiunge una voce 🌘. Effetti: cibo fino a -60%, vento che spinge le cellule,
+  cielo scuro; forzabili con il tasto S / ⛈
 - Mutazioni + selezione naturale alla divisione, con tratti visibili:
   predatori efficienti hanno piu' spike e nucleo piu' luminoso,
   cellule veloci hanno membrana piu' luminosa (glow)

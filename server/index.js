@@ -40,6 +40,7 @@ function serialize() {
       storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, speed: ST.speed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+      wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
     },
     prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell), scav: scavCells.map(cell),
     food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
@@ -70,6 +71,9 @@ function loadDisk() {
   ST.mutations = num(st.mutations, 0) | 0; ST.kills = num(st.kills, 0) | 0; ST.starved = num(st.starved, 0) | 0;
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
   ST.storm = (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
+  // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
+  // updateWeather riprogramma al tick successivo (nessun bump di versione del save)
+  ST.wxNext = (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null;
   let maxId = 0;
   const restore = (src, list) => {
     for (const c of (Array.isArray(src) ? src : [])) {
@@ -117,6 +121,7 @@ function snapshot(full = false) {
       storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
       kills: ST.kills, starved: ST.starved, seed: ST.seed,
       storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+      wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
       // il fuoco è transiente (8-16s): si trasmette ma non si persiste su disco
       fire: ST.fire ? { x: ST.fire.x, z: ST.fire.z, r: ST.fire.r, t: ST.fire.t, dur: ST.fire.dur } : null,
       saved: fs.existsSync(saveFile),

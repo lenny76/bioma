@@ -964,3 +964,42 @@ copia, replace di rete, watch specie senza doppioni, meteo/fuoco/stagioni in
 sim, reset) · `temp/check-chronicle.mjs` **14/14** su server e solo (pannello,
 trasporto snapshot, toast major, record, C/ESC) · `npm run build` verde ·
 screenshot `temp/chron-panel.png`, `temp/chron-toast.png`.
+
+## Meteo programmato — telegraph/previsione (FATTO 2026-12-19)
+
+Il meteo smette di essere un sorteggio per tick: il prossimo evento è in
+calendario, e il mondo lo preannuncia (HUD + cielo + cronaca).
+
+- **Modello (`js/sim.js` + `js/config.js`)**: la Bernoulli per tick
+  (`CFG.weather.chance` 0.024/s) è eliminata. Da sereni `scheduleWeather()`
+  estrae `gap ∈ [gapMin 20, gapMax 65]` (media 42.5s ≈ la vecchia media) e il
+  **tipo subito** (pesi di stagione): `ST.wxNext = { at, type, soon }`.
+  `updateWeather()` fa partire l'evento all'istante in calendario (col tipo
+  programmato) e riprogramma a fine evento; `startStorm()` (anche manuale,
+  tasto S/⛈) consuma
+  il calendario — niente doppio evento. `resetSim()` programma il primo
+  evento; mondo/save **senza** calendario → riprogrammazione pigra al tick
+  (compat di default: nessun bump di versione del save, resta v3).
+- **Trasporto/persistenza**: `wxNext` viaggia nello snapshot del server, nel
+  save disco (`serialize`/`loadDisk`) e in localStorage (`persistence.js`),
+  con default di campo assente = null (server vecchio/save vecchio -> nessun
+  calendario, si riprogramma). `soon` (flag preannunzio) è persistito: niente
+  voce 🌘 duplicata dopo un load dentro la finestra.
+- **HUD**: riga Meteo con countdown — «⛈ in arrivo ~24s» (emoji del tipo +
+  secondi di simulazione alla scadenza); durante l'evento torna al nome attivo.
+- **Telegraph visivo (`js/scene.js`)**: `wxTelegraph()` = ramp 0..1 negli
+  ultimi `CFG.weather.telegraph` 12s: il cielo/foschia prendono il colore del
+  meteo in arrivo (stessa palette `WX_SKY` dell'evento attivo, intensità
+  0.28) e il sole si attenua del 25%. Solo visivo: il modello resta invariato.
+- **Cronaca**: `chronWeatherSoon()` — voce 🌘 «Il cielo si scurisce: tempesta in
+  arrivo» (per tipo), una volta per evento (flag `soon`), non major (annuncio,
+  non toast).
+
+**Verifiche:** smoke **74/74** (sezione 4f: calendario estratto a fine evento,
+evento all'ora giusta, preannunzio una volta sola, tempesta manuale consuma il
+calendario, riprogrammazione pigra, determinismo per seed, round-trip
+persistenza + save vecchio) · gate balance **OK su 1 5 7 42 99 256** (il
+cambio tocca il modello: intervalli meteo stessa media, varianza menor) ·
+`temp/check-weather.mjs` **16/16** su server e solo (countdown HUD, finestra
+telegraph, voce 🌘, evento col tipo in calendario, riprogrammazione) ·
+`npm run build` verde · screenshot `temp/wx-telegraph.png`.

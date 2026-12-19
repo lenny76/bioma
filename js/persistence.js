@@ -27,6 +27,7 @@ export function saveState() {
         storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
         kills: ST.kills, starved: ST.starved, speed: ST.speed,
         storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
+        wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
       },
       prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
       pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, t: c.t })),
@@ -68,6 +69,9 @@ export function loadState() {
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
     // compat: save vecchi senza `type` -> tempesta
     storm: (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
+    // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
+    // updateWeather riprogramma al tick successivo (nessun bump di versione del save)
+    wxNext: (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null,
     prey: arr(d.prey).filter(okCell), pred: arr(d.pred).filter(okCell), dec: arr(d.dec).filter(okCell),
     scav: arr(d.scav).filter(okCell),
     food: arr(d.food).filter(f => f && isFinite(f.x) && isFinite(f.z)),
@@ -82,6 +86,7 @@ export function loadState() {
     ST.simT = n.simT; ST.seasonIdx = n.seasonIdx; ST.seasonBlend = n.seasonBlend;
     ST.storms = n.storms; ST.fires = n.fires; ST.generation = n.generation; ST.mutations = n.mutations;
     ST.kills = n.kills; ST.starved = n.starved; ST.speed = n.speed; ST.storm = n.storm;
+    ST.wxNext = n.wxNext;
     const restore = (src, list) => {
       for (const c of src) {
         const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);

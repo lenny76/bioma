@@ -39,8 +39,13 @@ export const CFG = {
   // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
   // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
   // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.
+  // Il prossimo evento è PROGRAMMATO (telegraph), non più Bernoulli per tick
+  // (vecchia chance 0.024/s ≈ un evento ogni 42s in media): da sereni si estrae
+  // gap ∈ [gapMin, gapMax] (media 42.5s ≈ la vecchia media) e il tipo subito —
+  // il preannunzio lo rivela. ST.wxNext = { at, type, soon } (sim.js).
   weather: {
-    chance: 0.024,                // prob/s di innescare un evento quando non ce n'è uno attivo
+    gapMin: 20, gapMax: 65,       // intervallo tra eventi (s), estratto alla fine di ciascuno
+    telegraph: 12,                // secondi di preannunzio (cielo + cronaca) prima dell'evento
     min: 15, max: 30,             // durata in secondi
     // tipi: food/decay/speed = moltiplicatori; wind = spinta; rain/sky = intensità visiva
     types: {

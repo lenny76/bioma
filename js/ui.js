@@ -42,10 +42,17 @@ export function updateHUD() {
   for (const c of preyCells) if (c.inf > 0) sick++;
   for (const c of predCells) if (c.inf > 0) sick++;
   setTxt('stat-sick', sick);
-  // meteo + fuoco: entrambi gli eventi attivi, altrimenti 'sereno'
+  // meteo + fuoco: entrambi gli eventi attivi, altrimenti 'sereno'. Se un evento
+  // è in calendario (telegraph) e nessun evento è attivo, annuncia l'arrivo con
+  // il countdown (secondi di simulazione alla scadenza).
   const parts = [];
   if (ST.storm) parts.push(WX_NAME[ST.storm.type] || '⛈️ Tempesta');
   if (ST.fire) parts.push('🔥 Fuoco');
+  if (!ST.storm && ST.wxNext) {
+    const left = Math.max(0, Math.ceil(ST.wxNext.at - ST.simT));
+    const em = (WX_NAME[ST.wxNext.type] || '⛈️ Tempesta').split(' ')[0];
+    parts.push(em + ' in arrivo ~' + left + 's');
+  }
   setTxt('stat-weather', parts.length ? parts.join(' · ') : 'sereno');
   setTxt('stat-seed', '🌱 #' + ST.seed);
   // stato del mondo: collegato al server / solo (locale) / non collegato

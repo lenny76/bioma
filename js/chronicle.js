@@ -63,6 +63,16 @@ export function chronSpecies(counts) {
   }
 }
 
+/* preannunzio (telegraph): negli ultimi secondi dell'evento programmato il
+   cielo inizia a cambiare — una voce 🌘 nel registro (non major: nessun toast,
+   è un annuncio, non un evento). Una volta per evento (flag `soon` in sim.js). */
+const WX_SOON = {
+  storm:   'Il cielo si scurisce: tempesta in arrivo',
+  rain:    "L'aria si fa pesante: pioggia in arrivo",
+  drought: "L'aria si asciuga: siccità in arrivo",
+  heat:    "L'aria si scalda: ondata di calore in arrivo",
+};
+
 /* helper di logging chiamati da sim.js (il modulo resta puro: nessun view) */
 export function chronSeason(idx) {
   const parts = String((SEASONS[idx] || SEASONS[0]).name || '').split(' ');
@@ -70,6 +80,7 @@ export function chronSeason(idx) {
   chronLog(em, 'Arriva ' + parts.join(' '));
 }
 export function chronWeatherStart(type) { const w = WX[type] || WX.storm; chronLog(w[0], w[1]); }
+export function chronWeatherSoon(type) { chronLog('🌘', WX_SOON[type] || WX_SOON.storm); }
 export function chronWeatherEnd(type) { const w = WX[type] || WX.storm; chronLog('🌤️', w[2]); }
 export function chronFireStart() { chronLog('🔥', 'Fuoco: disturbo localizzato in corso', true); }
 export function chronFireEnd() { chronLog('🌫️', 'Il fuoco si spegne'); }

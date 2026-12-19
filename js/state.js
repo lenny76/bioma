@@ -7,6 +7,7 @@ export const ST = {
   paused: false, speed: 1,
   followMode: false, followCell: null, followOffset: null,
   storm: null, storms: 0,
+  wxNext: null,                        // meteo programmato (telegraph): { at, type, soon }
   fire: null, fires: 0,            // evento di fuoco (dinamica ambientale spaziale)
   generation: 0, mutations: 0, kills: 0, starved: 0,
   seed: getSeed(),               // seed RNG corrente (riferimento per la UI)

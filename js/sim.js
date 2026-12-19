@@ -6,12 +6,17 @@ import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { pushFx } from './fx.js';
 import { resetEvolution } from './evolve.js';
 import { chronLog, chronSeason, chronSpecies, chronWeatherStart, chronWeatherEnd,
-  chronFireStart, chronFireEnd, chronOutbreak, chronReset } from './chronicle.js';
+  chronFireStart, chronFireEnd, chronOutbreak, chronReset, chronWeatherSoon } from './chronicle.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
    ST.storm resta il campo "evento attivo" — compat save: un save vecchio senza
-   `type` viene interpretato come 'storm' (vedi loadDisk/persistence). */
+   `type` viene interpretato come 'storm' (vedi loadDisk/persistence).
+   Il prossimo evento è PROGRAMMATO (telegraph): da sereni ST.wxNext = { at,
+   type, soon } porta in calendario tipo + istante (gap estratto una volta,
+   media ≈ la vecchia Bernoulli 0.024/s); `soon` marca il preannunzio in
+   cronaca (una volta per evento). La vecchia Bernoulli per tick è eliminata:
+   il mondo "preannuncia" il meteo invece di sorteggiarlo a ogni tick. */
 function pickWeatherType() {
   const w = CFG.weather.weights[ST.seasonIdx] || CFG.weather.weights[0];
   let total = 0;
@@ -20,11 +25,15 @@ function pickWeatherType() {
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
   return 'storm';
 }
+function scheduleWeather() {
+  ST.wxNext = { at: ST.simT + rand(CFG.weather.gapMin, CFG.weather.gapMax), type: pickWeatherType(), soon: false };
+}
 export function startStorm(type) {
   if (ST.storm) return;
   const t = type || pickWeatherType();
   ST.storm = { type: t, t: 0, dur: rand(CFG.weather.min, CFG.weather.max), wind: rand(0, TAU) };
   ST.storms++;
+  ST.wxNext = null;                  // l'evento (manuale o programmato) consuma il calendario
   chronWeatherStart(t);              // cronaca: evento degno di nota
 }
 function updateWeather(dt) {
@@ -32,9 +41,13 @@ function updateWeather(dt) {
   if (s) {
     s.t += dt;
     if (s.type === 'storm' || s.type === 'rain') s.wind += dt * 0.3;
-    if (s.t >= s.dur) { chronWeatherEnd(s.type); ST.storm = null; }
-  } else if (rng() < CFG.weather.chance * dt) {
-    startStorm();
+    if (s.t >= s.dur) { chronWeatherEnd(s.type); ST.storm = null; scheduleWeather(); }
+  } else {
+    if (!ST.wxNext) scheduleWeather();   // compat: mondo/save senza calendario -> si riprogramma
+    const n = ST.wxNext;
+    const left = n.at - ST.simT;
+    if (left <= CFG.weather.telegraph && !n.soon) { n.soon = true; chronWeatherSoon(n.type); }
+    if (left <= 0) startStorm(n.type);   // l'evento parte col tipo in calendario
   }
 }
 
@@ -238,6 +251,7 @@ export function resetSim() {
   ST.night = 0;
   ST.seasonIdx = 0; ST.seasonBlend = 1;
   ST.storm = null;
+  ST.wxNext = null;        // il reset riprogramma il primo evento (sotto, dopo seed())
   ST.fire = null;          // il fuoco è transiente: il reset lo estingue
   ST.seed = getSeed();
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
@@ -246,6 +260,7 @@ export function resetSim() {
   resetEvolution();          // issue #7: la dashboard evolativa riparte pulita
   chronReset();              // cronaca effimera: il registro riparte con il mondo
   seed();                    // clearWorld + spawn iniziali (azzera contatori e popHistory)
+  scheduleWeather();         // primo evento in calendario (dopo seed(): flusso dal seed)
   updateAverages();
   chronLog('🌍', 'Nuovo mondo — seed #' + ST.seed);
 }

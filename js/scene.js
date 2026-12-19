@@ -481,6 +481,15 @@ export function stormPower() {
   const s = ST.storm;
   return s ? clamp(Math.min(s.t, s.dur - s.t) / 4, 0, 1) : 0;
 }
+/* Preannunzio (telegraph): ramp 0..1 negli ultimi CFG.weather.telegraph secondi
+   dell'evento programmato (ST.wxNext) — il cielo prende il colore del meteo che
+   sta arrivando. Solo visivo: il modello resta invariato (evento = ST.storm). */
+export function wxTelegraph() {
+  const n = ST.wxNext;
+  if (!n || ST.storm) return 0;
+  const w = CFG.weather.telegraph;
+  return w > 0 ? clamp(1 - (n.at - ST.simT) / w, 0, 1) : 0;
+}
 export function applyDayNight() {
   dayPhase();
   const dayT = (ST.simT / DAY_LEN) % 1;
@@ -502,9 +511,13 @@ export function applyDayNight() {
   skyC.copy(skyNight).lerp(skyDusk, t1).lerp(skyDay, clamp(a / 0.25, 0, 1));
   // il meteo tinge cielo/foschia: di notte attenuato (il terreno non virale al colore del meteo)
   if (sp > 0 && we) skyC.lerp(wxSkyC.set(WX_SKY[ST.storm.type] || WX_SKY.storm), sp * (0.3 + dim * 0.55) * (1 - ST.night * 0.8));
+  // preannunzio: gli ultimi secondi dell'evento in programma tingono il cielo
+  // del suo colore (ramp graduale — il telegraph visivo della previsione meteo)
+  const pre = wxTelegraph();
+  if (pre > 0) skyC.lerp(wxSkyC.set(WX_SKY[ST.wxNext.type] || WX_SKY.storm), pre * 0.28 * (1 - ST.night * 0.8));
   scene.background.copy(skyC);
   scene.fog.color.copy(skyC);
-  sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * dim * 1.2);
+  sun.intensity = clamp(a * 2.6, 0, 2.2) * (1 - sp * dim * 1.2) * (1 - pre * 0.25);
   hemi.intensity = 0.9 * (1 - sp * dim * 0.7);
   moonLight.intensity = ST.night * 0.5;
   stars.position.copy(camera.position);

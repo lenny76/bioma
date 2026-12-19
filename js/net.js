@@ -142,6 +142,8 @@ function applySnapshot(d) {
   }
   ST.seed = st.seed ?? ST.seed;
   ST.storm = st.storm ? { ...st.storm, type: st.storm.type || 'storm' } : null;   // compat: server vecchio senza type
+  // meteo programmato (telegraph): compat — server vecchio senza wxNext -> null (nessun calendario)
+  ST.wxNext = (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null;
   // compat: server vecchio senza fire -> null (nessun evento attivo)
   ST.fire = (st.fire && isFinite(st.fire.t) && isFinite(st.fire.x)) ? { ...st.fire } : null;
   ST.saved = !!st.saved;
