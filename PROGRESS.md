@@ -1263,3 +1263,72 @@ Neve per stagione (linea → bianco pieno a +2.5u): primavera 12→14.5u, estate
 16→18.5u, autunno 10→12.5u, inverno 6→8.5u; cime 35-44u → cappucci in ogni
 stagione, d'inverno imbiancano anche le colline (verificato: 1633/1057/1847/
 2315 vertici campione bianchi 100%).
+
+## Issue #8ter — Montagne che si vedono (FATTO 2026-12-19)
+
+Feedback dopo #8bis: "le montagne non le vedo". Diagnosi col nuovo
+`temp/probe-mount.mjs` (morfologia per seed: diametro equivalente dei massici
+h≥15, quota terra per bande, steep, connettività): la maschera montagna vecchia
+(f0 0.0009, smoothstep 0.36-0.68) aveva mm>0 su ~80-90% dell'isola → i massidi
+erano **plateau di 800-1400u di diametro** con cime 35-44u: da terra, pendenza
+media ~0,05, nessun silhouette — un plateau, non una montagna.
+
+**Modifiche (`js/terrain.js`, costanti di generazione):**
+- Maschera montagna f0 0.0009→**0.0020** + smoothstep **0.44-0.72**: blob più
+  stretti, solo i picchi della maschera diventano montagna → massici distinti
+  ~300-1200u di diametro invece dei plateau continentali.
+- **Normalizzazione per-seed** (`computeMaskScale`, griglia grossolana 64×64 al
+  init, picco rimappato a 0.85): il max della maschera varia col seed (il 7 a
+  ~0,6 con soglia assoluta: cime 22u, criterio "cime ovunque" rotto); la scala
+  è funzione pura del seed → determinismo server/client intatto.
+- **Floor della cresta 0.3** nel termine M_BASE/M_RIDGE (il ridged è
+  indipendente dalla maschera: senza floor il picco del massicio cadeva dove la
+  cresta era bassa) + M_BASE 12→14, M_RIDGE 24→34 + decay del ridged
+  0.5→**0.6** (le ottave 30-60u portavano ±3u: "dome" morbidi; ora ±5-6u di
+  crinkle sulle cime).
+- **Localizzazione delle cime** `+12·mm²·ridged²`: fino a +12u solo dove
+  maschera e cresta sono forti insieme → picchi isolati dentro il massicio, la
+  sagoma che manca. (18→12: a 18 lo steep saliva al 10-13% sui seed peggiori,
+  troppo ostacolo; la policy #8 è "nuclei montani ostacolo, valichi aperti".)
+
+**Morfologia misurata** (`temp/probe-mount.mjs`, seed 1 5 7 42 99 256 4242):
+cime **38,5-62,9u** (3-4× i pini 10-14u); terra ≥15u 7-27%, ≥20u 3-20%; steep
+2,7-10,6%; connettività ~97-100%+ (metrica interna del probe); massici h≥15
+distinti, diametro equivalente 300-1200u. Verifica visiva:
+`temp/check-snow.mjs` (vista valle 520u dalla cima, autunno/inverno): il
+massicio innevato svetta sulla cintura di alberi ruggine — silhouette reale.
+
+**Save v5→v6** (`server/index.js` serialize+loadDisk, `js/persistence.js`
+save+load, test smoke, `temp/check-seed-reset.mjs`/`check-server.mjs`): il
+terreno è rigenerato dal seed al load — una reshape (come #8ter) rende le
+posizioni salvate invalidi (celle finite su pendii o versati del nuovo
+rilievo): stessa
+convenzione di #8bis, save v<6 scartati → nuovo mondo. net.js non ha gate
+proprio (riusa persistence.js).
+
+**Bande/fiumi misurati** (`temp/check-terrain.mjs`, seed 1 7 42 99 256 4242):
+piana(<5u) 47-69% · collina(5-15u) 20-31% · monte(≥15u) **7-27%** (anche il
+seed 7 "piatto" ha 7,2% di montagna); connettività: componente maggiore
+95,9-99,2% del walkable, componenti ≥50 celle 1-3 — nessun'enclave. Fiumi
+1-3/seed con sorgenti **18-49u** (misura #8bis: 5,8-15,3u — "sorgenti in
+quota" ora più stringente) e ≥1 foce al mare per seed; i fiumi che finiscono
+in conche interne ("STERRATO?") non sono requisito (criterio #8: conta la
+sorgente in quota).
+
+**Verifiche:** smoke **94/94** (con save v6) · balance default 1 7 42 **OK**
+(prede min 574-1110, predatori min 47-63, necrofagi ≥1) · robustezza 6 seed
+**OK** (prede min 574, predatori min 47) · sonda comportamentale run4 verde:
+migrazione Δ(inverno−estate) on<controllo su tutti i seed, inseguimento
+on<off (12/12 coppie uccise), salita mul 0,66-0,73 (piano ≈1), predatori
+bersagliano prede in basso 46-50%; intrappolamento in acqua migliorato
+(85-106 vs 90-217 cell-s di run3). Le cohort `n/d` (NaN di campionamento)
+si spostano di seed run-to-run — artefatto del probe, non regressione.
+check-server boot **OK** (v6) · check-seed-reset **12/12** (reset → save v6)
+· check-solo **11/11** (round-trip localStorage v6 + file:// single-file) ·
+check-snow **10/10** (cima seed 42 a 50,4u; cappucci bianchi 749/484/912/
+1347 vertici campione nelle 4 stagioni, zero errori JS). Nota harness:
+`npm run build` svuota dist/ → serve `npm run build:single` prima di
+check-solo parte C (dist/bioma.html). Le soglie bande di check-terrain
+(piana<5/collina 5-15/monte≥15) restano invariate: etichette informative
+comparabili tra versioni di terreno; la morfologia nuova la misura
+probe-mount.mjs.

@@ -203,7 +203,7 @@ export const CFG = {
 // base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
 // non ripingendo l'isola.
 // snowLine (issue #8bis, SOLO visiva — palette scene.js; la neve sta sopra la
-// linea + 2.5u di rampa): con le cime a 35-44u il vecchio default 7 imbiancava
+// linea + 2.5u di rampa): con le cime a 38-63u (#8ter) il vecchio default 7 imbiancava
 // metà isola tutto l'anno. Ciclo stagionale del bianco: estate 16 (solo le
 // cime), autunno 10, inverno 6 (tutte le alture) — la neve scende d'inverno.
 // migr (issue #8): coef. di migrazione stagionale in quota delle PREDE —

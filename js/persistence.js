@@ -20,8 +20,9 @@ export function saveState() {
   if (!ls) return;
   try {
     const data = {
-      v: 5,                       // issue #8bis: relief più alto (cime ~35-44u) — i save
-                                  // senza v (o v<5) hanno posizioni invalidi: scartati al load
+      v: 6,                       // issue #8ter: relief rimodellato (massifici distinti,
+                                  // cime localizzate 38-63u) — i save senza v (o v<6) hanno
+                                  // posizioni invalidi: scartati al load
       seed: getSeed(),
       rngState: getRngState(),
       st: {
@@ -56,9 +57,9 @@ export function loadState() {
     d = JSON.parse(raw);
   } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st || typeof d.st !== 'object') return false;
-  // issue #8/#8bis: save di un terreno precedente (senza v o v<5) — le posizioni
+  // issue #8/#8bis/#8ter: save di un terreno precedente (senza v o v<6) — le posizioni
   // delle entità divergerebbero dal nuovo mondo: stesso scarto del server (nuovo mondo)
-  if (d.v !== 5) return false;
+  if (d.v !== 6) return false;
   const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
   const arr = a => Array.isArray(a) ? a : [];
   const st = d.st;

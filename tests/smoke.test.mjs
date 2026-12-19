@@ -1241,17 +1241,17 @@ ok('loadState su formato corrotto ritorna false senza lanciare', () => {
   globalThis.localStorage.removeItem('bioma3d.save.v1');
   assert.strictEqual(loadState(), false);
 });
-ok('save di un terreno precedente (senza v o v<5) viene scartato', () => {
+ok('save di un terreno precedente (senza v o v<6) viene scartato', () => {
   saveState();
   const key = 'bioma3d.save.v1';
   const raw = JSON.parse(globalThis.localStorage.getItem(key));
-  assert.strictEqual(raw.v, 5, 'il save deve portare v:5');
+  assert.strictEqual(raw.v, 6, 'il save deve portare v:6');
   delete raw.v;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
   assert.strictEqual(loadState(), false, 'save senza v deve essere scartato (terreno vecchio)');
-  raw.v = 4;
+  raw.v = 5;
   globalThis.localStorage.setItem(key, JSON.stringify(raw));
-  assert.strictEqual(loadState(), false, 'save v4 deve essere scartato (terreno pre-issue #8bis)');
+  assert.strictEqual(loadState(), false, 'save v5 deve essere scartato (terreno pre-issue #8ter)');
   globalThis.localStorage.removeItem(key);
 });
 ok('load scarta cibo/carcasse finite sott\'acqua nel terreno rigenerato (issue #8)', () => {

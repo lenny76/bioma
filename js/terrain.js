@@ -45,7 +45,7 @@ const WARP_D = 110;           // spostamento delle coordinate (u)
 const H_PLAIN = 2.0;          // ondulazione base dove la rugosità è 0 (piana)
 // issue #8bis — scala visiva: le proporzioni interne devono reggere (feedback:
 // "il dislivello è pochissimo, gli alberi sono più alti delle montagne").
-// Gerarchia: celle ~4-5u < pini ~10-14u < colline ~8-15u < cime ~35-45u.
+// Gerarchia: celle ~4-5u < pini ~10-14u < colline ~8-15u < cime ~38-63u (#8ter).
 // Le proporzioni "reali" pure non stanno in piedi (cella=umano ⇒ 1u≈0.9m ⇒
 // mondo 3400u=3km: una montagna vera occuperebbe 1/3 del mondo, e le velocità
 // 24-44 u/s sarebbero 22-40 m/s): il mondo è una caricatura time-lapse
@@ -53,8 +53,15 @@ const H_PLAIN = 2.0;          // ondulazione base dove la rugosità è 0 (piana)
 // l'altro modo intorno. H_HILL/H_LIFT/M_BASE/M_RIDGE ×~2.5-3 rispetto a prima.
 const H_HILL = 10.5;          // ondulazione base dove la rugosità è 1 (collina)
 const H_LIFT = 4.8;           // sollevamento delle colline (valli sopra il mare)
-const M_BASE = 12;            // sollevamento minimo dei massidi montani
-const M_RIDGE = 24;           // contributo delle creste ridged (cime ~35-45u)
+// issue #8ter — "le montagne non le vedo": la maschera montagna vecchia
+// (f0 0.0009, soglia 0.36) copriva ~80-90% dell'isola → i massidi erano
+// plateau di 800-1400u di diametro, da terra invisibili. Ora: blob più stretti
+// + soglia alta (solo i picchi della maschera diventano montagna → massici
+// distinti ~300-1200u) + creste più aguzze; M_BASE/M_RIDGE su perché mm raggiunge
+// 1 solo sui picchi (misurato: temp/probe-mount.mjs).
+const M_BASE = 14;            // sollevamento minimo dei massidi montani
+const M_RIDGE = 34;           // contributo delle creste ridged (cime fino a ~63u
+                              // col termine di localizzazione +12·mm²·ridged²)
 const RIM_DROP = 8;           // immersione del margine verso il mare (invariato)
 
 function smoothstep(a, b, t) { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }
@@ -94,16 +101,19 @@ function fbmAt(wx, wz) {
   return v < 0 ? v * 0.4 : v;
 }
 /* ridged noise su coordinate warpate: 4 ottave di (1 − |2n − 1|)² → creste
-   aguzze, normalizzato ~[0,1]. Catene montane distinte dalle colline. */
+   aguzze, normalizzato ~[0,1]. Catene montane distinte dalle colline.
+   issue #8ter: decay 0.5→0.6 — con 0.5 le ottave alte (wl 30-60u) pesavano
+   ±3u e i massidi leggevano "dome" morbidi; 0.6 porta ±5-6u di crinkle sulle
+   cime (sagoma digradante, non plateau). */
 function ridgedAt(wx, wz) {
-  let v = 0, amp = 1, freq = 0.006;
+  let v = 0, amp = 1, freq = 0.008;
   for (let o = 0; o < 4; o++) {
     const n = 1 - Math.abs(2 * vnoise(wx * freq + o * 23.7, wz * freq * 1.19 - o * 6.1,
       TERRAIN_SEED + 5000 + o * 733) - 1);
     v += amp * n * n;
-    amp *= 0.5; freq *= 2.05;
+    amp *= 0.6; freq *= 2.05;
   }
-  return v / 1.875;
+  return v / 2.176;
 }
 /* API storica: fbm puro (warp + base) in (x, z) — scene.js la usa. */
 export function fbm(x, z) { warpAt(x, z); return fbmAt(_warp.x, _warp.z); }
@@ -116,15 +126,41 @@ export function baseHeight(x, z) {
   // pianure → colline: fbm base × maschera di rugosità (+ sollevamento)
   const rough = smoothstep(0.18, 0.64, maskAt(x, z, 0x2f1b, 0.0018));
   let h = fbmAt(wx, wz) * (H_PLAIN + (H_HILL - H_PLAIN) * rough) + H_LIFT * rough;
-  // massidi: maschera montagna × (base + creste ridged). Soglia bassa + scala
-  // grande: i massidi devono comparire su ogni seed (il criterio issue #8
-  // vuole cime misurabili ovunque), anche dove la maschera è solo media.
-  // 0.36-0.68 (vs 0.42-0.72): il seed più "piatto" (7) arrivava a p95−p5 8.7,
-  // sotto il target ~10u — una maschera più generosa porta le cime ovunque
-  // (misurato: seed 7 → 9.8, gli altri ≥ 11).
-  const mm = smoothstep(0.36, 0.68, maskAt(x, z, 0x6a4d, 0.0009));
-  if (mm > 0) h += mm * (M_BASE + M_RIDGE * ridgedAt(wx, wz));
+  // massidi: maschera montagna (normalizzata per-seed) × (base + creste ridged)
+  // + picchi localizzati. issue #8ter: soglia alta + f0 0.0020 → massici
+  // distinti (~300-1200u di diametro) invece dei plateau 800-1400u che da terra
+  // "non si vedevano"; computeMaskScale() garantisce un massicio su ogni seed
+  // (il seed 7, con maschera debole, arrivava a cime 22u).
+  const mm = smoothstep(0.44, 0.72, maskAt(x, z, 0x6a4d, 0.0020) * M_MASK_SCALE);
+  // floor della cresta (0.3): il ridged è indipendente dalla maschera — senza
+  // floor il picco del massicio cadeva dove la cresta era bassa (seed 7: cime
+  // 22u). Il floor garantisce un massicio vero su ogni seed; le creste alte
+  // restano le cime.
+  // termine di LOCALIZZAZIONE delle cime (issue #8ter): 12·mm²·ridged² aggiunge
+  // fino a +12u solo dove maschera e cresta sono forti insieme — picchi isolati
+  // dentro il massicio, non più la cupola uniforme che da lontano leggeva
+  // "pendio innevato" (feedback: "le montagne non le vedo"). 18 → 12: steep
+  // 10-13% sui seed peggiori era troppo ostacolo (policy: nuclei ostacolo,
+  // valichi aperti); 12 tiene la sagoma e ~metà del steep.
+  const rg = ridgedAt(wx, wz);
+  if (mm > 0) h += mm * (M_BASE + M_RIDGE * (0.3 + 0.7 * rg)) + 12 * mm * mm * rg * rg;
   return h * edge - (1 - edge) * RIM_DROP;
+}
+/* Normalizzazione per-seed della maschera montagna (issue #8ter): il max della
+   maschera varia col seed (il 7 arrivava a ~0,6 con soglia assoluta: cime deboli,
+   criterio "cime misurabili ovunque" rotto). Campionando la maschera su griglia
+   grossolana e rimappando il picco a 0.85, ogni seed ha un massicio vero — la
+   scala è funzione pura del seed (determinismo server/client intatto). */
+let M_MASK_SCALE = 1;
+function computeMaskScale() {
+  let mx = 0;
+  const N = 64, HALF = WORLD * 0.95;
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const v = maskAt(-HALF + (2 * HALF) * i / (N - 1), -HALF + (2 * HALF) * j / (N - 1), 0x6a4d, 0.0020);
+      if (v > mx) mx = v;
+    }
+  M_MASK_SCALE = mx > 0 ? 0.85 / mx : 1;
 }
 
 /* umidità (biomi): fbm a frequenza più bassa (chiazze larghe ~200-400u), 4
@@ -373,6 +409,7 @@ export function initTerrain(seed) {
   const s = (seed >>> 0) || 1;
   if (s === TERRAIN_SEED) return;
   TERRAIN_SEED = s;
+  computeMaskScale();
   rivers.length = 0;
   genRivers(localRng((s ^ 0x9e3779b9) | 0));
   buildPrecomputed();
