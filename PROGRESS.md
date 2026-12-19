@@ -896,3 +896,41 @@ overflow orizzontale, scroll reale, ✕ raggiungibile, backdrop chiude) ·
 `temp/check-menu.mjs` **15/15** (apertura/chiusura, griglia 2 col, target,
 auto-chiusura azione/preset/ESC, desktop invariato) · smoke 51/51 · build +
 build:single verdi. Screenshot: `temp/help-*.png`, `temp/menu-mobile-*.png`.
+
+## Paesaggio dettagliato — sottobosco, argini, affioramenti (issue #4, FATTO 2026-12-19)
+
+Prima solo pini + massi (e i massi **non comparivano mai**: soglia
+`h >= 2.5` irraggiungibile — isola alta ~1.2–1.6u → count 0 su ogni seed,
+verificato in `temp/veg-rocks-check.mjs`). Ora il paesaggio ha nove
+categorie con soglie ecologiche sensate.
+
+- **`js/veg.js`** (nuovo, headless puro): `planVegetation()` piazza in modo
+  deterministico (stesso seed = stesso paesaggio) pini (flusso RNG **byte-
+  identico** al vecchio scene.js — i mondi salvati tengono gli stessi alberi),
+  massi (soglia nuova `h >= 0.62`), cespugli, erba, fiori (palette
+  `FLOWER_COLORS`, colore per-istanza), ceppi, affioramenti, canne e salici.
+  Usa `localRng` (mai il flusso RNG di simulazione — test lo verifica) e le
+  cap `VEG_CAPS`. Costo ~124–202ms, solo a load/cambio seed.
+- **Soglie**: erba da `WATER_Y + 0.15` copre la fascia costiera piatta (~12%
+  dell'area, prima nuda); bosco/massi/affioramenti fuori dal fiume; canne e
+  salici **agganciati alle polilinee dei fiumi** (`riverDistAt` è finito solo
+  entro ~9u dal centro — i fiumi sono corti, 50–120u: canne ~130–260 e salici
+  ~11–46 per seed è atteso, non un bug); ceppi derivati dai pini (ogni 10°,
+  jitter 5–13u) senza secondo rejection loop.
+- **`js/scene.js`**: mesh instanziate per tutte le categorie (fiori con
+  `setColorAt`), `buildVegetation()` consuma il piano, tinte stagionali in
+  `applySeasons()` (chiome/cespugli/salici da `SEASONS.leaf`, erba da
+  `SEASONS.grass`, canne/fiori da tint dedicati).
+- **UI**: riga «sottobosco» nella scheda zona (🌳 cespugli · 🌾 erba · 🌷
+  fiori · 🎋 canne entro 40u), valori in colonna per stare nei 218px del
+  pannello.
+
+Nessuna modifica a sim/config → **balance gate non necessario** (il test 4d
+verifica che il flusso RNG della simulazione resti intatto).
+
+**Verifiche:** smoke **59/59** (sezione 4d: determinismo, RNG intatto, cap,
+categorie popolate + regressione massi, nulla sott'acqua, canne/salici
+agganciati al fiume, ceppi vicino ai pini madre, diversità per seed) ·
+`temp/check-veg.mjs` **27/27** su server e solo (conteggi InstancedMesh via
+traversal, scheda zona con sottobosco, zero errori JS) · `npm run build` verde
+· screenshot `temp/veg-overview.png`, `temp/veg-river*.png`, `temp/veg-zone.png`.

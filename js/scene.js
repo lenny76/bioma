@@ -5,9 +5,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TaaPass } from './taa.js';
-import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $, getSeed, localRng } from './config.js';
+import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, rand, TAU, clamp, $ } from './config.js';
 import { ST } from './state.js';
-import { heightAt, baseHeight, rivers, nearRiver, moistureAt, terrainSeed, onTerrainChanged } from './terrain.js';
+import { heightAt, baseHeight, rivers, moistureAt, onTerrainChanged } from './terrain.js';
+import { planVegetation, VEG_CAPS, FLOWER_COLORS } from './veg.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -251,84 +252,195 @@ function rebuildRivers() {
 rebuildRivers();
 refreshTerrain(SEASONS[0], SEASONS[0], 0);
 
-/* ---------- vegetazione (biomi: la densità segue l'umidità) ----------
-   Mesh instanced creati una volta; buildVegetation() li ripopola (matrici +
-   count) al load e a ogni cambio seed — nessuna ricreazione, nessun leak.
-   RNG LOCALE seedato (localRng): la vegetazione è funzione pura del seed e
-   NON consuma il flusso RNG di simulazione. Densità: bias soft su moistureAt
-   (alberi nelle zone umide, radi nelle aride) con rilassamento dopo 300k prove
-   così la cap TREE_N si riempie comunque. */
+/* ---------- vegetazione (issue #4: biomi completi) ----------
+   I PIAZZAMENTI vivono in js/veg.js (modulo puro/headless, testato in smoke):
+   planVegetation() restituisce gli elenchi {x,z,s,…} per categoria e qui
+   istanziamo le mesh. Mesh instanced create una volta; buildVegetation() le
+   ripopola (matrici + count) al load e a ogni cambio seed — nessuna
+   ricreazione, nessun leak. RNG LOCALE seedato (localRng in veg.js): la
+   vegetazione è funzione pura del seed e NON consuma il flusso RNG di
+   simulazione. Densità: bias soft su moistureAt per categoria (i pini nelle
+   zone umide, i cespugli tollerano il secco, i fiori solo i prati umidi). */
 export let leafMat;
 const dummy = new THREE.Object3D();
+const tmpColor = new THREE.Color();
 leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.85 });
-const TREE_N = 2600;
+// materiali stagionali: applySeasons() li tinge fra i colori di SEASONS
+// (chiome/cespugli su .leaf, erba su .grass, canne e fiori su tinte proprie)
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 });
+const bushMat = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.9 });
+const grassMat = new THREE.MeshStandardMaterial({ color: 0x4f9c46, roughness: 0.95 });
+const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+const stemMat = new THREE.MeshStandardMaterial({ color: 0x3d7a3a, roughness: 0.9 });
+const stumpMat = new THREE.MeshStandardMaterial({ color: 0x4a3527, roughness: 0.95 });
+const outcropMat = new THREE.MeshStandardMaterial({ color: 0x646a72, roughness: 0.95 });
+const reedMat = new THREE.MeshStandardMaterial({ color: 0x7a8a3a, roughness: 0.9 });
+const willowLeafMat = new THREE.MeshStandardMaterial({ color: 0x6aa84f, roughness: 0.85 });
+// tinte stagionali di canne (verde → secco autunnale → paglierino invernale) e
+// fiori (pieni → spenti: il colore del materiale MOLTIPLICA i colori per
+// istanza, quindi una tinta grigia in inverno spegne i fiori senza toccarli)
+const REED_TINT = [0x7a8a3a, 0x6f7d33, 0xa89040, 0xb9b5a2];
+const FLOWER_TINT = [0xffffff, 0xffffff, 0xf2e2c4, 0x9aa4b4];
+const tintA = new THREE.Color(), tintB = new THREE.Color();
+const WHITE_C = new THREE.Color(0xffffff);
+
 // Proporzioni (feedback utente): le celle (~5-7u di diametro) erano grandi quanto
 // gli alberi (~5-8u) → ambiente in miniatura. Alberi ×3 in altezza (14-25u totali,
 // 2-4× una cellula) con chioma più slanciata per una silhouette di pino realistica
 // (raggio/altezza 0.42 → 0.19, non ×3 uniforme = 5.7: occlude meno il suolo).
 // Solo visivo: la vegetazione usa localRng, non tocca l'RNG di simulazione né il balance.
-const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 1.2, 6.6, 6),
-  new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 }), TREE_N);
-const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 13.5, 7), leafMat, TREE_N);
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 1.2, 6.6, 6), trunkMat, VEG_CAPS.trees);
+const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 13.5, 7), leafMat, VEG_CAPS.trees);
 trunks.castShadow = leaves.castShadow = true;
 const rocks = new THREE.InstancedMesh(
   new THREE.DodecahedronGeometry(1, 0),
-  new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), 600);
+  new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.95 }), VEG_CAPS.rocks);
 rocks.castShadow = true;
-// Posizioni (x,z piatti) di pini e massi piazzati da buildVegetation: la scheda
-// di ispezione del terreno (ui.js) conta la vegetazione nel raggio del click.
-// Ripopolate a ogni rebuild (cambio seed): nessuna crescita tra un load e l'altro.
+// issue #4: cespugli, ciuffi d'erba, fiori (testa colorata per istanza + stelo),
+// ceppi, affioramenti sulle alture, canne e salici lungo i fiumi. Ombre solo su
+// pini/massi/salici: il sottobosco è troppo piccolo per costare shadow map.
+const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), bushMat, VEG_CAPS.bushes);
+const grassTufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.5, 1.5, 4), grassMat, VEG_CAPS.grass);
+const flowerHeads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 6, 5), flowerMat, VEG_CAPS.flowers);
+const flowerStems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 1, 4), stemMat, VEG_CAPS.flowers);
+const stumpMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.8, 1, 7), stumpMat, VEG_CAPS.stumps);
+const outcrops = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), outcropMat, VEG_CAPS.outcrops);
+const reedMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.1, 3, 4), reedMat, VEG_CAPS.reeds);
+const willowTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.75, 5, 6), trunkMat, VEG_CAPS.willows);
+const willowCrowns = new THREE.InstancedMesh(new THREE.SphereGeometry(2.4, 7, 6), willowLeafMat, VEG_CAPS.willows);
+willowTrunks.castShadow = willowCrowns.castShadow = true;
+// Posizioni (x,z piatti) di OGNI categoria piazzata da buildVegetation: la
+// scheda di ispezione del terreno (ui.js) conta la vegetazione nel raggio del
+// click. Ripopolate a ogni rebuild (cambio seed): nessuna crescita tra un load
+// e l'altro.
 export const vegTrees = [];
 export const vegRocks = [];
+export const vegBushes = [];
+export const vegGrass = [];
+export const vegFlowers = [];
+export const vegReeds = [];
+export const vegWillows = [];
+
+/* Riempe le mesh instanced dal piano di veg.js. Le altezze y sono relative al
+   terreno (heightAt) perché il piano contiene solo (x,z): le geometrie sono
+   centinate, quindi la base va a h + semialtezza×scala. */
 function buildVegetation() {
-  const rnd = localRng((terrainSeed() ^ 0x51633e25) | 0);
-  vegTrees.length = 0; vegRocks.length = 0;
-  let ti = 0;
-  // 600k prove: la terra emersa è ~0.6% dell'area (isola bassa, max ~2u) — con
-  // 40k tentativi il loop si esauriva a ~150 alberi; così la cap si riempie davvero.
-  for (let i = 0; i < 600000 && ti < TREE_N; i++) {
-    const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
-    if (nearRiver(x, z, 30)) continue;
-    const h = heightAt(x, z);
-    if (h < 0.3 || h > 6) continue;
-    // bioma: le prove nelle zone aride vengono scartate (bias soft), ma dopo
-    // 300k il bias si rilassa per garantirsi che la cap si riempia
-    if (i < 300000 && rnd() > 0.3 + 0.7 * moistureAt(x, z)) continue;
-    const s = 0.8 + rnd() * 0.6;
-    // base del tronco a terra: centro h + 3.3s (metà altezza 6.6/2) — prima
-    // h+1.1 fisso, con scala <1 la base fluttuava sopra il terreno (h+1.1-1.1s)
-    dummy.position.set(x, h + 3.3 * s, z);
-    dummy.rotation.y = rnd() * TAU;
-    dummy.scale.setScalar(s);
+  const plan = planVegetation();
+  vegTrees.length = 0; vegRocks.length = 0; vegBushes.length = 0;
+  vegGrass.length = 0; vegFlowers.length = 0; vegReeds.length = 0; vegWillows.length = 0;
+  let i = 0;
+  // pini: base del tronco a terra (centro h + 3.3s = metà altezza 6.6/2),
+  // chioma h + 10.8s → vertice h+17.55s → altezza al suolo 14-25u (vs celle 5-7u)
+  for (const t of plan.trees) {
+    const h = heightAt(t.x, t.z);
+    dummy.position.set(t.x, h + 3.3 * t.s, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.setScalar(t.s);
     dummy.updateMatrix();
-    trunks.setMatrixAt(ti, dummy.matrix);
-    // chioma: centro h + 10.8s → base h+4.05s (sovrappone il tronco fino a 6.6s
-    // di 2.55s), vertice h+17.55s → altezza al suolo 14-25u (vs celle 5-7u)
-    dummy.position.y = h + 10.8 * s;
+    trunks.setMatrixAt(i, dummy.matrix);
+    dummy.position.y = h + 10.8 * t.s;
     dummy.updateMatrix();
-    leaves.setMatrixAt(ti, dummy.matrix);
-    vegTrees.push(x, z);
-    ti++;
+    leaves.setMatrixAt(i, dummy.matrix);
+    vegTrees.push(t.x, t.z);
+    i++;
   }
-  trunks.count = leaves.count = ti;
-  let ri = 0;
-  for (let i = 0; i < 20000 && ri < 600; i++) {
-    const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
-    if (nearRiver(x, z, 3)) continue;
-    const h = heightAt(x, z);
-    if (h < 2.5) continue;
-    dummy.position.set(x, h + 0.2, z);
-    dummy.rotation.set(rnd() * TAU, rnd() * TAU, rnd() * TAU);
+  trunks.count = leaves.count = i;
+  i = 0;
+  for (const r of plan.rocks) {
+    dummy.position.set(r.x, heightAt(r.x, r.z) + 0.2, r.z);
+    dummy.rotation.set(r.rx, r.ry, r.rz);
     // ×2.5: massi alla scala delle celle (diametro 2.5-9u vs celle 5-7u)
-    dummy.scale.setScalar(1.25 + rnd() * 3.25);
+    dummy.scale.setScalar(r.s);
     dummy.updateMatrix();
-    rocks.setMatrixAt(ri++, dummy.matrix);
-    vegRocks.push(x, z);
+    rocks.setMatrixAt(i++, dummy.matrix);
+    vegRocks.push(r.x, r.z);
   }
-  rocks.count = ri;
+  rocks.count = i;
+  i = 0;
+  for (const b of plan.bushes) {
+    dummy.position.set(b.x, heightAt(b.x, b.z) + 0.5 * b.s, b.z);
+    dummy.rotation.set(0, b.rot, 0);
+    dummy.scale.set(b.s, b.s * 0.72, b.s);          // cespugolo schiacciato
+    dummy.updateMatrix();
+    bushes.setMatrixAt(i++, dummy.matrix);
+    vegBushes.push(b.x, b.z);
+  }
+  bushes.count = i;
+  i = 0;
+  for (const g of plan.grass) {
+    dummy.position.set(g.x, heightAt(g.x, g.z) + 0.65 * g.s, g.z);
+    dummy.rotation.set(g.tilt, g.rot, g.tilt * 0.7);
+    dummy.scale.setScalar(g.s);
+    dummy.updateMatrix();
+    grassTufts.setMatrixAt(i++, dummy.matrix);
+    vegGrass.push(g.x, g.z);
+  }
+  grassTufts.count = i;
+  i = 0;
+  for (const f of plan.flowers) {
+    const h = heightAt(f.x, f.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(f.s);
+    dummy.position.set(f.x, h + 0.45 * f.s, f.z);   // stelo: base a terra
+    dummy.updateMatrix();
+    flowerStems.setMatrixAt(i, dummy.matrix);
+    dummy.position.y = h + 1.0 * f.s;               // testa sopra lo stelo
+    dummy.updateMatrix();
+    flowerHeads.setMatrixAt(i, dummy.matrix);
+    flowerHeads.setColorAt(i, tmpColor.set(FLOWER_COLORS[f.col]));
+    vegFlowers.push(f.x, f.z);
+    i++;
+  }
+  flowerStems.count = flowerHeads.count = i;
+  if (flowerHeads.instanceColor) flowerHeads.instanceColor.needsUpdate = true;
+  i = 0;
+  for (const s of plan.stumps) {
+    dummy.position.set(s.x, heightAt(s.x, s.z) + 0.4 * s.s, s.z);
+    dummy.rotation.set(0, s.rot, 0);
+    dummy.scale.setScalar(s.s);
+    dummy.updateMatrix();
+    stumpMesh.setMatrixAt(i++, dummy.matrix);
+  }
+  stumpMesh.count = i;
+  i = 0;
+  for (const o of plan.outcrops) {
+    dummy.position.set(o.x, heightAt(o.x, o.z) + 0.12 * o.s, o.z);
+    dummy.rotation.set(o.tilt, o.rot, o.tilt * 0.7);
+    dummy.scale.set(o.s, o.s * 0.45, o.s);          // lastra appiattita a filo
+    dummy.updateMatrix();
+    outcrops.setMatrixAt(i++, dummy.matrix);
+  }
+  outcrops.count = i;
+  i = 0;
+  for (const r of plan.reeds) {
+    dummy.position.set(r.x, heightAt(r.x, r.z) + 1.4 * r.s, r.z);
+    dummy.rotation.set(r.tilt, r.rot, r.tilt);
+    dummy.scale.setScalar(r.s);
+    dummy.updateMatrix();
+    reedMesh.setMatrixAt(i++, dummy.matrix);
+    vegReeds.push(r.x, r.z);
+  }
+  reedMesh.count = i;
+  i = 0;
+  for (const w of plan.willows) {
+    const h = heightAt(w.x, w.z);
+    dummy.rotation.set(0, w.rot, 0);
+    dummy.scale.setScalar(w.s);
+    dummy.position.set(w.x, h + 2.2 * w.s, w.z);    // tronco (geometria altura 5)
+    dummy.updateMatrix();
+    willowTrunks.setMatrixAt(i, dummy.matrix);
+    dummy.position.y = h + 5.1 * w.s;               // chioma globosa
+    dummy.scale.set(w.s, w.s * 0.72, w.s);
+    dummy.updateMatrix();
+    willowCrowns.setMatrixAt(i, dummy.matrix);
+    vegWillows.push(w.x, w.z);
+    i++;
+  }
+  willowTrunks.count = willowCrowns.count = i;
 }
 buildVegetation();
-scene.add(trunks, leaves, rocks);
+scene.add(trunks, leaves, rocks, bushes, grassTufts, flowerStems, flowerHeads,
+  stumpMesh, outcrops, reedMesh, willowTrunks, willowCrowns);
 
 /* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidità,
    fiumi, vegetazione, colorazione stagionale) sul terreno corrente. Registrata
@@ -410,9 +522,24 @@ export function applyDayNight() {
 let hudSeason = -1; // ultima stagione mostrata in HUD
 
 export function applySeasons() {
+  const blend = ST.seasonBlend < 1 ? ST.seasonBlend : 0;
   leafA.set(SEASONS[ST.seasonIdx].leaf);
   leafB.set(SEASONS[(ST.seasonIdx + 1) % 4].leaf);
-  leafMat.color.copy(leafA).lerp(leafB, ST.seasonBlend < 1 ? ST.seasonBlend : 0);
+  leafMat.color.copy(leafA).lerp(leafB, blend);
+  //(issue #4) il sottobosco segue la stagione: cespugli/salici come le chiome,
+  // erba sui colori .grass, canne e fiori su tinte dedicate (inverno: fiori
+  // spenti, canne paglierine — il materiale moltiplica i colori per istanza)
+  bushMat.color.copy(leafA).lerp(leafB, blend);
+  willowLeafMat.color.copy(leafA).lerp(leafB, blend).lerp(WHITE_C, 0.25);
+  tintA.set(SEASONS[ST.seasonIdx].grass);
+  tintB.set(SEASONS[(ST.seasonIdx + 1) % 4].grass);
+  grassMat.color.copy(tintA).lerp(tintB, blend);
+  tintA.set(REED_TINT[ST.seasonIdx]);
+  tintB.set(REED_TINT[(ST.seasonIdx + 1) % 4]);
+  reedMat.color.copy(tintA).lerp(tintB, blend);
+  tintA.set(FLOWER_TINT[ST.seasonIdx]);
+  tintB.set(FLOWER_TINT[(ST.seasonIdx + 1) % 4]);
+  flowerMat.color.copy(tintA).lerp(tintB, blend);
   const key = ST.seasonIdx + ':' + ST.seasonBlend.toFixed(2);
   if (key !== lastTerrainKey) {
     lastTerrainKey = key;

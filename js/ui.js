@@ -2,7 +2,7 @@
 import { $, WORLD, DAY_LEN, rand, clamp, CFG, WATER_Y } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { rivers, heightAt, onTerrainChanged } from './terrain.js';
-import { camera, controls, renderer, worldGroup, terrain, water, ribbonMeshes, vegTrees, vegRocks } from './scene.js';
+import { camera, controls, renderer, worldGroup, terrain, water, ribbonMeshes, vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds } from './scene.js';
 import { pickCellAt } from './views.js';
 import { zoneInfo, GRID_LABELS, GRID_QUOTA_COLORS, gridColorMoisture, gridColorFood } from './inspect.js';
 import { gridCycle } from './gridinspect.js';
@@ -328,6 +328,11 @@ function renderZonePanel() {
   }
   const trees = countNear(vegTrees, info.x, info.z, VEG_R);
   const rocks = countNear(vegRocks, info.x, info.z, VEG_R);
+  // issue #4: il sottobosco completo (cespugli/erba/fiori/canne) nella scheda
+  const bushes = countNear(vegBushes, info.x, info.z, VEG_R);
+  const grass = countNear(vegGrass, info.x, info.z, VEG_R);
+  const flowers = countNear(vegFlowers, info.x, info.z, VEG_R);
+  const reeds = countNear(vegReeds, info.x, info.z, VEG_R);
   title.innerHTML = '<span class="swatch" style="background:#9dff6a"></span>' +
     (TERRA_EMOJI[info.heightClass] || '🌍') + ' Zona · ' + info.heightClass;
   body.innerHTML =
@@ -337,6 +342,8 @@ function renderZonePanel() {
     '<div class="row"><span>cibo (' + info.foodR + 'u)</span><b>' + info.food + ' · ' + info.foodLabel + '</b></div>' +
     '<div class="row"><span>crescita cibo</span><b>×' + info.foodMul.toFixed(2) + '</b></div>' +
     '<div class="row"><span>vegetazione (' + VEG_R + 'u)</span><b>🌲 ' + trees + ' · 🪨 ' + rocks + '</b></div>' +
+    '<div class="row stack"><span>sottobosco</span><b>🌳 ' + bushes + ' · 🌾 ' + grass +
+    ' · 🌷 ' + flowers + ' · 🎋 ' + reeds + '</b></div>' +
     '<div class="row"><span>coordinate</span><b>x ' + x + ' · z ' + z + '</b></div>' +
     '<div class="note">cibo: ' + info.season.replace(/^[^ ]+ /, '') + ' ×' + info.seasonFoodMul.toFixed(2) +
     ' · ' + wxTxt + ' ×' + info.wxFoodMul.toFixed(2) + '<br>✕ o ESC per chiudere</div>';
