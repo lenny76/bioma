@@ -2,7 +2,7 @@
 // Questo modulo è il MODEL: nessuna dipendenza three.js o di scene.js.
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
-import { WORLD, WATER_Y, CFG, SEASONS, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav, rand, rng, TAU, clamp } from './config.js';
+import { WORLD, WATER_Y, CFG, SEASONS, rand, rng, TAU, clamp } from './config.js';
 import { heightAt, nearRiver, moistureAt, slopeAt, riverDistAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
@@ -477,7 +477,7 @@ export class Cell {
   }
   divide() {
     const list = this.isPred ? predCells : this.isScav ? scavCells : this.isDec ? decCells : preyCells;
-    const cap = this.isPred ? MAX_PRED : this.isScav ? MAX_SCav : this.isDec ? MAX_DEC : MAX_PREY;
+    const cap = this.isPred ? CFG.caps.pred : this.isScav ? CFG.caps.scav : this.isDec ? CFG.caps.dec : CFG.caps.prey;
     if (list.length >= cap) { this.energy *= 0.995; return; }
     // i predatori hanno un cooldown tra divisioni + handling time (#9): la
     // dinamica, non il cap, bilancia l'ecosistema

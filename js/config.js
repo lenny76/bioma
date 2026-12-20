@@ -12,6 +12,11 @@ export const CFG = {
   // seed 1/7/42): 200/5000 + metabolismo/crowd rivisti porta prede a ~1600 di media
   // (min 697-929, picchi ~2000). maxFood 5000 = buffer anti-inverno (foodMul 0.3).
   foodPerSec: 200, maxFood: 5000,
+  // Sfida (issue #14): cap EFFETTIVI per specie — default = MAX_* (che restano il
+  // limite delle mesh in views.js: MAX_CELLS = somma dei default). La taratura di
+  // scenario abbassa solo capPrey (range ≤ MAX_PREY): entities.js legge caps.prey
+  // alla divisione, le mesh non vengono ridimensionate.
+  caps: { prey: MAX_PREY, pred: MAX_PRED, dec: MAX_DEC, scav: MAX_SCav },
   startEnergyPrey: 90, startEnergyPred: 100, startEnergyDec: 70, startEnergyScav: 80,
   // #2: decayPrey 2.0->1.5 — il lever piu' efficace sul numero di prede (sweep:
   // decay 1.5 con meno cibo batte decay 2.0 con piu' cibo). decayPred 3.2->2.6

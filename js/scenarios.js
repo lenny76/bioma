@@ -27,7 +27,8 @@ import { evalSurvival, evalHarmony, HARMONY_SPECIES } from './harmony.js';
 // 50-65 (coltello: min 1 su quasi ogni config).
 export const SCENARIOS = [
   {
-    id: 'prativa', name: 'Prativa',
+    id: 'prativa', name: 'Prativa', diff: 'Facile',
+    desc: 'Due specie, urti nulli: solo siccità leggera. Per imparare la taratura.',
     seed: 7, durata: 420, stagioni: SEASON_LEN,
     specie: ['prey', 'pred'],
     modificatori: { fuoco: 0, epidemia: 0, siccita: 0.5 },
@@ -39,7 +40,8 @@ export const SCENARIOS = [
     },
   },
   {
-    id: 'bosco', name: 'Bosco',
+    id: 'bosco', name: 'Bosco', diff: 'Medio',
+    desc: 'Tre specie con decompositori; fuochi ed epidemie leggeri, siccità piena.',
     seed: 42, durata: 560, stagioni: SEASON_LEN,
     specie: ['prey', 'pred', 'dec'],
     modificatori: { fuoco: 0.5, epidemia: 0.5, siccita: 1 },
@@ -54,7 +56,8 @@ export const SCENARIOS = [
     },
   },
   {
-    id: 'tempesta', name: 'Tempesta',
+    id: 'tempesta', name: 'Tempesta', diff: 'Difficile',
+    desc: 'Quattro specie e urti pesanti: fuochi intensi, epidemie ricorrenti, siccità doppia.',
     seed: 42, durata: 840, stagioni: SEASON_LEN,
     specie: ['prey', 'pred', 'dec', 'scav'],
     modificatori: { fuoco: 1.5, epidemia: 1.2, siccita: 2 },
@@ -92,6 +95,34 @@ export function clampCalibration(scenario, cal) {
     out[k] = clamp(v, t.min, t.max);
   }
   return out;
+}
+
+/* ---------- taratura -> override CFG (pura: testabile nello smoke) ----------
+   Ritorna [{ path, value }]: path = percorso con punti dentro CFG (indici tra
+   parentesi quadre, es. 'weather.weights[0].drought'). `base` = i valori che
+   CFG ha ORA — il chiamante (sfida.js) ripristina i default VERGINI prima di
+   applicare, cosi le moltiplicazioni non si compongono tra run.
+   Semantica (come da intestazione del modulo): i modificatori moltiplicano le
+   probabilità CFG (fuoco/epidemia/siccita), "immigrazione" i rate di respawn
+   (non le soglie Below), capPrey va in caps.prey (cap effettivo, ≤ MAX_PREY). */
+export function calibrationOverrides(scenario, cal, base) {
+  const ov = [];
+  const set = (path, value) => ov.push({ path, value });
+  const m = scenario.modificatori;
+  if ('food' in cal) set('foodPerSec', cal.food);
+  if ('maxfood' in cal) set('maxFood', cal.maxfood);
+  if ('immigrazione' in cal) {
+    const imm = cal.immigrazione;
+    set('respawnPreyRate', base.respawnPreyRate * imm);
+    set('respawnDecRate', base.respawnDecRate * imm);
+    set('respawnScavRate', base.respawnScavRate * imm);
+    set('respawnPredRate', base.respawnPredRate * imm);
+  }
+  set('fire.chance', base.fire.chance * m.fuoco);
+  set('disease.chance', base.disease.chance * m.epidemia);
+  base.weather.weights.forEach((w, i) => set(`weather.weights[${i}].drought`, w.drought * m.siccita));
+  if ('capPrey' in cal) set('caps.prey', cal.capPrey);
+  return ov;
 }
 
 /* ---------- modello di stato: setup -> running -> ended ---------- */

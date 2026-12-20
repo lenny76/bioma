@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test — the only tracked test, and what CI runs: `node tests/smoke.test.mjs`
-  (currently 135 tests; keep it green).
+  (currently 139 tests; keep it green).
 - `npm test` = smoke + `temp/check-balance.mjs`. Fails on a fresh clone: `temp/` is
   gitignored, so the gate only exists locally.
 - Balance gate — run manually before committing any balance/ecology change:
@@ -22,8 +22,8 @@ serves `main` (pushing deploys the live site).
 
 - Model/view split: `js/config.js`, `state.js`, `grid.js`, `terrain.js`, `entities.js`,
   `sim.js`, `persistence.js`, `host.js`, `harmony.js`, `scenarios.js` are headless (zero three.js imports) and run
-  under Node too. `views.js`, `scene.js`, `ui.js`, `main.js`, `net.js`, `taa.js`, `fx.js`
-  are browser-only — smoke doesn't cover them; verify with the headless-Chrome scripts
+  under Node too. `views.js`, `scene.js`, `ui.js`, `main.js`, `net.js`, `taa.js`, `fx.js`,
+  `sfida.js` are browser-only — smoke doesn't cover them; verify with the headless-Chrome scripts
   in `temp/check-*.mjs`.
 - `js/host.js` is the single engine shared by server and solo mode: `runSimTicks()` +
   `applyCommand(m, ctx)` with persistence injected via `ctx` (disk on server,

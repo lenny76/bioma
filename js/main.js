@@ -12,13 +12,15 @@ import { heightAt } from './terrain.js';
 import { CFG, WATER_Y } from './config.js';
 import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './veg.js';
 import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
+import { wireSfida, sfidaTick } from './sfida.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
 
 connect();
 wireUI();
+wireSfida();
 updateHUD();
 drawMinimap();
 
@@ -46,6 +48,7 @@ function loop(now) {
   if (vegAcc >= 0.5) { vegAcc = 0; updateVegVitality(); }
   applySeasons();
   updateHUD();
+  sfidaTick();                            // Sfida (issue #14): campiona la run ~1Hz e la termina a durata
   updateRain(dt);
   updateFireVis(dt);
   gridInspectUpdate(dt);              // modalità griglia: riconta il cibo se attiva

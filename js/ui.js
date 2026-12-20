@@ -12,6 +12,7 @@ import { EVOLVE_SPECIES, EVOLVE_TRAITS, traitRange, traitStats, traitTrend, hist
 import { chronAll, chronVersion, chronArrived } from './chronicle.js';
 import * as THREE from 'three';
 import { VERSION } from './version.js';
+import { isSfidaOpen, closeSfida } from './sfida.js';
 
 /* nomi dei tipi di meteo (HUD) */
 const WX_NAME = { storm: '⛈️ Tempesta', rain: '🌧️ Pioggia', drought: '🌵 Siccità', heat: '🔥 Caldo' };
@@ -696,7 +697,8 @@ export function wireUI() {
     if (e.ctrlKey && e.code === 'KeyS') { e.preventDefault(); doSave(); return; }  // salva, non il save del browser
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.code === 'Escape') {
-      if (panelCell) closeCellPanel();               // chiude il pannello info cellula
+      if (isSfidaOpen()) closeSfida();                 // o il pannello Sfida (issue #14)
+      else if (panelCell) closeCellPanel();               // chiude il pannello info cellula
       else if (panelZone) closeZonePanel();          // o la scheda ispezione terreno
       else if (evolveOpen) closeEvolve();            // o la dashboard evolativa
       else if (chronOpen) closeChron();              // o la cronaca

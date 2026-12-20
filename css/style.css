@@ -264,3 +264,110 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
   #hint { font-size: 10px; }
   #toast { font-size: 11.5px; max-width: 92vw; white-space: normal; text-align: center; }
 }
+/* --- Sfida (issue #14): pill di ingresso, chip di stato, pannello di calibrazione.
+   Stesso linguaggio dei pannelli esistenti (rgba scuro + bordo teal + blur);
+   il pannello è una modale SCORREVOLE come la guida (#overlay): su mobile il
+   contenuto è più alto del viewport e body ha overflow hidden. --- */
+#bottomrow { display: flex; gap: 8px; align-items: center; }
+#btn-sfida {
+  background: rgba(20, 60, 55, .8); color: #bff5ea; border: 1px solid rgba(80,220,200,.35);
+  border-radius: 999px; padding: 10px 22px; font-size: 13.5px; cursor: pointer;
+  backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0,0,0,.4); transition: all .15s;
+}
+#btn-sfida:hover { background: rgba(53, 224, 200, .3); color: #fff; }
+#btn-sfida:active { background: rgba(53, 224, 200, .38); }
+/* chip di stato della run (in alto al centro: toast/chron-toast salgono sopra) */
+#sfidahud {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 15; display: none;
+  color: #d7fff5; font-size: 12.5px; white-space: nowrap; user-select: none;
+  background: rgba(3, 10, 18, .85); border: 1px solid rgba(53, 224, 200, .4);
+  border-radius: 999px; padding: 7px 16px; backdrop-filter: blur(6px);
+}
+#sfidahud.show { display: block; }
+#sfidahud b { color: #ffd88a; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* pannello Sfida: modale scorrevole (pattern #overlay) */
+#sfida {
+  position: fixed; inset: 0; z-index: 22; display: none;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: rgba(2, 8, 14, .82); backdrop-filter: blur(4px);
+}
+#sfida.show { display: flex; }
+#sfida-inner { margin: auto; width: 100%; max-width: 660px; padding: 20px 14px; color: #cfeee8; font-size: 12.5px; }
+#sfida-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+#sfida-head span { font-weight: 700; font-size: 15px; color: #eafffa; }
+#sfida-close {
+  background: none; border: 1px solid rgba(80,220,200,.3); color: #9fd8cf;
+  border-radius: 8px; width: 30px; height: 30px; line-height: 1; cursor: pointer;
+  font-size: 13px; padding: 0; flex: none;
+}
+#sfida-close:hover { background: rgba(53, 224, 200, .2); color: #fff; }
+.sf-sec { color: #7fbfb4; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; margin: 14px 0 8px; }
+.sf-sec:first-child { margin-top: 0; }
+/* card scenario: 3 colonne su desktop, 1 su mobile (target tattili grandi) */
+.sf-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sf-card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer;
+  background: rgba(3, 10, 18, .7); border: 1px solid rgba(80,220,200,.18);
+  border-radius: 12px; padding: 10px 12px; color: #9fd8cf; font-size: 11.5px; transition: all .15s;
+}
+.sf-card b { color: #eafffa; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sf-card:hover { border-color: rgba(53, 224, 200, .45); }
+.sf-card.active { background: rgba(53, 224, 200, .12); border-color: rgba(53, 224, 200, .65); }
+.sf-diff { border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: 700; }
+.sf-diff.d0 { background: rgba(157, 255, 106, .15); color: #9dff6a; }
+.sf-diff.d1 { background: rgba(255, 216, 138, .15); color: #ffd88a; }
+.sf-diff.d2 { background: rgba(255, 127, 174, .15); color: #ff7fae; }
+.sf-desc { color: #7fbfb4; line-height: 1.35; }
+.sf-meta { color: #5d8f88; font-size: 10.5px; }
+/* slider di taratura: 2 colonne su desktop, 1 su mobile; range alto per il drag */
+.sf-slides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.sf-slide { background: rgba(3, 10, 18, .55); border: 1px solid rgba(80,220,200,.14); border-radius: 10px; padding: 8px 12px 10px; }
+.sf-slide-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.sf-slide-head span { color: #9fd8cf; }
+.sf-slide-head b { color: #eafffa; font-variant-numeric: tabular-nums; }
+.sf-slide input[type=range] { width: 100%; height: 26px; accent-color: #35e0c8; cursor: pointer; }
+.sf-range-hint { color: #5d8f88; font-size: 10px; margin-top: 2px; }
+/* budget live: stato di partenza risultante dalla taratura */
+.sf-budget {
+  margin-top: 12px; padding: 8px 12px; border: 1px dashed rgba(80,220,200,.3); border-radius: 10px;
+  color: #8fd0c4; font-size: 11.5px; line-height: 1.5;
+}
+.sf-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.sf-actions button {
+  flex: 1; min-width: 150px; min-height: 40px; cursor: pointer;
+  background: rgba(20, 60, 55, .6); color: #bff5ea; border: 1px solid rgba(80,220,200,.25);
+  border-radius: 999px; padding: 9px 18px; font-size: 13px; transition: all .15s;
+}
+.sf-actions button:hover { background: rgba(53, 224, 200, .25); color: #fff; }
+.sf-actions .sf-primary { background: rgba(53, 224, 200, .28); border-color: rgba(53, 224, 200, .6); color: #eafffa; font-weight: 600; }
+.sf-actions .sf-primary:hover { background: rgba(53, 224, 200, .4); }
+.sf-actions .sf-danger { color: #ff9fb4; border-color: rgba(255, 127, 174, .35); }
+.sf-actions .sf-danger:hover { background: rgba(255, 127, 174, .18); }
+.sf-note { margin-top: 10px; color: #5d8f88; font-size: 11px; line-height: 1.45; }
+/* vista "run in corso" e risultato */
+.sf-progress { color: #9fd8cf; margin-bottom: 6px; }
+.sf-progress b { color: #eafffa; font-variant-numeric: tabular-nums; }
+.sf-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.sf-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #35e0c8, #9dff6a); }
+.sf-gate { border-radius: 10px; padding: 9px 12px; font-weight: 600; margin-bottom: 10px; }
+.sf-gate.ok { background: rgba(157, 255, 106, .12); color: #9dff6a; border: 1px solid rgba(157, 255, 106, .3); }
+.sf-gate.bad { background: rgba(255, 127, 174, .12); color: #ff8fa3; border: 1px solid rgba(255, 127, 174, .3); }
+.sf-score { text-align: center; margin: 6px 0 12px; color: #9fd8cf; }
+.sf-score b { font-size: 40px; color: #eafffa; font-weight: 700; }
+.sf-score span { color: #5d8f88; }
+.sf-metric { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+.sf-metric > span { width: 132px; color: #9fd8cf; flex: none; }
+.sf-metric b { width: 30px; text-align: right; color: #eafffa; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  #sfidahud { top: 10px; font-size: 11.5px; max-width: 92vw; white-space: normal; text-align: center; }
+  #sfida-inner { padding: 14px 10px; }
+  #sfida-head span { font-size: 14px; }
+  #sfida-close { width: 34px; height: 34px; font-size: 14px; }
+  .sf-cards { grid-template-columns: 1fr; }
+  .sf-card { padding: 12px; font-size: 12px; }
+  .sf-slides { grid-template-columns: 1fr; }
+  .sf-slide input[type=range] { height: 32px; }
+  .sf-actions button { min-height: 44px; }
+  .sf-metric > span { width: 112px; font-size: 11.5px; }
+  #btn-sfida { padding: 10px 18px; }
+}

@@ -1606,3 +1606,50 @@ retry semantics). No sim values changed - no balance gate needed.
 
 **Next:** Step 3 (issue #14) - setup screen UI (scenario picker + calibration
 sliders), browser-only (ui.js/main.js), verify with headless-Chrome scripts.
+
+## Issue #14 - Sfida Step 3: setup screen (scenario picker + calibration sliders) (DONE 2026-12-20)
+
+Browser-only game controller (`js/sfida.js`, DOM): owns the game state from
+scenarios.js, the setup panel, calibration application, the ~1Hz sampler and
+the run timer. One-way dependency: ui.js imports isSfidaOpen/closeSfida for
+the ESC chain; main.js calls wireSfida() + sfidaTick() per frame. No cycles.
+
+**Entry point:** `#btn-sfida` pill in the bottombar (next to the mobile menu
+pill, `#bottomrow`), `#sfida` scrollable modal (pattern of #overlay) with
+scenario cards (name, difficulty badge, description, duration/species/seed,
+modifier weights), calibration sliders per tunable (visible range + default +
+live value badge), live budget preview (starting state resulting from the
+calibration), Start button. While running: `#sfidahud` chip (scenario, elapsed
+/duration, prey) top-center; the panel reopens with a progress view + Annulla.
+
+**Calibration application (beginRun):** restore virgin CFG values (captured at
+module load - modifiers are multiplicative, no composting between runs) ->
+calibrationOverrides (pure, scenarios.js) -> apply pathSet overrides ->
+startRun -> send({cmd:'seed'}) (host.js: setSeed+initTerrain+resetSim, no
+save - the sandbox save stays intact) -> tune groups to the calibrated counts
+(pop/prune deterministic; extra cells spawn via spawnOnLand/spawnFoodOnLand)
+-> baseline sample t=0. sampler ~1Hz of SIM time (ST.simT - runT0); at
+duration: endRun scores, CFG restored to virgin, result view (survival gate +
+harmony 0-100 with 4 sub-metric bars), retry keeps seed+calibration.
+Sfida is solo-only: with a server the sim is remote/shared - the panel shows
+a notice and Start is a no-op.
+
+**Caps refactor (enabler):** CFG.caps {prey,pred,dec,scav} (defaults = MAX_*);
+entities.js divide() reads CFG.caps instead of MAX_* consts (views.js keeps
+sizing meshes by the defaults - calibrated capPrey only lowers, never raises).
+
+**Gotcha found:** server serves dist/ when built (staticBase) - a stale build
+shadows source edits; temp/check-sfida.mjs now fails early with "run npm run
+build" when dist is older than source.
+
+**Tests:** smoke **139/139** (4 calibrationOverrides tests: Prativa direct
+mappings + zeroed shocks, Tempesta immigration multiplies all respawn rates,
+purity, capPrey <= MAX_PREY). temp/check-sfida.mjs (headless Chrome): 39 ok -
+entry point, picker, sliders mutate calibration, budget live, Start -> running
+with tuned world + seed + CFG overrides, samples accrue, result view, CFG
+restored, retry/abort semantics, ESC/backdrop close, mobile layout (no
+overflow, 1-col cards, touch targets >= 30px, full-width sliders) + zero JS
+errors. Screenshots temp/sfida-{desktop-setup,desktop-result,mobile}.png.
+
+**Next:** Step 4 (issue #15) - live interventions during the run (valves via
+applyCommand, welfare-driven scoring feedback), best scores in localStorage.

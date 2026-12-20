@@ -87,6 +87,18 @@
 <div id="toast"></div>
 <div id="chrontoasts"></div>
 
+<div id="sfidahud" title="Sfida in corso"><span id="sfida-name"></span> · <b id="sfida-clock"></b></div>
+
+<div id="sfida">
+  <div id="sfida-inner">
+    <div id="sfida-head">
+      <span>🎯 Sfida — calibra il bioma</span>
+      <button id="sfida-close" title="chiudi (ESC)">✕</button>
+    </div>
+    <div id="sfida-body"></div>
+  </div>
+</div>
+
 <div id="bottombar">
   <div id="hint">trascina per ruotare · pizzica o rotella per zoom · due dita = pan</div>
   <div id="controls">
@@ -113,7 +125,10 @@
   <button id="btn-reset" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-help">?</button>
   </div>
-  <button id="btn-menu" title="Apri i comandi (mobile)">☰ Comandi</button>
+  <div id="bottomrow">
+    <button id="btn-sfida" title="Modalità Sfida: calibra il bioma e supera la run">🎯 Sfida</button>
+    <button id="btn-menu" title="Apri i comandi (mobile)">☰ Comandi</button>
+  </div>
 </div>
 
 <div id="overlay">
