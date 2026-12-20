@@ -1569,3 +1569,40 @@ purity/determinism).
 **Next:** Step 2 (issue #13) - `js/scenarios.js` (scenario defs: seed, active
 species, fire/disease/drought modifiers, tunables with ranges+defaults) + game
 state model setup->running->ended.
+
+## Issue #13 - Sfida Step 2: scenarios + game state model (js/scenarios.js) (DONE 2026-12-20)
+
+Pure/headless module (imports only config.js + harmony.js - no sim/state deps,
+smoke-testable). Data + phase transitions only; applying calibration to the sim
+(CFG overrides + spawn/prune) is Step 4 territory.
+
+**SCENARIOS (3, progressive difficulty):**
+- Prativa: seed 7, 420s, [prey, pred], shocks {fuoco 0, epidemia 0, siccita 0.5}
+  - 4 knobs: prey0/pred0/food/capPrey.
+- Bosco: seed 42, 560s, [prey, pred, dec], shocks {0.5, 0.5, 1} - 7 knobs
+  (+dec0/maxfood/immigrazione).
+- Tempesta: seed 42, 840s, all 4 species, shocks {fuoco 1.5, epidemia 1.2,
+  siccita 2} - 9 knobs (+scav0/food0, full depth).
+
+Modifier semantics (weights multiply CFG at apply-time, Step 4): fire.chance,
+disease.chance, per-season drought weight. "immigrazione" = multiplier on all
+respawn rates (not the Below thresholds). capPrey range tops at MAX_PREY:
+views.js sizes InstancedMesh by the default caps - raising caps beyond default
+would break rendering, and cap-raising is the anti-pattern the game punishes.
+
+Seed picks from #12 calibration data: 42 survived every config tested; 7 is
+sound in the balance gate (6 seeds). Seed 1 avoided in scavenger scenarios
+(extinction measured at food 50-65; scav min-1 knife-edge everywhere).
+
+**State model:** createGame(id) validates; phases setup -> running -> ended;
+setCalibration (setup only, clamped to ranges, NaN -> def); startRun resets
+history; pushSample no-op outside running; endRun scores via evalSurvival +
+evalHarmony with the scenario's species + calibrated capPrey; resetGame = retry
+with same seed + calibration.
+
+**Tests:** smoke **135/135** (11 scenarios tests: valid definitions, coherent
+tunable ranges, progressive difficulty, transitions, species-subset scoring,
+retry semantics). No sim values changed - no balance gate needed.
+
+**Next:** Step 3 (issue #14) - setup screen UI (scenario picker + calibration
+sliders), browser-only (ui.js/main.js), verify with headless-Chrome scripts.
