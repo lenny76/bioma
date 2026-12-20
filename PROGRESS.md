@@ -1,194 +1,194 @@
-# PROGRESS — Espansione bioma3d (mondo grande + procedurale)
+# PROGRESS — bioma3d expansion (big + procedural world)
 
-File di lavoro per ripresa interrotta. Aggiornarlo a ogni passo significativo.
-Ultimo aggiornamento: 2026-12-19.
+Working file for resuming interrupted work. Update it at every meaningful step.
+Last update: 2026-12-19.
 
-## Obiettivo (visione confermata dall'utente)
+## Goal (vision confirmed by the user)
 
-Portare bioma3d verso un ecosistema **più grande e più complesso**:
-- Mondo **×10** (WORLD 170 → 1700) — confermato.
-- **Procedurizzare** la generazione di fattori ambientali (terreno/fiumi/biomi/risorse guidati dal seed).
-- **Più specie** / rete alimentare.
-- **Resa su larga scala** (gestire migliaia di entità).
-- **Dinamica ambientale** (malattie, fuoco, meteo, biomi che evolvono).
+Take bioma3d toward a **bigger and more complex** ecosystem:
+- World **×10** (WORLD 170 → 1700) — confirmed.
+- **Proceduralize** the generation of environmental factors (terrain/rivers/biomes/resources guided by the seed).
+- **More species** / food web.
+- **Large-scale performance** (handling thousands of entities).
+- **Environmental dynamics** (disease, fire, weather, biomes that evolve).
 
-L'utente ha dato autonomy: "scegli tu l'ordine, committa a intervalli regolari,
-porta a termine il più possibile da solo". → **commit autorizzati** (no push).
+The user gave autonomy: "choose the order yourself, commit at regular intervals,
+complete as much as you can on your own". → **commits authorized** (no push).
 
-## Piano a fasi (ordine scelto)
+## Phased plan (chosen order)
 
-| Fase | Obiettivo | Stato |
+| Phase | Goal | Status |
 |------|-----------|-------|
-| **0. Mondo vivo ×10** | Raggi/economia ribilanciati → ecosistema stabile | **FATTO** (f=2 basato, gate verde, committato) |
-| **W. Meteo variabile** | Tempesta → eventi storm/rain/drought/heat con effetti ecologici | **FATTO** (gate verde, committato) |
-| **1. Ambiente procedurale** | Terreno/fiumi/biomi/risorse guidati dal seed | **FATTO** (terreno/biomi/risorse seed-driven; fiumi: fix issue #1 — 1-3 fiumi/seed) |
-| **2. Resa larga scala** | Instancing/ottimizzazione rendering | **FATTO** (cellule in 3 InstancedMesh + cibo; picking istanziato; fog ×10 fixato) |
-| **3. Più specie** | Rete alimentare | **FATTO** (necrofagi: nicchia carcasse fresche, coesistono coi decompositori) |
-| **4. Dinamica ambientale** | Malattie, fuoco (meteo variabile già fatto in W) | **FATTO** (fuoco + malattie) |
+| **0. Living world ×10** | Rays/economy rebalanced → stable ecosystem | **DONE** (f=2 based, gate green, committed) |
+| **W. Variable weather** | Storm → storm/rain/drought/heat events with ecological effects | **DONE** (gate green, committed) |
+| **1. Procedural environment** | Terrain/rivers/biomes/resources guided by the seed | **DONE** (terrain/biomes/resources seed-driven; rivers: fix issue #1 — 1-3 rivers/seed) |
+| **2. Large-scale performance** | Instancing/rendering optimization | **DONE** (cells in 3 InstancedMesh + food; instanced picking; fog ×10 fixed) |
+| **3. More species** | Food web | **DONE** (scavengers: fresh-carcass niche, coexist with decomposers) |
+| **4. Environmental dynamics** | Disease, fire (variable weather already done in W) | **DONE** (fire + disease) |
 
-## Fase W — Meteo variabile (FATTO)
+## Phase W — Variable weather (DONE)
 
-La tempesta unica diventa un **evento tipizzato** con effetti ecologici distinti,
-pesato dalla stagione. `ST.storm.type` sceglie l'effetto da `CFG.weather.types`.
+The single storm becomes a **typed event** with distinct ecological effects,
+weighted by the season. `ST.storm.type` picks the effect from `CFG.weather.types`.
 
-**Tipi ed effetti** (moltiplicatori `food`/`decay`/`speed`, `wind` spinta, `rain`/`sky` visiva):
-- `storm`: cibo ×0.40, velocità ×0.60, vento 0.6, pioggia intensa (il comportamento storico).
-- `drought`: cibo ×0.50, decay ×1.15, niente vento/pioggia (foschia calda).
-- `rain`: cibo ×1.30, velocità ×0.95, vento 0.2, pioggia media.
-- `heat`: cibo ×0.85, decay ×1.20, velocità ×0.80 (ondata di caldo).
+**Types and effects** (`food`/`decay`/`speed` multipliers, `wind` push, `rain`/`sky` visual):
+- `storm`: food ×0.40, speed ×0.60, wind 0.6, heavy rain (the historical behavior).
+- `drought`: food ×0.50, decay ×1.15, no wind/rain (warm haze).
+- `rain`: food ×1.30, speed ×0.95, wind 0.2, medium rain.
+- `heat`: food ×0.85, decay ×1.20, speed ×0.80 (heatwave).
 
-**Pesi per stagione** (`CFG.weather.weights[0..3]`): primavera→pioggia, estate→tempeste+caldo,
-autunno→pioggia, inverno→temporali. Innescato a `CFG.weather.chance`/s se non c'è evento attivo.
+**Weights per season** (`CFG.weather.weights[0..3]`): spring→rain, summer→storms+heat,
+autumn→rain, winter→thunderstorms. Triggered at `CFG.weather.chance`/s if there is no active event.
 
-**Modelli toccati:**
-- `config.js`: rimossi `stormSeason/stormChance/stormMin/stormMax/stormSpeedMul/stormWindPush`;
-  aggiunto `weather {chance,min,max,types,weights}`.
-- `sim.js`: `pickWeatherType/startStorm(type)/weatherFx/updateWeather` (sostituiscono startStorm/updateStorm).
-- `entities.js`: helper locale `wxFx()` (no import da sim.js = niente circolare); move usa vento/velocità,
-  tick usa decay, spawnFoodIfNeeded usa cibo.
-- `scene.js`: `wxNow()` + cielo per tipo (`WX_SKY`), sole/hemi attenuati da `sky`, pioggia solo se `rain>0`.
-- `ui.js`: riga HUD "Meteo" (`WX_NAME`) + "Eventi meteo".
-- **Compat save/snapshot**: `type` serializzato in persistence.js/server snapshot+loadDisk; default `'storm'`
-  per save/server vecchi (persistence.js, server/index.js, net.js).
+**Modules touched:**
+- `config.js`: removed `stormSeason/stormChance/stormMin/stormMax/stormSpeedMul/stormWindPush`;
+  added `weather {chance,min,max,types,weights}`.
+- `sim.js`: `pickWeatherType/startStorm(type)/weatherFx/updateWeather` (replace startStorm/updateStorm).
+- `entities.js`: local helper `wxFx()` (no import from sim.js = no circularity); move uses wind/speed,
+  tick uses decay, spawnFoodIfNeeded uses food.
+- `scene.js`: `wxNow()` + sky per type (`WX_SKY`), sun/hemi attenuated by `sky`, rain only if `rain>0`.
+- `ui.js`: HUD row "Meteo" (`WX_NAME`) + "Eventi meteo".
+- **Save/snapshot compat**: `type` serialized in persistence.js/server snapshot+loadDisk; default `'storm'`
+  for old saves/server (persistence.js, server/index.js, net.js).
 
-**Verifiche:** smoke 21/21 · `temp/check-balance.mjs` verde (pred mai 0; min prede scendono
-leggermente perché il meteo aggiunge stress — oscillazione sana) · `temp/check-weather.mjs`
-(13/14/10 eventi su seed 1/7/42, ≥2 tipi diversi) · syntax check 8/8 file.
+**Verifications:** smoke 21/21 · `temp/check-balance.mjs` green (preds never 0; prey minimums dip
+slightly because weather adds stress — healthy oscillation) · `temp/check-weather.mjs`
+(13/14/10 events on seed 1/7/42, ≥2 distinct types) · syntax check 8/8 files.
 
-## Fase 4 — Fuoco (FATTO)
+## Phase 4 — Fire (DONE)
 
-Disturbo ambientale **spaziale** (a differenza del meteo che è globale): `ST.fire = {x, z, r, t, dur}`.
-Più probabile in estate (×1.5) e durante siccità/ondata (×2). Abbassa l'energia delle celle nel
-raggio (`burnDps`) e consuma cibo; le celle più deboli muoiono e **lasciano carcasse** → i
-decompositori ne beneficiano (loop ecologico chiuso).
+**Spatial** environmental disturbance (unlike weather which is global): `ST.fire = {x, z, r, t, dur}`.
+More likely in summer (×1.5) and during drought/heatwave (×2). It lowers cell energy within the
+radius (`burnDps`) and consumes food; the weakest cells die and **leave carcasses** → the
+decomposers benefit (closed ecological loop).
 
-**Parametri** (`CFG.fire`): chance 0.004/s · durata 8-16s · raggio 60 · burnDps **10** (non 30:
-a 30 il fuoco sterilizzava il raggio e il gate di bilanciamento sarebbe fallito su seed 1 — predatori=0;
-a 10 muoiono solo le celle sotto ~80-160 energia, come da design "le più deboli") · foodBurn 6/s.
+**Parameters** (`CFG.fire`): chance 0.004/s · duration 8-16s · radius 60 · burnDps **10** (not 30:
+at 30 fire sterilized the radius and the balance gate would have failed on seed 1 — predators=0;
+at 10 only cells below ~80-160 energy die, per the design "the weakest") · foodBurn 6/s.
 
-**Modelli toccati:**
+**Modules touched:**
 - `state.js`: `fire: null, fires: 0`.
-- `sim.js`: `startFire/fireChanceNow/updateFire/applyFireDamage`; `applyFireDamage` è chiamato
-  **prima** del tick delle celle così una cellula bruciata muore nello stesso tick (carcassa).
-  `resetSim` estingue il fuoco (transiente, non persistito).
-- `scene.js`: `updateFireVis` — nucleo arancione + PointLight pulsante + anello del raggio;
-  ramp-in/out 2s; nascosto se `ST.fire` è null.
-- `main.js`: `updateFireVis(dt)` nel loop.
-- `ui.js` + `index.html`: riga HUD "🔥 Fuochi" (contatore) + "Meteo" mostra anche `🔥 Fuoco`
-  quando attivo; pulsante 🔥 (cmd `fire`); help overlay aggiornato.
-- `server/index.js`: snapshot trasmette `fire` (transiente) e `fires`; comando `fire`;
-  `fires` persistito su disco (come `storms`), il fuoco attivo no.
-- `net.js` / `persistence.js`: riconciliazione/compat — server vecchio senza `fire` → null.
+- `sim.js`: `startFire/fireChanceNow/updateFire/applyFireDamage`; `applyFireDamage` is called
+  **before** the cell tick so a burned cell dies in the same tick (carcass).
+  `resetSim` extinguishes the fire (transient, not persisted).
+- `scene.js`: `updateFireVis` — orange core + pulsing PointLight + radius ring;
+  ramp-in/out 2s; hidden if `ST.fire` is null.
+- `main.js`: `updateFireVis(dt)` in the loop.
+- `ui.js` + `index.html`: HUD row "🔥 Fuochi" (counter) + "Meteo" also shows `🔥 Fuoco`
+  when active; 🔥 button (cmd `fire`); help overlay updated.
+- `server/index.js`: snapshot broadcasts `fire` (transient) and `fires`; command `fire`;
+  `fires` persisted to disk (like `storms`), the active fire not.
+- `net.js` / `persistence.js`: reconciliation/compat — old server without `fire` → null.
 
-**Verifiche:** smoke 21/21 · `temp/check-fire.mjs` OK (meccanica deterministica: cellula debole
-nel raggio muore→carcassa+starved, cellula identica a 800u sopravvive; occorrenza: 4/6/4 eventi
-su seed 1/7/42 in 840s) · gate balance **6 seed OK** (1/5/7/42/99/256: pred min 2-35, prede sane)
-· server boot pulito · `vite build` verde.
+**Verifications:** smoke 21/21 · `temp/check-fire.mjs` OK (deterministic mechanics: weak cell
+in the radius dies→carcass+starved, identical cell at 800u survives; occurrences: 4/6/4 events
+on seed 1/7/42 in 840s) · balance gate **6 seeds OK** (1/5/7/42/99/256: pred min 2-35, prey healthy)
+· clean server boot · `vite build` green.
 
-## Fase 4 — Malattie (FATTO)
+## Phase 4 — Disease (DONE)
 
-Contagio **cellula-a-cellula** (a differenza del fuoco che è solo danno d'area): ogni cellula
-di prede/predatori ha un timer `inf` (secondi di infezione residua, 0 = sana). Il malato:
-- consuma energia ×`decayMul` (1.4) e si muove ×`speedMul` (0.75);
-- infetta i vicini sani dello **stesso tipo** entro il senso (`infectChance`/s) — le griglie
-  separano già prey/pred, e dec/scav non si infettano;
-- a fine infezione: **guarisce** se energia ≥ `recoverE` (60), altrimenti **muore** → carcassa
-  (stesso loop del fuoco: decompositori/necrofagi beneficiano).
+**Cell-to-cell** contagion (unlike fire which is only area damage): every prey/predator cell
+has an `inf` timer (seconds of remaining infection, 0 = healthy). The sick:
+- consumes energy ×`decayMul` (1.4) and moves ×`speedMul` (0.75);
+- infects healthy neighbors of the **same type** within sense (`infectChance`/s) — the grids
+  already separate prey/pred, and dec/scav don't get infected;
+- end of infection: **recovers** if energy ≥ `recoverE` (60), otherwise **dies** → carcass
+  (same loop as fire: decomposers/scavengers benefit).
 
-**Focolai** (epicentro ambientale, come il fuoco): `startOutbreak()` semina `seedCount` (4)
-celle entro `seedRadius` (50) da un punto su terra; innescato a `chance`/s con lo stesso bias
-stagionale del fuoco (estate ×1.5, siccità/ondata ×2).
+**Outbreaks** (environmental epicenter, like fire): `startOutbreak()` seeds `seedCount` (4)
+cells within `seedRadius` (50) from a point on land; triggered at `chance`/s with the same
+seasonal bias as fire (summer ×1.5, drought/heatwave ×2).
 
-**Tuning (lezione)**: primo valore `infectChance` 0.25 → R0 ≈ 4 con ~1 vicino sano nel senso:
-l'epidemia **saturava tutte le prede** (malati max ~1290/1300) e su seed 5 i predatori si
-estinguevano. Abbassato a 0.06 (R0 ≈ 1) + `chance` 0.003→0.0015. **Ma l'assunzione "~1 vicino
-sano" crolla a densità da cap**: quando le prede schiacciano il cap (1300, addensate) i vicini
-sani nel senso esplodono → R0 ≫ 1 → epidemia che satura a prescindere da `infectChance`. Due
-effetti letali combinati: (a) epidemia saturante + `decayMul` 1.9 prosciugava energia e le prede
-**morivano di fame DURANTE l'infezione** (misurato: starved+ 660, kills 0 su seed 5/15/22/25 — la
-malattia non uccideva di per sé, innescava la fame); (b) la popolazione indebolita crashava al primo
-shock (inverno) sotto la soglia della valvola predatori → predatori estinti → gate FAIL. Fix
-pacchetto (misurato con `temp/explore-disease.mjs` + crowding sotto): `decayMul` 1.9→**1.4**
-(epidemia sopravvivibile: minPrey 124-236) + `infectChance` 0.06→**0.04** (top combo: salva 5/6
-seed morti) + **crowding** (regolazione per densità) che tiene la densità sotto la saturazione.
+**Tuning (lesson)**: first value `infectChance` 0.25 → R0 ≈ 4 with ~1 healthy neighbor in sense:
+the epidemic **saturated all prey** (sick max ~1290/1300) and on seed 5 the predators went
+extinct. Lowered to 0.06 (R0 ≈ 1) + `chance` 0.003→0.0015. **But the "~1 healthy
+neighbor" assumption collapses at cap densities**: when prey crowd at the cap (1300, packed) the
+healthy neighbors in sense explode → R0 ≫ 1 → epidemic that saturates regardless of `infectChance`.
+Two combined lethal effects: (a) saturating epidemic + `decayMul` 1.9 drained energy and the prey
+**starved DURING the infection** (measured: starved+ 660, kills 0 on seed 5/15/22/25 — the
+disease didn't kill per se, it triggered starvation); (b) the weakened population crashed at the first
+shock (winter) under the predator valve threshold → predators extinct → gate FAIL. Package fix
+(measured with `temp/explore-disease.mjs` + crowding below): `decayMul` 1.9→**1.4**
+(survivable epidemic: minPrey 124-236) + `infectChance` 0.06→**0.04** (top combo: saves 5/6
+dead seeds) + **crowding** (density regulation) that keeps density below saturation.
 
-**Persistenza**: infezione serializzata come `i` per cellula (server serialize/snapshot/
-loadDisk + persistence.js save/load). **Niente bump di versione**: i save v3 senza `i`
-ripristinano `inf = 0` (sano). Nessun contatore cumulativo (deliberato: stato write-only).
+**Persistence**: infection serialized as `i` per cell (server serialize/snapshot/
+loadDisk + persistence.js save/load). **No version bump**: v3 saves without `i`
+restore `inf = 0` (healthy). No cumulative counter (deliberate: write-only state).
 
-**Modelli toccati:** config.js (`CFG.disease`) · entities.js (`this.inf`, multipli in
-move/tick, blocco contagio+decorso) · sim.js (`startOutbreak/diseaseChanceNow/updateDisease`,
-chiamata in `sim()` dopo `updateFire`) · views.js (tint verde `hue 0.26` nucleo+membrana al
-cambio di stato, ripristino alla guarigione; `WHITE` condiviso) · ui.js (stat-sick, puntini
-verdi minimap, btn-disease, riga "infetta" nel pannello cellula) · index.html (riga HUD 🦠,
-legenda, pulsante, help overlay) · style.css (`b.sick`/`b.c-sick`; **fix selettori legacy**
-`.prey b`→`b.prey` ecc.: la classe sta sul `<b>` stesso, i vecchi discendenti non matchavano) ·
-server/index.js (campo `i`, comando `disease`) · net.js (proxy `inf`, riconciliazione) ·
-persistence.js (campo `i`, restore).
+**Modules touched:** config.js (`CFG.disease`) · entities.js (`this.inf`, multipliers in
+move/tick, contagion+decay block) · sim.js (`startOutbreak/diseaseChanceNow/updateDisease`,
+called in `sim()` after `updateFire`) · views.js (green tint `hue 0.26` core+membrane on
+state change, restore on recovery; shared `WHITE`) · ui.js (stat-sick, green dots
+minimap, btn-disease, "infetta" row in the cell panel) · index.html (HUD 🦠 row,
+legend, button, help overlay) · style.css (`b.sick`/`b.c-sick`; **legacy selector fix**
+`.prey b`→`b.prey` etc.: the class is on the `<b>` itself, the old descendant selectors didn't match) ·
+server/index.js (field `i`, command `disease`) · net.js (`inf` proxy, reconciliation) ·
+persistence.js (field `i`, restore).
 
-**Verifiche:** syntax 12/12 · smoke **23/23** (nuovo test: contagio deterministico con
-`infectChance=1`+dt=1, guarigione, morte, decay da infetto) · **gate balance 6 seed OK**
-(1/7/42/5/99/256: prede min 153–366, pred min 1–34 — seed 5 OK con pred min 34 vs 0 col
-valore iniziale; malati max 202–1275 solo info) · server boot v3 · `vite build` verde ·
-verifica visiva client (`temp/check-disease-vis.mjs`: 10 focolai → HUD 144 malati,
-tint verde, zero errori JS).
+**Verifications:** syntax 12/12 · smoke **23/23** (new test: deterministic contagion with
+`infectChance=1`+dt=1, recovery, death, decay while infected) · **balance gate 6 seeds OK**
+(1/7/42/5/99/256: prey min 153–366, pred min 1–34 — seed 5 OK with pred min 34 vs 0 with the
+initial value; sick max 202–1275 info only) · server boot v3 · `vite build` green ·
+client visual check (`temp/check-disease-vis.mjs`: 10 outbreaks → HUD 144 sick,
+green tint, zero JS errors).
 
-## Fase 3 — Necrofagi (FATTO)
+## Phase 3 — Scavengers (DONE)
 
-Quarta specie (`kind 'scav'`, arancione `#f08a3c`): necrofagi che mangiano **solo carcasse
-fresche** (`life < CFG.scavFresh = 8s`). Nicchia separata dai decompositori (che riciclano
-anche le carcasse vecchie) → coesistenza senza competere sullo stesso pasto. Tratti: i più
-veloci (`speed [28,40]`) e col senso più largo (`[70,110]`, clamp dedicato `senseScav [40,130]`
-perché il clamp globale [24,90] troncherebbe); size `[1.4,2.0]`, eff `[0.8,1.2]`, hue rand(15,35).
+Fourth species (`kind 'scav'`, orange `#f08a3c`): scavengers that eat **only fresh
+carcasses** (`life < CFG.scavFresh = 8s`). Niche separate from the decomposers (which recycle
+also old carcasses) → coexistence without competing for the same meal. Traits: the fastest
+(`speed [28,40]`) and with the widest sense (`[70,110]`, dedicated clamp `senseScav [40,130]`
+because the global clamp [24,90] would truncate); size `[1.4,2.0]`, eff `[0.8,1.2]`, hue rand(15,35).
 
-**Economia:** startEnergyScav 80 · decayScav 2.4 · scavSplit 140 (cap + divisione) · gain =
-carcassEnergy(50)×eff · MAX_SCav 80 · seed 25 esemplari. I morti **lasciano carcassa** (animali,
-come prede/predatori; i decompositori no). Immigrazione: solo sotto respawnScavBelow=3 **e con
-carcasse presenti** (altrimenti morirebbero subito), rate 0.6/s. Nessuna griglia dedicata:
-nessuno li caccia, loro cercano carcasse via gridCarc (inseguimento filtrato su fresche).
+**Economy:** startEnergyScav 80 · decayScav 2.4 · scavSplit 140 (cap + division) · gain =
+carcassEnergy(50)×eff · MAX_SCav 80 · seed 25 individuals. The dead **leave a carcass** (animals,
+like prey/predators; decomposers don't). Immigration: only below respawnScavBelow=3 **and with
+carcasses present** (otherwise they would die immediately), rate 0.6/s. No dedicated grid:
+nobody hunts them, they search for carcasses via gridCarc (chase filtered on fresh ones).
 
-**Modelli toccati:** config.js (parametri) · state.js (scavCells + avg.scavSpeed) · sim.js
-(tick loop con dropCarcass, fuoco brucia anche loro, respawn, medie) · entities.js (isScav,
-trait/energy/grid-insert, move solo carcasse fresche, tick mangia fresche, cap/divide/senseClamp,
-seed 25) · views.js (alpha membrana 0.68, rotazione 1.1, alive set) · ui.js (stat-scav, minimap,
-KIND_LABEL, maxE, btn-scav) · index.html (riga HUD, legenda, pulsante, help overlay) ·
+**Modules touched:** config.js (parameters) · state.js (scavCells + avg.scavSpeed) · sim.js
+(tick loop with dropCarcass, fire also burns them, respawn, averages) · entities.js (isScav,
+trait/energy/grid-insert, move only fresh carcasses, tick eats fresh, cap/divide/senseClamp,
+seed 25) · views.js (membrane alpha 0.68, rotation 1.1, alive set) · ui.js (stat-scav, minimap,
+KIND_LABEL, maxE, btn-scav) · index.html (HUD row, legend, button, help overlay) ·
 style.css (`.scav b`, `b.c-scav`) · persistence.js (KINDS + save/load scav) ·
-server/index.js (serialize/snapshot/loadDisk + comando `scav` + **save v:2→v:3**: i save vecchi
-senza la specie vengono scartati → riparte da un nuovo seed) · net.js (map scav, riconciliazione,
-interpolazione).
+server/index.js (serialize/snapshot/loadDisk + command `scav` + **save v:2→v:3**: old saves
+without the species are discarded → restarts from a new seed) · net.js (scav map, reconciliation,
+interpolation).
 
-**Verifiche:** syntax 11/11 · smoke **22/22** (nuovo test meccanica: carcassa fresca mangiata
-+energia, carcassa vecchia intatta, decay solo) · gate balance **6 seed OK** (1/7/42/5/99/256:
-prede min 335–815, pred min 1–36, necrofagi min 1–3) · server boot v3 · `vite build` verde ·
-verifica visiva client (HUD 63 necrofagi, legenda/pulsante/minimap ok, zero errori JS).
+**Verifications:** syntax 11/11 · smoke **22/22** (new mechanics test: fresh carcass eaten
++energy, old carcass untouched, decay only) · balance gate **6 seeds OK** (1/7/42/5/99/256:
+prey min 335–815, pred min 1–36, scavengers min 1–3) · server boot v3 · `vite build` green ·
+client visual check (HUD 63 scavengers, legend/button/minimap ok, zero JS errors).
 
-## Fase 0 — dettaglio
+## Phase 0 — detail
 
-**Problema:** il batch ×10 non committato estingue i predatori (balance: pred=0
-in ~10/14 campioni su seed 1/7/42). Causa: mondo area ×100 ma popolazioni ×10 →
-densità 1/10; il "senso" (20-32u) e la riserva energetica (~31s) non bastano a
-trovare prede 3× più lontane.
+**Problem:** the uncommitted ×10 batch makes the predators go extinct (balance: pred=0
+in ~10/14 samples on seed 1/7/42). Cause: world area ×100 but populations ×10 →
+density 1/10; the "sense" (20-32u) and the energy reserve (~31s) are not enough to
+find prey 3× farther away.
 
-**Fatto finora:**
-- [x] Diagnosi (vedi sopra).
-- [x] Refactor: move speed/sense/size + clamp di mutazione da hardcoded in
-      `entities.js` a `CFG` in `config.js` (parametri tunabili). Smoke 21/21 verde.
-- [x] Creata `temp/tune.mjs`: banco di prova che scala speed/sense/size/clamp/
-      fleeSenseBonus di un fattore `f` e misura balance su seed 1/7/42.
-- [x] Sweep `f` completato (`node temp/tune.mjs 2 3 4 5 6 8`, 840s). Esiti:
-      - f=2 OK tutti i seed, oscillazione sana (pred min 11–46, prede ~500–750).
-      - f=3 OK ma pred quasi al cap (48–49).
-      - f=4/5 OK ma pred **al cap** (50) e prede in discesa (~300–460).
-      - f=6 OK ma rischioso: prede min 90 (seed 1) — quasi crash.
-      - f=8 **FAIL**: seed 1 pred estinti (4/14), prede ~25.
-      → **f=2 vincente** (unico con oscillazione naturale e margine su tutti i seed).
-- [x] Robustezza f=2 verificata su 6 seed (1/5/7/42/99/256): pred mai 0, prede sane.
-- [x] Basati i valori ×2 in `config.js`: speed/sense/size + clamp + fleeSenseBonus(24).
-- [x] `node tests/smoke.test.mjs` → 21/21 verde.
-- [x] `node temp/check-balance.mjs` → **bilanciamento OK** (seed 1/7/42, pred mai 0).
-- [x] Commit Fase 0.
+**Done so far:**
+- [x] Diagnosis (see above).
+- [x] Refactor: move speed/sense/size + mutation clamp from hardcoded in
+      `entities.js` to `CFG` in `config.js` (tunable parameters). Smoke 21/21 green.
+- [x] Created `temp/tune.mjs`: test bench that scales speed/sense/size/clamp/
+      fleeSenseBonus by a factor `f` and measures balance on seed 1/7/42.
+- [x] `f` sweep completed (`node temp/tune.mjs 2 3 4 5 6 8`, 840s). Results:
+      - f=2 OK on all seeds, healthy oscillation (pred min 11–46, prey ~500–750).
+      - f=3 OK but pred almost at cap (48–49).
+      - f=4/5 OK but pred **at cap** (50) and prey declining (~300–460).
+      - f=6 OK but risky: prey min 90 (seed 1) — almost a crash.
+      - f=8 **FAIL**: seed 1 pred extinct (4/14), prey ~25.
+      → **f=2 the winner** (the only one with natural oscillation and margin on all seeds).
+- [x] f=2 robustness verified on 6 seeds (1/5/7/42/99/256): pred never 0, prey healthy.
+- [x] Values based on ×2 in `config.js`: speed/sense/size + clamp + fleeSenseBonus(24).
+- [x] `node tests/smoke.test.mjs` → 21/21 green.
+- [x] `node temp/check-balance.mjs` → **balance OK** (seed 1/7/42, pred never 0).
+- [x] Commit Phase 0.
 
-**Come riprendere:**
+**How to resume:**
 ```bash
 cd bioma3d
 node tests/smoke.test.mjs          # deve restare 23/23
@@ -196,1289 +196,1322 @@ node temp/tune.mjs 2 3 4 5 6 8     # sweep fattori (o TUNE_TOTAL=… per run bre
 node temp/check-balance.mjs        # gate finale (tools/ è in temp/, gitignored)
 ```
 
-## Fase 2 — Resa larga scala (FATTO)
+## Phase 2 — Large-scale performance (DONE)
 
-**Fatto:**
-- `views.js` riscritto: cellule **interamente instanziate** — 3 `InstancedMesh`
-  (nucleo + membrana + spike) + cibo = **4 mesh** al posto di ~3500 (nuclei/membrane/
-  spike/cibo per cellula). `worldGroup.children`: ~3600 → ~50. Draw call/frame (frame
-  completo ombra+bloom, misurato con `info.autoReset=false`): ~360 vs ~5000 pre.
-- **Nucleo**: `MeshStandardMaterial` + `instanceColor` (diffuse per-istanza) + attributo
-  custom `iEmis` su `nucleusGeo` patchato via `onBeforeCompile` (emissive per-istanza:
-  `instanceColor` non la copre). `customProgramCacheKey` evita collisioni di cache
-  program con gli altri `MeshStandardMaterial`.
-- **Membrana**: `ShaderMaterial` istanziato (three dichiara `instanceMatrix` per
-  InstancedMesh) con `iCol`/`iAlpha` per-istanza; fresnel + pulse `uTime` globale.
-- **Spike**: un solo `InstancedMesh` (`MAX_PRED*12`); matrice cellula × matrice spike
-  locale (`lookAt` come nella creazione originale).
-- **Picking istanziato**: `pickArr[instanceId] → cellula` + `pickCellAt(hit)` in views.js;
-  `ui.js` usa `pickCellAt` nel loop dei hit (fallback legacy `userData.cell`).
-- **Bug finding — boundingSphere cache**: il renderer calcola la `boundingSphere`
-  dell'InstancedMesh al **primo frame (count=0 → sfera vuota r=-1)** e
-  `InstancedMesh.raycast` la ricalcola solo se `null` → picking morto per sempre.
-  Fix: `boundingSphere` statica che copre il mondo (`WORLD*0.75`) sulle 4 mesh.
-- **Bug finding — fog ×10**: `scene.js` aveva `Fog(…, 160, 420)` (tarato per mondo 170):
-  con WORLD 1700 ogni cosa oltre 420u svaniva nel colore cielo (scena "bianca").
-  Fix: `Fog(0x0d1b2a, 700, 2600)`. Preesistente (già nei screenshot del 16/12), non
-  causata dall'instancing.
-- `purgeViews` azzera tutti i count + `pickArr`; `viewMap` ora solo carcasse.
-- `spdN` (glow membrana) ri-allineato al mondo ×2: range `[12,60]`.
+**Done:**
+- `views.js` rewritten: cells **fully instanced** — 3 `InstancedMesh`
+  (core + membrane + spike) + food = **4 meshes** instead of ~3500 (cores/membranes/
+  spikes/food per cell). `worldGroup.children`: ~3600 → ~50. Draw calls/frame (full
+  frame shadow+bloom, measured with `info.autoReset=false`): ~360 vs ~5000 before.
+- **Core**: `MeshStandardMaterial` + `instanceColor` (per-instance diffuse) + custom
+  attribute `iEmis` on `nucleusGeo` patched via `onBeforeCompile` (per-instance emissive:
+  `instanceColor` doesn't cover it). `customProgramCacheKey` avoids program cache
+  collisions with the other `MeshStandardMaterial`.
+- **Membrane**: instanced `ShaderMaterial` (three declares `instanceMatrix` for
+  InstancedMesh) with per-instance `iCol`/`iAlpha`; fresnel + global `uTime` pulse.
+- **Spike**: a single `InstancedMesh` (`MAX_PRED*12`); cell matrix × local spike matrix
+  (`lookAt` as in the original creation).
+- **Instanced picking**: `pickArr[instanceId] → cell` + `pickCellAt(hit)` in views.js;
+  `ui.js` uses `pickCellAt` in the hits loop (legacy fallback `userData.cell`).
+- **Bug finding — boundingSphere cache**: the renderer computes the `boundingSphere`
+  of the InstancedMesh on the **first frame (count=0 → empty sphere r=-1)** and
+  `InstancedMesh.raycast` recomputes it only if `null` → picking dead forever.
+  Fix: static `boundingSphere` covering the world (`WORLD*0.75`) on the 4 meshes.
+- **Bug finding — fog ×10**: `scene.js` had `Fog(…, 160, 420)` (tuned for world 170):
+  with WORLD 1700 everything beyond 420u vanished into the sky color ("white" scene).
+  Fix: `Fog(0x0d1b2a, 700, 2600)`. Pre-existing (already in the screenshots of 16/12), not
+  caused by instancing.
+- `purgeViews` zeroes all counts + `pickArr`; `viewMap` now only carcasses.
+- `spdN` (membrane glow) realigned to the ×2 world: range `[12,60]`.
 
-**Verifiche:** `temp/check-instancing-vis.mjs` **OK** (children 52, istanze
-[344,344,200,717], calls 360/frame, picking apre #cellpanel, zero errori JS) ·
-smoke **23/23** · `vite build` verde · screenshot `temp/instancing-view.png` (scena
-+ bloom + panel cellula aperti) · confronto bloom on/off/direct: nessun whiteout su
-SwiftShader dopo il fix del fog.
+**Verifications:** `temp/check-instancing-vis.mjs` **OK** (children 52, instances
+[344,344,200,717], calls 360/frame, picking opens #cellpanel, zero JS errors) ·
+smoke **23/23** · `vite build` green · screenshot `temp/instancing-view.png` (scene
++ bloom + cell panel open) · bloom on/off/direct comparison: no whiteout on
+SwiftShader after the fog fix.
 
-## Fix "riga" + resa colore terreno (FATTO)
+## "Line" fix + terrain color rendering (DONE)
 
-**La "riga in mezzo"** (screenshot utente, notte+heat): diagnosi empirica con repro
-headless (save notte+heat, camera rollata 70° → layout identico) + toggle elementi
-(`temp/repro-line.mjs`, `temp/repro-toggle.mjs`): il marrone è **foschia/cielo**, non
-geometria; la "linea" è il **contorno di saturazione della foschia** visto ad angolo
-rasente, peggiorato dal **seam duro sabbia|erba a h=0.2** sul plateau dell'isola (h≈0..1).
+**The "line in the middle"** (user screenshot, night+heat): empirical diagnosis with
+headless repro (night+heat save, camera rolled 70° → identical layout) + element toggles
+(`temp/repro-line.mjs`, `temp/repro-toggle.mjs`): the brown is **fog/sky**, not
+geometry; the "line" is the **fog saturation contour** seen at a grazing angle,
+worsened by the **hard sand|grass seam at h=0.2** on the island plateau (h≈0..1).
 Fix in `scene.js`:
-- fog `700/2600` → `1400/4000` (saturazione spinta all'orizzonte, niente contorno in vista);
-- disco acqua `WORLD*1.45` → `WORLD*2.45` (il bordo del mare resta saturo di foschia);
-- `seasonPalette`: sabbia **solo sulla battigia** (h < -0.8, blend da WATER_Y su 1.4u) →
-  niente anello/seam sul plateau; erba→grass2→rock→neve con blend.
+- fog `700/2600` → `1400/4000` (saturation pushed to the horizon, no contour in view);
+- water disc `WORLD*1.45` → `WORLD*2.45` (the sea edge stays fog-saturated);
+- `seasonPalette`: sand **only on the shoreline** (h < -0.8, blend from WATER_Y over 1.4u) →
+  no ring/seam on the plateau; grass→grass2→rock→snow with blend.
 
-**Resa colore** (richiesta utente: base verde ma cambia troppo con stagione/notte):
-- base verde **stabile** tutto l'anno; le stagioni agiscono come **accenti a chiazze**:
-  hash per-vertice (`tHash`) + `accent/accentGate/accentAmt` in `SEASONS` (config.js):
-  autunno accenti caldi 0xb0652a (gate 0.55, amt 0.5), inverno erba pallida + neve
-  (`snowLine: 4.5`, gate 0.6, amt 0.6); primavera/estate invariati.
-- tinta meteo attenuata di notte: `×(1 - night*0.8)` (il cielo resta scuro, non vira marrone).
-- notte = variazione di **luminanza**, non di tinta.
+**Color rendering** (user request: green base but changes too much with season/night):
+- **stable** green base all year; the seasons act as **patchy accents**:
+  per-vertex hash (`tHash`) + `accent/accentGate/accentAmt` in `SEASONS` (config.js):
+  autumn warm accents 0xb0652a (gate 0.55, amt 0.5), winter pale grass + snow
+  (`snowLine: 4.5`, gate 0.6, amt 0.6); spring/summer unchanged.
+- weather tint attenuated at night: `×(1 - night*0.8)` (the sky stays dark, doesn't shift brown).
+- night = **luminance** variation, not tint.
 
-**Verifica:** `temp/verify-color.mjs` (4 stati × 2 camere: notte+heat, giorno autunno/
-inverno/sereno; la stagione deriva da `simT` in sim.js, non dal save) → `temp/col-*.png`:
-orizzonte pulito, nessuna linea, accenti visibili. Save utente ripristinato dal backup
-(`temp/world-backup-v2.json`) in `finally` a ogni script.
+**Verification:** `temp/verify-color.mjs` (4 states × 2 cameras: night+heat, day autumn/
+winter/clear; the season derives from `simT` in sim.js, not from the save) → `temp/col-*.png`:
+clean horizon, no line, visible accents. User save restored from backup
+(`temp/world-backup-v2.json`) in `finally` in every script.
 
-## Seed da URL + restart mondo (FATTO)
+## Seed from URL + world restart (DONE)
 
-`?seed=` nell'URL era un **parametro morto** dopo il refactoring "sim headless su Node":
-il server non leggeva la query string, il client seedava solo il proprio RNG (poi
-sovrascritto dallo snapshot del server: `ST.seed = st.seed ?? ST.seed` in net.js) e la UI
-mostrava il seed del server. Ora:
-- **Primo avvio**: il server applica `?seed=` (da richiesta HTTP o upgrade WS, via
-  `applyUrlSeed`) solo se in quell'avvio non c'è un mondo persistito — gate
-  `worldPersisted` (falso finché nessun loadDisk è riuscito e nessun saveDisk è
-  avvenuto) + `urlSeedUsed` (una sola applicazione per avvio) → "scelgo un seed e
-  viene generato". Con mondo persistente il parametro è ignorato (il mondo continua).
-- **Reset = nuovo mondo**: il pulsante ↺ Reset invia `{cmd:'reset'}` → seed casuale
-  (o esplicito `m.v`, 1..0xffffffff) + `resetSim()` + **saveDisk immediato** (al
-  riavvio del server si riparte dal mondo nuovo, non da quello vecchio).
-- **BIOMA_DATA** env: cartella dati isolata per i test (default `data/`).
-- UI: toast del 🌱 precisa che il seed è valido al primo avvio del server; title di
-  `stat-seed`/`btn-reset` e help overlay aggiornati; toast reset → "Nuovo mondo — seed casuale".
+`?seed=` in the URL was a **dead parameter** after the "headless sim on Node" refactoring:
+the server didn't read the query string, the client only seeded its own RNG (then
+overwritten by the server snapshot: `ST.seed = st.seed ?? ST.seed` in net.js) and the UI
+showed the server's seed. Now:
+- **First boot**: the server applies `?seed=` (from HTTP request or WS upgrade, via
+  `applyUrlSeed`) only if there is no persisted world in that boot — gate
+  `worldPersisted` (false until no loadDisk has succeeded and no saveDisk has
+  happened) + `urlSeedUsed` (single application per boot) → "I pick a seed and
+  it gets generated". With a persistent world the parameter is ignored (the world continues).
+- **Reset = new world**: the ↺ Reset button sends `{cmd:'reset'}` → random seed
+  (or explicit `m.v`, 1..0xffffffff) + `resetSim()` + **immediate saveDisk** (on
+  server restart it starts from the new world, not the old one).
+- **BIOMA_DATA** env: isolated data folder for tests (default `data/`).
+- UI: 🌱 toast clarifies that the seed is valid on the first server boot; titles of
+  `stat-seed`/`btn-reset` and help overlay updated; reset toast → "Nuovo mondo — seed casuale".
 
-**Verifiche:** `temp/check-seed-reset.mjs` **12/12** (server isolato porta 3199 +
-BIOMA_DATA: seed URL generato al primo avvio, reset casuale/esplicito + save v3
-immediato, popolazione ripartita, seed URL ignorato con mondo persistito, un solo
-apply per avvio) · smoke **23/23** · `vite build` verde · syntax `server/index.js` ok.
+**Verifications:** `temp/check-seed-reset.mjs` **12/12** (isolated server port 3199 +
+BIOMA_DATA: URL seed generated on first boot, random/explicit reset + immediate v3 save,
+population restarted, URL seed ignored with persisted world, single
+apply per boot) · smoke **23/23** · `vite build` green · syntax `server/index.js` ok.
 
-## Clamp camera sotto il terreno (FATTO)
+## Camera clamp under the terrain (DONE)
 
-La camera (OrbitControls, `maxPolarAngle 0.49π`) stava sopra il piano del *target* ma
-poteva scendere sotto le cime (pan/zoom/follow, target o offset bassi): clamp per-frame
-in `main.js` **dopo** `controls.update()`/`updateFollow()` — `y ≥ max(heightAt(x,z),
-WATER_Y) + 3`. OrbitControls riparte dalla posizione corrente a ogni frame, quindi il
-clamp è rispettato anche con damping e in follow mode. `controls` aggiunto all'hook
-debug `window.__bioma`.
+The camera (OrbitControls, `maxPolarAngle 0.49π`) stayed above the *target*'s plane but
+could go down below the peaks (pan/zoom/follow, low target or offset): per-frame
+clamp in `main.js` **after** `controls.update()`/`updateFollow()` — `y ≥ max(heightAt(x,z),
+WATER_Y) + 3`. OrbitControls restarts from the current position every frame, so the
+clamp is respected even with damping and in follow mode. `controls` added to the debug
+hook `window.__bioma`.
 
-**Verifiche:** `temp/check-camera-clamp.mjs` **4/4** (server isolato + Chrome headless:
-camera sotto una cima → clampata a heightAt+3; sott'acqua con target abbassato a -10
-→ WATER_Y+3; drag verso l'orizzonte → sopra il terreno; zero errori JS) · `vite build` verde.
+**Verifications:** `temp/check-camera-clamp.mjs` **4/4** (isolated server + headless Chrome:
+camera under a peak → clamped to heightAt+3; underwater with target lowered to -10
+→ WATER_Y+3; drag toward the horizon → above the terrain; zero JS errors) · `vite build` green.
 
-## Vegetazione + pioggia che segue la camera (FATTO)
-Diagnosi (campionamento 57.600 punti, `temp/height-dist.mjs`): il mondo è un'isola
-bassa — **87% mare**, fascia piantabile `[0.5..6]` = **~0,3%** dell'area (terra max ~2u).
-Il loop di piazzamento (40k tentativi, rifiuto casuale) si esauriva a **~150 alberi**
-(cap 2600 mai riempita). Pioggia: box **fissa ±160 sull'origine** del mondo (~0,9%
-dell'area) e non segue la camera → visibile solo in quella zona.
+## Vegetation + rain that follows the camera (DONE)
+Diagnosis (sampling 57,600 points, `temp/height-dist.mjs`): the world is a low
+island — **87% sea**, plantable band `[0.5..6]` = **~0.3%** of the area (land max ~2u).
+The placement loop (40k attempts, random rejection) ran out at **~150 trees**
+(cap 2600 never filled). Rain: box **fixed ±160 at the origin** of the world (~0.9%
+of the area) and doesn't follow the camera → visible only in that zone.
 
-**Fix (`scene.js`):** alberi → 600k prove, fascia `[0.3..6]`, cap 2600 riempita davvero;
-pioggia → `RAIN_N` 1500→3000, box `RAIN_R=220` **centrata sulla camera**: particella che
-esce dal box (vento o spostamento camera) o tocca il suolo risorge attorno a essa.
-**Server:** comando `storm` accetta `type` opzionale (`{cmd:'storm', type:'rain'}`;
-fallback sicuro in `wxNow`).
+**Fix (`scene.js`):** trees → 600k attempts, band `[0.3..6]`, cap 2600 actually filled;
+rain → `RAIN_N` 1500→3000, box `RAIN_R=220` **centered on the camera**: a particle that
+leaves the box (wind or camera movement) or touches the ground respawns around it.
+**Server:** command `storm` accepts optional `type` (`{cmd:'storm', type:'rain'}`;
+safe fallback in `wxNow`).
 
-**Verifiche:** `temp/check-rain-veg.mjs` **6/6** (cap alberi ≥2000 + chiome allineate;
-pioggia visibile con tempesta; centrata sulla camera ≥90%; segue il teletrasporto; zero
-errori JS) · smoke **23/23** · `vite build` verde.
+**Verifications:** `temp/check-rain-veg.mjs` **6/6** (tree cap ≥2000 + crowns aligned;
+rain visible with storm; centered on the camera ≥90%; follows the teleport; zero
+JS errors) · smoke **23/23** · `vite build` green.
 
-## Cielo solidale alla camera (FATTO)
-La cupola delle stelle (900 punti su cupola raggio **500**, centrata sull'origine del
-mondo) era **più piccola dell'isola** (~±1580): la camera era già fuori dalla cupola alla
-posizione di partenza (~650 dall'origine) e con `maxDistance 1600` + pan la attraversava —
-stesso problema per il disco solare (~1600-1900 dall'origine) e la luna (~2000-2900).
-Il fog (near 1400) scialava inoltre i corpi celesti lontani.
+## Sky locked to the camera (DONE)
+The star dome (900 points on a dome radius **500**, centered on the origin of the
+world) was **smaller than the island** (~±1580): the camera was already outside the dome
+at the starting position (~650 from the origin) and with `maxDistance 1600` + pan it
+crossed through it — same problem for the sun disc (~1600-1900 from the origin) and the moon (~2000-2900).
+The fog (near 1400) also washed out the distant celestial bodies.
 
-**Fix:** cielo solidale alla camera — in `applyDayNight` (ora chiamata **dopo**
-`controls.update()` + clamp, con la posizione finale della camera): `stars.position` =
-camera, `sunMesh`/`moonMesh` = camera + offset (si comportano come "infinitamente
-lontani": niente parallasse, la camera li attraversa mai). Cupola raggio 500→**1500**,
-size stelle 1.6→**4.0** (dimensione apparente invariata a distanza 3×), `fog: false` su
-stelle/sole/luna. Le luci (sole/luna = DirectionalLight) restano a direzione mondiale.
+**Fix:** sky locked to the camera — in `applyDayNight` (now called **after**
+`controls.update()` + clamp, with the camera's final position): `stars.position` =
+camera, `sunMesh`/`moonMesh` = camera + offset (they behave as "infinitely
+distant": no parallax, the camera never crosses through them). Dome radius 500→**1500**,
+star size 1.6→**4.0** (apparent size unchanged at 3× distance), `fog: false` on
+stars/sun/moon. The lights (sun/moon = DirectionalLight) stay world-directional.
 
-**Verifiche:** `temp/check-sky-follow.mjs` **8/8** (cupola centrata sulla camera; raggio
-≥1000; sole/luna/stelle con delta rispetto alla camera **invariato** dopo teletrasporto a
-~4200u dall'origine; zero errori JS) · smoke **23/23** · `vite build` verde.
+**Verifications:** `temp/check-sky-follow.mjs` **8/8** (dome centered on the camera; radius
+≥1000; sun/moon/stars with delta relative to the camera **unchanged** after teleport to
+~4200u from the origin; zero JS errors) · smoke **23/23** · `vite build` green.
 
-## Supporto mobile Chrome (FATTO)
-Il touch era già nativo (pointer events + OrbitControls con pinch/pan, `wsUrl`
-protocol-aware), ma il layout da desktop copriva lo schermo: `#controls` (13 bottoni +
-slider + preset) andava in wrap su ~7 righe (~metà viewport a 412px) e i drag/touch
-aterravano sui bottoni invece che sul canvas; HUD con 20 righe + spark + minimap
-occupava troppo; DPR 2 + ombre 2048² + PCFSoft costano cari sulle GPU mobili.
+## Chrome mobile support (DONE)
+Touch was already native (pointer events + OrbitControls with pinch/pan, `wsUrl`
+protocol-aware), but the desktop layout covered the screen: `#controls` (13 buttons +
+sliders + presets) wrapped onto ~7 rows (~half viewport at 412px) and drag/touch
+landed on the buttons instead of the canvas; HUD with 20 rows + spark + minimap
+took too much; DPR 2 + shadows 2048² + PCFSoft are expensive on mobile GPUs.
 
-**Fix:** qualità adattiva in `scene.js` (`isMobile` = pointer coarse o schermo <700px:
-DPR cap 1.5, shadow map 1024); media query ≤700px in `style.css` — righe secondarie HUD
-(`.m-hide`) nascoste, HUD compatto, **barra controlli su UNA riga scorrevole
-orizzontale** (`flex-wrap: nowrap; overflow-x: auto`, scrollbar nascosta), target tattili
-più grandi (bottoni 9×13, close 30px), hint.touch ("trascina · pizzica o rotella · due
-dita = pan"); `index.html` — righe secondarie + spark + minimap con `m-hide`, hint
-riscritto per il touch.
+**Fix:** adaptive quality in `scene.js` (`isMobile` = coarse pointer or screen <700px:
+DPR cap 1.5, shadow map 1024); media query ≤700px in `style.css` — HUD secondary rows
+(`.m-hide`) hidden, compact HUD, **controls bar on ONE horizontally scrollable
+row** (`flex-wrap: nowrap; overflow-x: auto`, scrollbar hidden), larger touch targets
+(buttons 9×13, close 30px), hint.touch ("trascina · pizzica o rotella · due
+dita = pan"); `index.html` — secondary rows + spark + minimap with `m-hide`, hint
+rewritten for touch.
 
-**Verifiche:** `temp/check-mobile.mjs` **13/13** (emulazione Pixel 7 412×915 DPR 2.625
-touch: canvas a viewport; HUD <45%; righe secondarie/legend nascoste; DPR ≤1.5;
-controlli su una riga <70px e bottombar <15%; **drag touch ruota la camera** su punto
-canvas verificato; **pinch due dita fa zoom**; tap su Pausa; zero errori JS) · smoke
-**23/23** · `vite build` verde. Caveat: il FPS reale su GPU mobile non è misurabile in
-headless (swiftshader) — la qualità adattiva è la mitigazione.
+**Verifications:** `temp/check-mobile.mjs` **13/13** (Pixel 7 emulation 412×915 DPR 2.625
+touch: canvas at viewport; HUD <45%; secondary rows/legend hidden; DPR ≤1.5;
+controls on one row <70px and bottombar <15%; **touch drag rotates the camera** on a
+verified canvas point; **two-finger pinch zooms**; tap on Pause; zero JS errors) · smoke
+**23/23** · `vite build` green. Caveat: the real FPS on a mobile GPU is not measurable in
+headless (swiftshader) — adaptive quality is the mitigation.
 
-## Engine condiviso `host.js` (FATTO)
-Tick e comandi del server estratti in `js/host.js` — modulo puro (browser-safe), quindi
-importabile sia dal server Node sia dal client: `runSimTicks(seconds)` (sub-tick
-SUB_DT 0.05) e `applyCommand(m, ctx)` con persistenza iniettata via `ctx` (il server:
-disco; la modalità solo: localStorage). Il server delega (`handleCommand` con ctx
-save/load disco) e il tick usa `runSimTicks`: comportamento invariato, una sola fonte
-di verità per i comandi.
+## Shared engine `host.js` (DONE)
+Server ticks and commands extracted into `js/host.js` — pure module (browser-safe), therefore
+importable by both the Node server and the client: `runSimTicks(seconds)` (sub-tick
+SUB_DT 0.05) and `applyCommand(m, ctx)` with persistence injected via `ctx` (the server:
+disk; solo mode: localStorage). The server delegates (`handleCommand` with disk
+save/load ctx) and the tick uses `runSimTicks`: behavior unchanged, single source
+of truth for commands.
 
-**Verifiche:** ws-smoke **5/5** sul server live dopo il refactor · smoke **23/23** ·
-`vite build` verde.
+**Verifications:** ws-smoke **5/5** on the live server after the refactor · smoke **23/23** ·
+`vite build` green.
 
-## Modalità solo: simulazione nel browser (FATTO)
-Senza server (hosting statico tipo GitHub Pages, o `file://`, o `?solo=1`) la simulazione
-gira nel client con lo stesso motore del server (`host.js`).
+## Solo mode: simulation in the browser (DONE)
+Without a server (static hosting like GitHub Pages, or `file://`, or `?solo=1`) the simulation
+runs in the client with the same engine as the server (`host.js`).
 
-**`net.js`:** `startSolo(reason)` — boot dal localStorage (`loadState`), altrimenti
-`?seed=` (mondo nuovo) o seed casuale; loop 10 tick/s identico al server; `send()` passa
-da `applyCommand` con ctx localStorage (save/load/reset aggiornano `ST.saved`);
-`interpolate()` no-op in solo (le view leggono le celle vere, che hanno già
-`isPred/isDec/isScav` come i proxy). Attivazione: `?solo=1` esplicito; `protocol file:`
-subito; altrimenti dopo **2 fallimenti WS consecutivi** (un tentativo conta una volta,
-`onerror` e/o `onclose`; `onopen` azzera il contatore — i riavvii del server restano
-tolleranti).
-**`ui.js`:** riga HUD "Server" → "locale" (verde) in solo; toast save/load "nel browser".
-**`main.js`:** `ST` nell'hook di debug (asserzioni dei test); commento aggiornato.
+**`net.js`:** `startSolo(reason)` — boot from localStorage (`loadState`), otherwise
+`?seed=` (new world) or random seed; 10 tick/s loop identical to the server; `send()` goes
+through `applyCommand` with localStorage ctx (save/load/reset update `ST.saved`);
+`interpolate()` no-op in solo (the views read the real cells, which already
+have `isPred/isDec/isScav` like the proxies). Activation: explicit `?solo=1`; `protocol file:`
+immediately; otherwise after **2 consecutive WS failures** (one attempt counts once,
+`onerror` and/or `onclose`; `onopen` resets the counter — server restarts stay
+tolerant).
+**`ui.js`:** HUD row "Server" → "locale" (green) in solo; save/load toast "nel browser".
+**`main.js`:** `ST` in the debug hook (test assertions); comment updated.
 
-**Verifiche:** `temp/check-solo.mjs` **11/11** (A: `?solo=1` su server statico senza WS —
-net "locale", mondo vivo, sim avanza, pausa, save in localStorage, load; B: fallback
-automatico senza `?solo`; C: `file://` sul single-file apre e simula; zero errori JS) ·
-smoke **23/23** · ws-smoke **5/5** (modalità server invariata).
+**Verifications:** `temp/check-solo.mjs` **11/11** (A: `?solo=1` on static server without WS —
+net "locale", living world, sim advances, pause, save in localStorage, load; B: automatic
+fallback without `?solo`; C: `file://` on the single-file opens and simulates; zero JS errors) ·
+smoke **23/23** · ws-smoke **5/5** (server mode unchanged).
 
-## Build single-file `dist/bioma.html` (FATTO)
-`tools/make-single.mjs` (dopo `vite build`): inlina il bundle JS (con escape difensivo
-di `</script`) e il CSS dentro `dist/index.html`, rimuove l'importmap (il bundle è
-self-contained: three è dentro) → **un solo file** (~739 kB) che si apre con doppio
-clic da `file://` senza server. Script npm `build:single`. Con la modalità solo il
-file simula l'ecosistema intero: mondo vivo, save/load in localStorage.
+## Single-file build `dist/bioma.html` (DONE)
+`tools/make-single.mjs` (after `vite build`): inlines the JS bundle (with defensive
+escape of `</script`) and the CSS into `dist/index.html`, removes the importmap (the bundle is
+self-contained: three is inside) → **a single file** (~739 kB) that opens with a double
+click from `file://` without a server. npm script `build:single`. With solo mode the
+file simulates the entire ecosystem: living world, save/load in localStorage.
 
-**Verifiche:** `temp/check-solo.mjs` caso C **file://** (net "locale", mondo vivo,
-zero errori JS) · smoke **23/23** · `vite build` verde.
+**Verifications:** `temp/check-solo.mjs` case C **file://** (net "locale", living world,
+zero JS errors) · smoke **23/23** · `vite build` green.
 
-## Pubblicazione GitHub + Pages (FATTO)
-- Repo pubblico **`lenny76/bioma`**: dal commit `a742906` la root del repo **è** il
-  progetto bioma (bioma3d appiattito) e `origin` è configurato → pubblicare è un
-  semplice `git push`. La vecchia storia (subtree split) è stata sostituita
-  resettando la remota da zero col force-push della storia appiattita.
-- **GitHub Pages** su `main` `/` → https://lenny76.github.io/bioma/ — con la modalità
-  solo il sito è pienamente funzionante (mondo simulato nel browser, save locale).
-- CI nel repo (smoke only: `node tests/smoke.test.mjs`): **verde**.
-- `temp/check-pages.mjs` **5/5**: HTTP 200, fallback automatico "locale", mondo vivo,
-  simulazione che avanza, zero errori JS.
+## GitHub publishing + Pages (DONE)
+- Public repo **`lenny76/bioma`**: since commit `a742906` the repo root **is** the
+  bioma project (bioma3d flattened) and `origin` is configured → publishing is a
+  simple `git push`. The old history (subtree split) was replaced
+  by resetting the remote from zero with the force-push of the flattened history.
+- **GitHub Pages** on `main` `/` → https://lenny76.github.io/bioma/ — with solo
+  mode the site is fully functional (world simulated in the browser, local save).
+- CI in the repo (smoke only: `node tests/smoke.test.mjs`): **green**.
+- `temp/check-pages.mjs` **5/5**: HTTP 200, automatic fallback "locale", living world,
+  simulation advancing, zero JS errors.
 
-## Note tecniche
-- `temp/` è gitignored (script diagnostici). I tools di balance vivono lì
-  (check-balance / check-weather / check-fire / tune); `npm test` li usa
-  (smoke + check-balance) ma non essendo tracciati la CI resta smoke-only.
-- Aggiornare il repo GitHub: `git push` (origin = `lenny76/bioma`, main tracciato).
-- SAVE: `server/index.js` scarta save con `v !== 3` (v2 = mondo senza necrofagi). Ogni nuova
-  specie/meccanica persistente bumpa la versione → save vecchi scartati, riparte da seed nuovo.
-- Rendering (views.js/scene.js) va adattato alla scala ×10 nelle fasi 1-2
-  (camera/ombra già scalate nel batch; tree/rock counts ×10 già fatti).
+## Technical notes
+- `temp/` is gitignored (diagnostic scripts). The balance tools live there
+  (check-balance / check-weather / check-fire / tune); `npm test` uses them
+  but since they are not tracked CI stays smoke-only.
+- Updating the GitHub repo: `git push` (origin = `lenny76/bioma`, main tracked).
+- SAVE: `server/index.js` discards saves with `v !== 3` (v2 = world without scavengers). Every new
+  persistent species/mechanic bumps the version → old saves discarded, restarts from a new seed.
+- Rendering (views.js/scene.js) must be adapted to the ×10 scale in phases 1-2
+  (camera/shadow already scaled in the batch; tree/rock counts ×10 already done).
 
-## Cronologia commit (questa espansione)
-- **Fase 0** — mondo ×10 ribilanciato (f=2): batch ×10 + speed/sense/size/clamp/
-  fleeSenseBonus ×2 in config.js + refactor range in CFG. Gate balance verde.
-- **Fase W** — meteo variabile: tempesta → eventi storm/rain/drought/heat pesati
-  per stagione, con effetti su cibo/decay/velocità/vento + visual per tipo + compat save.
-- **Fase 2 (parziale)** — cibo instanziato (1700 mesh → 1 draw call) + spdN ri-allineato ×2.
-- **Fase 4 (fuoco)** — disturbo ambientale spaziale: brucia celle/cibo nel raggio, morti →
-  carcasse → decompositori; visual (nucleo+luce+anello), HUD, comando server, gate 6 seed verde.
-- **Fase 3 (necrofagi)** — quarta specie: mangia solo carcasse fresche (<8s), nicchia separata
-  dai decompositori; save v3, comando server, HUD/minimap/legenda, test meccanica, gate balance.
-- **Fase 4 (malattie)** — contagio cellula-a-cellula: focolai ambientali + propagazione entro il
-  senso, decorso guarigione/morte, tint verde, persistito come `i` (no bump versione), comando
-  server `disease`, HUD/minimap/pulsante, test meccanica, tuning R0≈1 dopo gate fallito.
-- **Fase 2 (completata)** — cellule in 3 InstancedMesh (nucleo+membrana+spike) + cibo:
-  ~3500 mesh → 4; picking istanziato (`pickCellAt`); fix boundingSphere cache (sfera vuota
-  al primo frame uccideva il raycast) e fog ×10 (scena bianca oltre 420u).
-- **Fix visivo** — rimossa la "riga" (fog 1400/4000, disco acqua ×2.45, seam sabbia|erba
-  spostato sulla battigia) + resa colore: base verde stabile, stagioni come accenti a
-  chiazze (tHash gate), tinta meteo attenuata di notte.
-- **Seed & restart** — `?seed=` rispettato solo al primo avvio (mondo generato col seed
-  scelto); ↺ Reset = nuovo mondo con seed casuale + save immediato; BIOMA_DATA per test
-  isolati; UI/toast/help aggiornati.
-- **Clamp camera** — la telecamera non scende sotto il terreno né sotto il pelo
-  dell'acqua (clamp per-frame `y ≥ max(heightAt, WATER_Y) + 3` dopo controls.update()).
-- **Vegetazione & pioggia** — alberi: 600k prove in fascia `[0.3..6]` → cap 2600 riempita
-  (prima ~150, loop esaurito); pioggia: box ±220 che segue la camera, 3000 particelle;
-  comando `storm` con `type` opzionale.
-- **Cielo** — stelle/sole/luna solidali alla camera (cupola raggio 500→1500, size stelle
-  1.6→4.0, `fog:false` sui celesti); `applyDayNight` spostata dopo i movimenti della camera.
-- **Mobile** — qualità adattiva (DPR 1.5 + ombre 1024 su pointer coarse/schermo <700px);
-  HUD compatto con righe secondarie `.m-hide`; barra controlli su una riga scorrevole
-  (prima ~7 righe coprivano metà schermo e rubavano i drag al canvas); hint touch.
-- **Engine condiviso** — `host.js`: tick+comandi estratti dal server in un modulo puro
-  condiviso col client; persistenza iniettata via ctx (disco server / localStorage solo).
-- **Modalità solo** — simulazione nel browser senza server: `?solo=1`, `file://` o fallback
-  automatico dopo 2 fallimenti WS; save/load su localStorage; HUD "locale".
-- **Single-file** — `tools/make-single.mjs` → `dist/bioma.html` (JS+CSS inlined, doppio
-  clic da file://); script npm `build:single`; README con le tre modalità di avvio.
-- **GitHub** — repo pubblico `lenny76/bioma` + Pages su `main`: il sito
-  è pienamente funzionante grazie alla modalità solo; CI (smoke) verde.
-- **Appiattimento** — bioma3d diventa la root del repo (`a742906`): rimossi duplicati
-  (.claude/.github) inside, .gitignore alla root, path CI `tests/`, via vita-cellulare
-  e worktree baseline; remota resettata da zero (force-push) + `origin` configurato:
-  pubblicare è ormai solo `git push`.
-- **Fiumi (#1, `129652a`)** — prima 0 fiumi su tutti i seed (soglia sorgente ≥3
-  irraggiungibile: terreno max ~1.2). Fix: best-of-K=200 sorgenti (quota min 0.35,
-  spread), gradiente su scala larga (e=16: pendenza isola→mare invece del rumore fbm
-  locale), stall-guard, 6 tentativi, soglia lunghezza 12 punti → 1-3 fiumi/seed
-  (48-172u). + perf: `buildPrecomputed` con loop invertito (segmenti→celle):
-  200-950ms → 61-100ms, griglie identiche (verificato su 10 seed).
-- **Bilinear (`84b7033`)** — peso corner v01 `tx*tz` → `(1-tx)*tz`: sull'ultima riga
-  della griglia `heightAt` restituiva 0 e la frangia costiera era sottostimata
-  ("terra fantasma"). Trovato con la verifica di equivalenza del loop invertito.
-- **Ribilanciamento (#2)** — target issue: prey ~2000, predatori più densi (~140),
-  food ~3000. La proposta testata com'è (foodPerSec 110/maxFood 3000) porta prede a
-  ~840 di media: il collo di bottiglia misurato è il churn da fame (46-104 morti/s,
-  vita media 10-22s), non la quantità di cibo — risposta sub-lineare (cibo ×2.2 →
-  prede ×1.47). Due sweep (temp/sweep-food*.mjs, seed 1/7/42) individuano i lever:
-  `decayPrey` 2.0→1.5 (il più efficace), `foodEnergy` 50→65 (introito prede),
-  `crowd` 10/0.08→20/0.06 (pena densità sulla nuova scala), `foodPerSec` 110→200,
-  `maxFood` 3000→5000 (buffer anti-inverno). Da proposta: MAX_PREY 2000, MAX_PRED 140,
+## Commit chronology (this expansion)
+- **Phase 0** — world ×10 rebalanced (f=2): batch ×10 + speed/sense/size/clamp/
+  fleeSenseBonus ×2 in config.js + range refactor into CFG. Balance gate green.
+- **Phase W** — variable weather: storm → storm/rain/drought/heat events weighted
+  per season, with effects on food/decay/speed/wind + visual per type + save compat.
+- **Phase 2 (partial)** — instanced food (1700 meshes → 1 draw call) + spdN realigned ×2.
+- **Phase 4 (fire)** — spatial environmental disturbance: burns cells/food in the radius, deaths →
+  carcasses → decomposers; visual (core+light+ring), HUD, server command, 6-seed gate green.
+- **Phase 3 (scavengers)** — fourth species: eats only fresh carcasses (<8s), niche separate
+  from decomposers; save v3, server command, HUD/minimap/legend, mechanics test, balance gate.
+- **Phase 4 (disease)** — cell-to-cell contagion: environmental outbreaks + propagation within
+  sense, recovery/death course, green tint, persisted as `i` (no version bump), server
+  command `disease`, HUD/minimap/button, mechanics test, R0≈1 tuning after failed gate.
+- **Phase 2 (completed)** — cells in 3 InstancedMesh (core+membrane+spike) + food:
+  ~3500 meshes → 4; instanced picking (`pickCellAt`); boundingSphere cache fix (empty sphere
+  on the first frame killed the raycast) and fog ×10 (white scene beyond 420u).
+- **Visual fix** — removed the "line" (fog 1400/4000, water disc ×2.45, sand|grass seam
+  moved to the shoreline) + color rendering: stable green base, seasons as patchy
+  accents (tHash gate), weather tint attenuated at night.
+- **Seed & restart** — `?seed=` respected only on first boot (world generated with the
+  chosen seed); ↺ Reset = new world with random seed + immediate save; BIOMA_DATA for
+  isolated tests; UI/toast/help updated.
+- **Camera clamp** — the camera doesn't go below the terrain nor below the water
+  surface (per-frame clamp `y ≥ max(heightAt, WATER_Y) + 3` after controls.update()).
+- **Vegetation & rain** — trees: 600k attempts in band `[0.3..6]` → cap 2600 filled
+  (before ~150, loop exhausted); rain: box ±220 following the camera, 3000 particles;
+  command `storm` with optional `type`.
+- **Sky** — stars/sun/moon locked to the camera (dome radius 500→1500, star size
+  1.6→4.0, `fog:false` on the celestials); `applyDayNight` moved after the camera movements.
+- **Mobile** — adaptive quality (DPR 1.5 + shadows 1024 on coarse pointer/screen <700px);
+  compact HUD with `.m-hide` secondary rows; controls bar on one scrollable row
+  (before ~7 rows covered half the screen and stole drags from the canvas); touch hint.
+- **Shared engine** — `host.js`: tick+commands extracted from the server into a pure module
+  shared with the client; persistence injected via ctx (server disk / solo localStorage).
+- **Solo mode** — simulation in the browser without a server: `?solo=1`, `file://` or automatic
+  fallback after 2 WS failures; save/load on localStorage; HUD "locale".
+- **Single-file** — `tools/make-single.mjs` → `dist/bioma.html` (JS+CSS inlined, double
+  click from file://); npm script `build:single`; README with the three startup modes.
+- **GitHub** — public repo `lenny76/bioma` + Pages on `main`: the site
+  is fully functional thanks to solo mode; CI (smoke) green.
+- **Flattening** — bioma3d becomes the repo root (`a742906`): removed nested duplicates
+  (.claude/.github), .gitignore at the root, CI path `tests/`, gone vita-cellulare
+  and baseline worktree; remote reset from zero (force-push) + `origin` configured:
+  publishing is now just `git push`.
+- **Rivers (#1, `129652a`)** — before 0 rivers on all seeds (source threshold ≥3
+  unreachable: terrain max ~1.2). Fix: best-of-K=200 sources (min quota 0.35,
+  spread), large-scale gradient (e=16: island→sea slope instead of local fbm
+  noise), stall-guard, 6 attempts, length threshold 12 points → 1-3 rivers/seed
+  (48-172u). + perf: `buildPrecomputed` with inverted loop (segments→cells):
+  200-950ms → 61-100ms, identical grids (verified on 10 seeds).
+- **Bilinear (`84b7033`)** — corner weight v01 `tx*tz` → `(1-tx)*tz`: on the last row
+  of the grid `heightAt` returned 0 and the coastal fringe was underestimated
+  ("ghost land"). Found with the equivalence check of the inverted loop.
+- **Rebalance (#2)** — issue target: prey ~2000, denser predators (~140),
+  food ~3000. The proposal tested as-is (foodPerSec 110/maxFood 3000) brings prey to
+  ~840 on average: the measured bottleneck is the starvation churn (46-104 deaths/s,
+  average life 10-22s), not the amount of food — sub-linear response (food ×2.2 →
+  prey ×1.47). Two sweeps (temp/sweep-food*.mjs, seed 1/7/42) identify the levers:
+  `decayPrey` 2.0→1.5 (the most effective), `foodEnergy` 50→65 (prey intake),
+  `crowd` 10/0.08→20/0.06 (density penalty at the new scale), `foodPerSec` 110→200,
+  `maxFood` 3000→5000 (anti-winter buffer). Proposed: MAX_PREY 2000, MAX_PRED 140,
   predSplitEnergy 220, decayPred 2.6, predCooldown 9, preyEnergy 50, respawnPredBelow 16,
-  respawnPredRate 1.2, seed() prey 140→250 / food 600→1000. Risultato: prede ~1600 di
-  media (min 697-929, picchi ~2000 = cap), predatori densi a 140, gate verde.
-- **Rendering (#3)** — due sintomi, due cause misurate. (1) Flickering coste: l'acqua
-  transparent scriveva depth su una superficie quasi complanare al terreno → z-fighting
-  frame-dipendente, amplificato dalla marea ±0.15 su triangoli di riva da 24.6u.
-  Fix: `depthWrite:false` sull'acqua (il depth resta monopolio del terreno) + marea
-  ±0.05. (2) Vista da lontano illeggibile: bloom threshold 0.25 faceva bloomare il
-  terreno intero (wash lattiginoso) + emissive cellule fino ~3.7 di notte + membrana
-  fresnel 2.4× → "puntini luminosi". Fix: threshold 0.9 / strength 0.45 / radius 0.4,
-  emissive nucleo e glow membrana attenuati col dist.camera (dk: da lontano corpi
-  diffusi, da vicino bioluminescenza), fog near 1400→2000 (lato lontano dell'isola
-  dalla camera max 1600 era al 40% di foschia), cibo emissive 1.4→0.6, nucleo fuoco
-  in HDR (1.5,0.62,0.16) per restare sorgente sopra soglia. MSAA sul composer provato
-  e scartato: su GL software il resolve produce chiazze quadrate sull'overlap
-  membrana+nucleo (misurato, temp/diag-issue3e.mjs) — peggio dell'aliasing.
-  (1-bis) Flickering residuo dopo il primo fix: la MAREA animata (+/-0.05). Il
-  piano d'acqua interseca il terreno quasi complanare negli avallamenti
-  pianeggianti — dove la pendenza e' ~0 anche 0.001u/frame spazzano la linea di
-  riva di diversi pixel, e i salti sul bordo dei triangoli grossolani (24.6u)
-  producono "boiling" del bordo acqua (visibile a 60fps, peggio dalla vista
-  dall'alto). Misurato nel mondo del seed dell'utente (#170220582):
-  temp/diag-flicker-live.mjs -> 2.3% pixel/frame con marea, 0.8% con acqua
-  ferma, determinismo 0.000%; dopo la rimozione 0.29%. Fix: marea rimossa,
-  livello acqua statico a WATER_Y (ridurne l'ampiezza non basta: in pendenza
-  zero qualunque ampiezza spazza). Assert regressione nel gate visivo: spread
-  y dell'acqua su 30 frame = 0.
-  Verifica: temp/check-issue3-vis.mjs (screenshot lontano/costa + assert), gate
-  smoke/balance/seed-reset verdi. Follow-up gate: check-instancing-vis falliva
-  perché leggeva il mondo persistito (~600 carcasse a steady-state, mesh
-  individuali legittime di fase 4 — stesso esito col codice vecchio, non
-  regressione): ora il server del check parte con BIOMA_DATA su dir isolata →
-  mondo fresh e le soglie rigide tornano deterministiche (60 children, 422 call).
-  package.json "test" puntava a tools/check-balance.mjs (tool poi spostato
-  in temp/): path corretto → npm test verde (smoke 23/23 + balance 3/3).
-  (1-ter) Flicker residuo a zoom max (report utente dopo i due fix): a 1600u
-  le cellule sono puntini sub-pixel e il loro MOTO shimmereggia (aliasing
-  temporale). Misure (temp/diag-flicker-far.mjs, isolamento per mesh a mondo
-  fermo): membrana = 72% del residuo; il resto = moto sub-pixel di nuclei.
-  Fix a due livelli: (a) LOD temporale in views.js — animK = clamp(1-(d-800)/
-  400,0,1), rotT += dt*animK (rotazioni si congelano da lontano senza salti di
-  fase; cellula/cibo/spike passano da viewT a rotT), pulse membrana ×
-  uPulseK × pam (pam = clamp((1200-vDist)/600,0,1)), scale cibo e sway
-  carcasse × animK; curva dk della membrana → 0 oltre 1300u (il termine 72%
-  sparisce, il corpo resta leggibile col colore del nucleo) e glowK floor
-  0.35→0.12. (b) js/taa.js (nuovo): TAA-lite = EMA temporale in coda post,
-  ultimo pass della catena; blend gated dalla distanza camera→target (0 sotto
-  950u: niente ghosting sul gameplay; rampa fino a 0.8 a 1350u, zoom max
-  1600) e azzerato quando la camera si muove (orbit resta nitido e la storia
-  si aggiorna: niente ghost stantio alla ripresa). FXAA/MSAA sono filtri
-  SPAZIALI: non risolvono lo shimmer temporale (consenso three.js/forum); MSAA
-  già scartato per le chiazze di resolve su SwiftShader. Ping-pong su due RT
-  HalfFloat (stesso type del composer), size lazy dal readBuffer.
-  Misure finali: flicker max-zoom con sim in corso 1.56% → 0.548% (dk) →
-  0.04-0.43% pixel/frame >10/255 (TAA, dipende da stato del mondo); delta max
-  22.9% → 0.56% (l'EMA assorbe anche i burst di predazione). Mondo congelato:
-  0% esatto (TAA riconverto) e 0.069% con TAA off (il LOD fix da solo freezes
-  le animazioni: il TAA non le "maschera"). Transiente EMA dopo un cambio di
-  scena ~40 frame a 8fps (<1s a 60fps sul telefono): comportamento TAA
-  standard, misurato in temp/diag-frozen.mjs. Harness: la pausa del diag è
-  verificata sul gelo del simT del server (ST.paused del client è un toggle
-  locale anticipato sul send) + click DOM diretto (page.click fa hit-testing:
-  un toast può inghiottere il click); favicon data-URI vuoto in index.html
-  (zero 404 in console). Gate: smoke 23/23, balance 3/3, seed-reset 12/12,
-  check-instancing-vis e check-issue3-vis verdi.
+  respawnPredRate 1.2, seed() prey 140→250 / food 600→1000. Result: prey ~1600 on
+  average (min 697-929, peaks ~2000 = cap), predators dense at 140, gate green.
+- **Rendering (#3)** — two symptoms, two measured causes. (1) Flickering coasts: the water
+  transparent wrote depth on a surface almost coplanar with the terrain → frame-dependent
+  z-fighting, amplified by the ±0.15 tide on 24.6u shore triangles.
+  Fix: `depthWrite:false` on the water (depth stays the terrain's monopoly) + tide
+  ±0.05. (2) Unreadable view from afar: bloom threshold 0.25 made the whole
+  terrain bloom (milky wash) + cell emissive up to ~3.7 at night + membrane
+  fresnel 2.4× → "luminous dots". Fix: threshold 0.9 / strength 0.45 / radius 0.4,
+  core emissive and membrane glow attenuated with dist.camera (dk: from afar bodies
+  diffuse, up close bioluminescence), fog near 1400→2000 (the far side of the island
+  from a camera at max 1600 was at 40% fog), food emissive 1.4→0.6, fire core
+  in HDR (1.5,0.62,0.16) to stay a source above threshold. MSAA on the composer tried
+  and discarded: on software GL the resolve produces square patches on the membrane+core
+  overlap (measured, temp/diag-issue3e.mjs) — worse than the aliasing.
+  (1-bis) Residual flicker after the first fix: the animated TIDE (+/-0.05). The
+  water plane intersects the almost coplanar terrain in the flat
+  depressions — where the slope is ~0 even 0.001u/frame sweep the shore
+  line by several pixels, and the jumps on the edge of the coarse triangles (24.6u)
+  produce "boiling" of the water edge (visible at 60fps, worse from the view
+  from above). Measured in the user's seed world (#170220582):
+  temp/diag-flicker-live.mjs -> 2.3% pixel/frame with tide, 0.8% with still
+  water, determinism 0.000%; after removal 0.29%. Fix: tide removed,
+  static water level at WATER_Y (reducing the amplitude is not enough: on zero
+  slope any amplitude sweeps). Regression assert in the visual gate: y spread
+  of the water over 30 frames = 0.
+  Verification: temp/check-issue3-vis.mjs (far/coast screenshot + assert), gates
+  smoke/balance/seed-reset green. Follow-up gate: check-instancing-vis was failing
+  because it read the persisted world (~600 carcasses at steady-state, legitimate
+  individual meshes from phase 4 — same outcome with the old code, not
+  a regression): now the check server starts with BIOMA_DATA on an isolated dir →
+  fresh world and the rigid thresholds become deterministic again (60 children, 422 calls).
+  package.json "test" pointed to tools/check-balance.mjs (tool later moved
+  to temp/): path corrected → npm test green (smoke 23/23 + balance 3/3).
+  (1-ter) Residual flicker at max zoom (user report after the two fixes): at 1600u
+  the cells are sub-pixel dots and their MOTION shimmers (temporal
+  aliasing). Measurements (temp/diag-flicker-far.mjs, isolation per mesh on a still
+  world): membrane = 72% of the residual; the rest = sub-pixel motion of nuclei.
+  Two-level fix: (a) temporal LOD in views.js — animK = clamp(1-(d-800)/
+  400,0,1), rotT += dt*animK (rotations freeze from afar without phase
+  jumps; cell/food/spike move from viewT to rotT), membrane pulse ×
+  uPulseK × pam (pam = clamp((1200-vDist)/600,0,1)), food scale and carcass sway
+  × animK; membrane dk curve → 0 beyond 1300u (the 72% term
+  disappears, the body stays readable with the core color) and glowK floor
+  0.35→0.12. (b) js/taa.js (new): TAA-lite = temporal EMA in the post queue,
+  last pass of the chain; blend gated by the camera→target distance (0 below
+  950u: no ghosting on gameplay; ramp up to 0.8 at 1350u, max zoom
+  1600) and zeroed when the camera moves (orbit stays sharp and the history
+  updates: no stale ghost on resume). FXAA/MSAA are SPATIAL
+  filters: they don't resolve temporal shimmer (three.js/forum consensus); MSAA
+  already discarded for the resolve patches on SwiftShader. Ping-pong on two RTs
+  HalfFloat (same type as the composer), size lazy from the readBuffer.
+  Final measurements: flicker max-zoom with sim running 1.56% → 0.548% (dk) →
+  0.04-0.43% pixel/frame >10/255 (TAA, depends on world state); max delta
+  22.9% → 0.56% (the EMA also absorbs predation bursts). Frozen world:
+  0% exact (TAA reconverges) and 0.069% with TAA off (the LOD fix alone freezes
+  the animations: TAA doesn't "mask" them). Transient EMA after a scene
+  change ~40 frames at 8fps (<1s at 60fps on the phone): standard TAA
+  behavior, measured in temp/diag-frozen.mjs. Harness: the diag pause is
+  verified on the freeze of the server's simT (the client's ST.paused is a local
+  toggle applied ahead on send) + direct DOM click (page.click does hit-testing:
+  a toast can swallow the click); empty data-URI favicon in index.html
+  (zero 404 in console). Gates: smoke 23/23, balance 3/3, seed-reset 12/12,
+  check-instancing-vis and check-issue3-vis green.
 
-## Upgrade three.js 0.160 → 0.187 (FATTO 2026-12-18)
+## Upgrade three.js 0.160 → 0.187 (DONE 2026-12-18)
 
-Re-vendor a 0.187.0 (ultima stabile; r188 non è ancora uscita — milestone ~88%).
-Nessuna modifica al codice js/: verifica della superficie API (temp/check-three-upgrade.mjs):
-REVISION 187, i 41 simboli THREE.* usati in js/ esistono tutti, i chunk shader bersaglio
-del patch onBeforeCompile del nucleo (`begin_vertex`, `emissivemap_fragment`,
-`totalEmissiveRadiance = emissive`) sono invariati, Timer e Clock entrambi esportati
-(l'EffectComposer r187 importa Timer), OrbitControls si auto-connette dal costruttore
-come prima, InstancedMesh/InstancedBufferAttribute/DynamicDrawUsage ok. Novità del
-bundle r187: split `three.module.js` + `three.core.js` (entrambi vendorizzati).
-Script vendor: da temp/ (gitignored) a `tools/vendor-three.mjs` (tracciato), versione
-parametrizzata (THREE_VERSION env, default 0.187.0), LICENSE inclusa nel download,
-verifica import che ora esclude i commenti JSDoc (gli esempi r187 citano spec
-'three/addons/...' che facevano falsi positivi). Nessun bump di save `v` in
-server/index.js: solo rendering, nessuno stato persistito mutato.
-Gate tutti verdi: smoke 23/23, vite build (841 kB) + build:single (bioma.html 836 kB),
+Re-vendor to 0.187.0 (latest stable; r188 hasn't come out yet — milestone ~88%).
+No changes to the js/ code: verification of the API surface (temp/check-three-upgrade.mjs):
+REVISION 187, all 41 THREE.* symbols used in js/ exist, the target shader chunks
+of the core's onBeforeCompile patch (`begin_vertex`, `emissivemap_fragment`,
+`totalEmissiveRadiance = emissive`) are unchanged, Timer and Clock both exported
+(the r187 EffectComposer imports Timer), OrbitControls auto-connects from the constructor
+as before, InstancedMesh/InstancedBufferAttribute/DynamicDrawUsage ok. News in the
+r187 bundle: split `three.module.js` + `three.core.js` (both vendored).
+Vendor script: from temp/ (gitignored) to `tools/vendor-three.mjs` (tracked), version
+parameterized (THREE_VERSION env, default 0.187.0), LICENSE included in the download,
+import check that now excludes JSDoc comments (the r187 examples cite spec
+'three/addons/...' which caused false positives). No save `v` bump in
+server/index.js: rendering only, no persisted state mutated.
+All gates green: smoke 23/23, vite build (841 kB) + build:single (bioma.html 836 kB),
 check-instancing-vis, check-issue3-vis, check-camera-clamp 4/4, check-mobile 13/13,
 check-solo 11/11 (server, fallback, file://).
 
-## Fix rendering scuro + moto smooth in solo (FATTO 2026-12-18)
+## Dark rendering fix + smooth motion in solo (DONE 2026-12-18)
 
-Due bug segnalati dall'utente sul sito live (solo/mobile) dopo l'upgrade:
-(1) «le celle si muovono a scatti»; (2) scena scura/opaca come da screenshot.
+Two bugs reported by the user on the live site (solo/mobile) after the upgrade:
+(1) «the cells move in jerks»; (2) dark/opaque scene as per screenshot.
 
-(1) MOTO — la modalità solo simula a 10Hz (setInterval 100ms in net.js) e
-interpolate() usciva subito in solo: le view leggevano x/z aggiornati 10 volte
-al secondo → scatti visibili. Il server interpola (x→tx/tz) e risulta smooth.
-Fix: in solo x/z restano la VERITÀ della sim (AI/balance le leggono — nessuna
-variazione di balance) e rx/rz diventano le coordinate di RENDERING, ease con
-la STESSA formula esponenziale del server (a = 1-0.0005^dt, τ≈0.14s):
-interpolate() le age (init lazy al primo frame; snap difensivo >100u — il lag
-legittimo massimo è ~60u a 4× con celle a 80u/s, sotto soglia). views.js
-(nucleo/membrana/spike/glowK) e updateFollow leggono rx/rz se esistono,
-altrimenti x (i proxy server non hanno rx: comportamento identico). Verifica
-temp/check-fix.mjs: rx presente e mosso da ogni cellula ad ogni intervallo
-(120/120) vs build vecchia (assente); smoke 23/23; server mode invariata
-(zero rx, zero errori — temp/check-night-server.mjs).
+(1) MOTION — solo mode simulates at 10Hz (setInterval 100ms in net.js) and
+interpolate() returned immediately in solo: the views read x/z updated 10 times
+per second → visible jerks. The server interpolates (x→tx/tz) and comes out smooth.
+Fix: in solo x/z remain the sim's TRUTH (AI/balance read them — no balance
+variation) and rx/rz become the RENDERING coordinates, eased with
+the SAME exponential formula as the server (a = 1-0.0005^dt, τ≈0.14s):
+interpolate() ages them (lazy init on the first frame; defensive snap >100u — the
+maximum legitimate lag is ~60u at 4× with cells at 80u/s, under threshold). views.js
+(core/membrane/spike/glowK) and updateFollow read rx/rz if they exist,
+otherwise x (the server proxies don't have rx: identical behavior). Verification
+temp/check-fix.mjs: rx present and moved by every cell at every interval
+(120/120) vs old build (absent); smoke 23/23; server mode unchanged
+(zero rx, zero errors — temp/check-night-server.mjs).
 
-(2) SCURA — NON una regressione dell'upgrade (A/B r160 vs r187: luminosità
-46.4 vs 45.7 a mezzogiorno,identica). Causa: dal r152+ three NON applica la
-conversione sRGB quando renderizza su un render target (il composer lavora in
-linearità: outputColorSpace → workingColorSpace). Prima del TAA l'ultimo pass
-era UnrealBloomPass con renderToScreen=true e il suo blit d'input usa un
-MeshBasicMaterial → la conversione linear→sRGB veniva applicata. Quando TAA
-è diventato l'ultimo pass (9762c65) ha rubato renderToScreen e il blit raw ha
-scritto valori LINEARI sullo schermo → mezzitoni schiacciati ~2× → scena
-scura su tutte le versioni three. Fix: js/taa.js aggiunge
-#include <tonemapping_fragment> + #include <colorspace_fragment> al blit
-finale (no-op quando la destinazione è un RT: identici al comportamento di
-OutputPass; attenzione: gli #include devono iniziare a riga — resolveIncludes
-è ancoreato con ^). Misure temp/check-fix.mjs (stesso seed, mezzogiorno):
-luminosità 45.4 → 99.2 (+54, più del doppio); notte corretta (cielo stellato,
-bioluminescenza leggibile — temp/fix-night.png); server mode verde. Nessun
-bump di save `v`: solo rendering. Balance gate non necessario (nessuna
-modifica a config/entities/sim/host: solo presentazioni).
+(2) DARK — NOT a regression of the upgrade (A/B r160 vs r187: luminosity
+46.4 vs 45.7 at noon, identical). Cause: since r152+ three does NOT apply the
+sRGB conversion when rendering to a render target (the composer works in
+linear space: outputColorSpace → workingColorSpace). Before TAA the last pass
+was UnrealBloomPass with renderToScreen=true and its input blit uses a
+MeshBasicMaterial → the linear→sRGB conversion was applied. When TAA
+became the last pass (9762c65) it took renderToScreen and the raw blit wrote
+LINEAR values to the screen → midtones crushed ~2× → dark scene
+on all three.js versions. Fix: js/taa.js adds
+#include <tonemapping_fragment> + #include <colorspace_fragment> to the final blit
+(no-op when the destination is an RT: identical to OutputPass behavior;
+note: the #includes must start at line start — resolveIncludes is anchored with ^).
+Measurements temp/check-fix.mjs (same seed, noon):
+luminosity 45.4 → 99.2 (+54, more than double); night correct (starry sky,
+bioluminescence readable — temp/fix-night.png); server mode green. No
+save `v` bump: rendering only. Balance gate not needed (no
+changes to config/entities/sim/host: presentation only).
 
-## Proporzioni celle/ambiente — alberi ×3 (FATTO 2026-12-18)
+## Cell/environment proportions — trees ×3 (DONE 2026-12-18)
 
-Feedback utente (screenshot): le celle (~5-7u di diametro: membrana `r = 1.4×size`
-con size 1.8-2.6) erano grandi quanto gli alberi (~5-8u di altezza) → ambiente in
-miniatura, proporzioni poco realistiche.
+User feedback (screenshot): the cells (~5-7u in diameter: membrane `r = 1.4×size`
+with size 1.8-2.6) were as big as the trees (~5-8u tall) → miniature
+environment, unrealistic proportions.
 
-**Fix (solo rendering, `scene.js`):** vegetazione su scala forestale —
-- tronco `Cylinder(0.25,0.4,2.2)` → `(0.75,1.2,6.6)` (×3); chioma `Cone(1.9,4.5)`
-  → `(2.6,13.5)`: altezza ×3 ma raggio **slanciato** (raggio/altezza 0.42→0.19:
-  silhouette di pino reale; ×3 uniforme = 5.7 avrebbe occluso troppo il suolo);
-- piazzamento proporzionale alla scala `s` (0.8-1.4): tronco a `h+3.3s` → base
-  esattamente a terra (prima `h+1.1` fisso: con s<1 la base fluttuava fino a 0.22u
-  sopra il suolo — bug latente corretto); chioma a `h+10.8s` → base h+4.05s
-  (sovrappone il tronco per 2.55s), vertice h+17.55s;
-- risultato: alberi **14-25u** al suolo vs celle 5-7u (2-4.4×), verificato dalle
-  matrici delle istanze; massi ×2.5 (`Dodecahedron` scala 0.5-1.8 → 1.25-4.5:
-  diametro 2.5-9u, alla scala delle celle).
+**Fix (rendering only, `scene.js`):** vegetation at forest scale —
+- trunk `Cylinder(0.25,0.4,2.2)` → `(0.75,1.2,6.6)` (×3); crown `Cone(1.9,4.5)`
+  → `(2.6,13.5)`: height ×3 but **slender** radius (radius/height 0.42→0.19:
+  real pine silhouette; uniform ×3 = 5.7 would have occluded too much ground);
+- placement proportional to the scale `s` (0.8-1.4): trunk at `h+3.3s` → base
+  exactly on the ground (before fixed `h+1.1`: with s<1 the base floated up to 0.22u
+  above the ground — latent bug fixed); crown at `h+10.8s` → base h+4.05s
+  (overlaps the trunk by 2.55s), apex h+17.55s;
+- result: trees **14-25u** on the ground vs cells 5-7u (2-4.4×), verified from
+  the instance matrices; rocks ×2.5 (`Dodecahedron` scale 0.5-1.8 → 1.25-4.5:
+  diameter 2.5-9u, at the scale of the cells).
 
-Nessun impatto su balance/AI: la vegetazione usa `localRng` (flusso indipendente
-dall'RNG di simulazione) e nessuna modifica a config/entities/sim/host → balance
-gate non necessario (come l'upgrade three.js). `check-rain-veg.mjs` (harness
-locale, temp/) aggiornato ai nuovi parametri geometria.
+No impact on balance/AI: the vegetation uses `localRng` (independent stream
+from the simulation RNG) and no changes to config/entities/sim/host → balance
+gate not needed (like the three.js upgrade). `check-rain-veg.mjs` (local harness,
+temp/) updated to the new geometry parameters.
 
-**Verifiche:** smoke 23/23 · nuovo `temp/check-scale.mjs` **5/5** (geometria nuova,
-cap ≥2000 + chiome allineate, altezze al suolo 14-25u dalle matrici, proporzione
-albero mediano ≥2× diametro preda mediano, zero errori JS; screenshot
-`temp/scale-close.png` ravvicinata + `temp/scale-wide.png` ampia: foresta leggibile,
-celle piccole sul suolo) · `check-rain-veg.mjs` 6/6 · `vite build` verde (841 kB).
+**Verifications:** smoke 23/23 · new `temp/check-scale.mjs` **5/5** (new geometry,
+cap ≥2000 + crowns aligned, ground heights 14-25u from the matrices, median tree
+proportion ≥2× median prey diameter, zero JS errors; screenshots
+`temp/scale-close.png` close-up + `temp/scale-wide.png` wide: readable forest,
+small cells on the ground) · `check-rain-veg.mjs` 6/6 · `vite build` green (841 kB).
 
-## Versione build in HUD — timestamp AAAA.MM.GG.HH.mm (FATTO 2026-12-18)
+## Build version in HUD — timestamp YYYY.MM.DD.HH.mm (DONE 2026-12-18)
 
-Richiesta utente: vedere nella UI quale versione si sta usando, formato numerato
-con data e ora (es. `2026.12.18.08.25`).
+User request: see in the UI which version is being used, numeric format
+with date and time (e.g. `2026.12.18.08.25`).
 
-**Implementazione:**
-- `scripts/set-version.mjs` (nuovo): genera `js/version.js` con il timestamp locale
-  `AAAA.MM.GG.HH.mm` dell'avvio build. Il file è TRACCIATO perché GitHub Pages
-  serve i sorgenti su `main` → il live mostra l'ultima versione committata
-  (flusso: build → commit → push).
-- `package.json`: `dev`/`build` timbrano prima del bundling; `build:single` ora fa
-  `npm run build && make-single` (un solo timbro per run single-file).
-- HUD (`index.html` + `js/ui.js`): `#stat-version` nella riga `.sub` sotto il titolo
-  (`v2026.12.18.08.36 · 🌱 #seed`), valorizzata una volta in `wireUI()`; menzione
-  nella guida (overlay `?`). Nessuna classe `m-hide`: visibile anche su mobile.
-- Smoke: nuovo test sul formato `VERSION` (23 → **24** test).
-- Nuovo harness `temp/check-version.mjs`: formato in HUD, coincidenza con
-  `js/version.js` (bundle servito == sorgente buildata), screenshot + zero errori.
+**Implementation:**
+- `scripts/set-version.mjs` (new): generates `js/version.js` with the local
+  timestamp `YYYY.MM.DD.HH.mm` of the build run. The file is TRACKED because GitHub Pages
+  serves the sources on `main` → the live shows the last committed
+  version (flow: build → commit → push).
+- `package.json`: `dev`/`build` stamp before bundling; `build:single` now does
+  `npm run build && make-single` (a single stamp per single-file run).
+- HUD (`index.html` + `js/ui.js`): `#stat-version` in the `.sub` row under the title
+  (`v2026.12.18.08.36 · 🌱 #seed`), set once in `wireUI()`; mention
+  in the guide (overlay `?`). No `m-hide` class: visible on mobile too.
+- Smoke: new test on the `VERSION` format (23 → **24** tests).
+- New harness `temp/check-version.mjs`: format in HUD, match with
+  `js/version.js` (served bundle == built source), screenshot + zero errors.
 
-Nessun impatto su save/balance: solo presentazioni (nessuna modifica a
+No impact on save/balance: presentation only (no changes to
 config/entities/sim/host/persistence).
 
-**Verifiche:** smoke **24/24** · `npm run build:single` verde (841 kB; single 837 kB
-con stamp inlined) · `temp/check-version.mjs` **3/3** (screenshot
+**Verifications:** smoke **24/24** · `npm run build:single` green (841 kB; single 837 kB
+with stamp inlined) · `temp/check-version.mjs` **3/3** (screenshot
 `temp/version-hud.png`: `v2026.12.18.08.36` in HUD).
 
-## Ispezione del terreno — scheda zona (issue #5, FATTO 2026-12-18)
+## Terrain inspection — zone card (issue #5, DONE 2026-12-18)
 
-Click su terreno nudo/acqua → **scheda zona** riusando il DOM di `#cellpanel`:
-quota, classe di altezza, bioma, distanza dai fiumi, cibo locale, crescita
-(stagione × meteo), vegetazione (alberi/massi nel raggio 40u), coordinate.
-Il click su una cella mantiene la priorità (pannello cellula invariato).
-Zero round-trip, zero comandi nuovi, zero bump di save `v`: funziona in solo
-e nel single-file senza server.
+Click on bare terrain/water → **zone card** reusing the DOM of `#cellpanel`:
+elevation, height class, biome, distance from rivers, local food, growth
+(season × weather), vegetation (trees/rocks within 40u radius), coordinates.
+Click on a cell keeps priority (cell panel unchanged).
+Zero round-trips, zero new commands, zero save `v` bumps: works in solo
+and in the single-file without a server.
 
-**Modelli toccati:**
-- `js/inspect.js` (nuovo, headless → smoke-testabile): `zoneInfo(x,z)` con
+**Modules touched:**
+- `js/inspect.js` (new, headless → smoke-testable): `zoneInfo(x,z)` with
   `foodNear`/`foodLabel`/`biomeLabel`/`heightClass`, `INSPECT_FOOD_R=45`
-  (stesso raggio di `spawnFoodOnLand`). Classi di altezza a specchio delle
-  bande di colore di scene.js: sommersa (<WATER_Y), spiaggia (<-0.8), piana
-  (<4), collina (<7), monte (≥7); biomi: arido <0.35, sub-umido <0.65, umido.
-- `js/terrain.js`: aggiunto+esportato `riverDistAt(x,z)` (bilineare su
-  RIVER_DIST, Infinity fuori influenza).
-- `js/entities.js`: `wxFx` esportato (una parola; niente circolare) per il
-  moltiplicatore meteo della crescita.
-- `js/scene.js`: esportati `terrain`/`water`/`ribbonMeshes` (export let:
-  ricostruiti da rebuildRivers) + `vegTrees`/`vegRocks` (array piani x/z,
-  popolati/svuotati in `buildVegetation()`).
+  (same radius as `spawnFoodOnLand`). Height classes mirroring the
+  color bands of scene.js: submerged (<WATER_Y), beach (<-0.8), plain
+  (<4), hill (<7), mountain (≥7); biomes: arid <0.35, sub-humid <0.65, humid.
+- `js/terrain.js`: added+exported `riverDistAt(x,z)` (bilinear on
+  RIVER_DIST, Infinity outside influence).
+- `js/entities.js`: `wxFx` exported (one word; no circularity) for the
+  weather multiplier of growth.
+- `js/scene.js`: exported `terrain`/`water`/`ribbonMeshes` (export let:
+  rebuilt by rebuildRivers) + `vegTrees`/`vegRocks` (flat x/z arrays,
+  filled/emptied in `buildVegetation()`).
 - `js/ui.js`: `panelZone` + `openZonePanel/closeZonePanel/renderZonePanel`
-  riusano `#cellpanel`; `panelCell=null` finché la zona è aperta (il refresh
-  live a 250ms di updateHUD non compete). Pointerup: primo raycast su
-  `worldGroup.children` (cella vince → `openCellPanel`, return), altrimenti
+  reuse `#cellpanel`; `panelCell=null` while the zone is open (the 250ms
+  live refresh of updateHUD doesn't compete). Pointerup: first raycast on
+  `worldGroup.children` (cell wins → `openCellPanel`, return), otherwise
   `[terrain, water, ...ribbonMeshes]` → `openZonePanel(zoneInfo(point))`.
-  ESC/reset/chiusura gestiscono anche la scheda zona.
-- `js/main.js`: `window.__bioma` esteso (predCells/decCells/scavCells/WATER_Y)
-  per gli harness.
-- `index.html`: legenda + hint overlay menzionano il click sul suolo.
-- **Scelta deliberata**: il cibo locale scansiona `foodList` direttamente,
-  NON `gridFood.query` come suggeriva l'issue — in modalità server la griglia
-  locale del cibo è stantia/vuota (`reconcileStatic` spara il cibo senza
-  `destroy()`, `makeFood` produce oggetti plain senza insert in griglia).
-- Modalità ispezione a griglia (colora celle per umidità/quota/cibo): **FATTA**
-  (estensione opzionale della issue, scelta dall'utente — vedi sotto).
+  ESC/reset/close also handle the zone card.
+- `js/main.js`: `window.__bioma` extended (predCells/decCells/scavCells/WATER_Y)
+  for the harnesses.
+- `index.html`: legend + hint overlay mention the click on the ground.
+- **Deliberate choice**: local food scans `foodList` directly,
+  NOT `gridFood.query` as the issue suggested — in server mode the food grid
+  is stale/empty (`reconcileStatic` fires food without `destroy()`,
+  `makeFood` produces plain objects without grid insert).
+- Grid inspection mode (colors cells by humidity/elevation/food): **DONE**
+  (optional extension of the issue, chosen by the user — see below).
 
-**Verifiche:** smoke 24 → **31/31** (sezione 3b: riverDistAt deterministico,
-zoneInfo coerente+deterministico, punti sommersi/emersi, soglie etichette,
-foodNear con cibo finto, moltiplicatore tempesta) · `temp/check-issue5-vis.mjs`
-**28/28** su tre modalità (server/solo/single-file; click reali via proiezione
-camera→screen, terra/mare/cella, zero errori JS; screenshot
-`temp/issue5-{server,solo,single}-{land,water,cell}.png`) · balance gate verde
-(seed 1/7/42) · `npm run build:single` verde. Gotcha harness: in solo mode
-`rx/rz` converge su `x/z` dopo la pausa → il punto di click va riletto da
-`x/z` subito prima del click (server-mode non ha rx/rz).
+**Verifications:** smoke 24 → **31/31** (section 3b: riverDistAt deterministic,
+zoneInfo coherent+deterministic, submerged/emerged points, label thresholds,
+foodNear with fake food, storm multiplier) · `temp/check-issue5-vis.mjs`
+**28/28** on three modes (server/solo/single-file; real clicks via camera→screen
+projection, land/sea/cell, zero JS errors; screenshots
+`temp/issue5-{server,solo,single}-{land,water,cell}.png`) · balance gate green
+(seed 1/7/42) · `npm run build:single` green. Harness gotcha: in solo mode
+`rx/rz` converges to `x/z` after the pause → the click point must be re-read from
+`x/z` right before the click (server-mode has no rx/rz).
 
-## Estensione opzionale issue #5 — modalità griglia d'ispezione (FATTO 2026-12-18)
+## Issue #5 optional extension — inspection grid mode (DONE 2026-12-18)
 
-La parte "giochi a turni" della issue: toggle (pulsante 🗺 / tasto **G**) che
-cicla **off → umidità → quota → cibo → off** e colora le caselle del terreno
-con la scala della modalità attiva. Vista debug dell'ambiente, zero impatto su
+The "turn-based strategy" part of the issue: toggle (🗺 button / **G** key) that
+cycles **off → humidity → elevation → food → off** and colors the terrain cells
+with the scale of the active mode. Debug view of the environment, zero impact on
 sim/balance/save.
 
 **Design:**
-- Griglia 68×68 caselle da 50u su `[-WORLD, +WORLD]` (copre il mondo intero).
-- Scale di colore **pure** in `inspect.js` (testabili headless): quota = le
-  stesse 5 classi della scheda zona con colori della palette del terreno;
-  umidità = 3 stop arido→sub-umido→umido (lerp RGB); cibo = 4 livelli absoluti
-  per casella (0 / <3 / <8 / ≥8 — proporzionali alle soglie foodLabel del raggio
-  45u, che su un'area di casella 50u valgono ~40%).
-- `js/gridinspect.js` (nuovo, browser-only): UN mesh unico con vertex color
-  (1 draw call; 4624 caselle × 9 vertici SUB=2 ≈ risoluzione del terreno),
-  vertici sul terreno + 0.6u di lift, caselle al 90% della cella (i vuoti sono
-  le linee della griglia), `depthWrite:false` + `renderOrder 2` (le colline
-  nascondono le caselle dietro senza self-occlusion). Cibo ricontato da
-  `foodList` ~1.2/s mentre la modalità è attiva (la sim lo fa cambiare);
-  quota/umidità statici per seed → `onTerrainChanged` ricostruisce tutto.
-  Mesh lazy: zero costo finché il toggle non viene acceso.
-- UI: bottone `#btn-grid` (testo = modalità attiva, stato `.active`), legenda
-  `#gridlegend` in basso a sinistra (scala colori della modalità; nascosta su
-  mobile ≤900px come `#legend`), toast al cambio, tasto G nel listener keydown.
-- L'overlay NON entra nei raycast di click (il pick resta cella→terreno/acqua):
-  nessuna regressione dell'ispezione con la griglia accesa (assertato).
+- 68×68 grid of 50u cells on `[-WORLD, +WORLD]` (covers the whole world).
+- **Pure** color scales in `inspect.js` (headless-testable): elevation = the
+  same 5 classes of the zone card with terrain palette colors;
+  humidity = 3 stops arid→sub-humid→humid (RGB lerp); food = 4 absolute levels
+  per cell (0 / <3 / <8 / ≥8 — proportional to the foodLabel thresholds of the
+  45u radius, which on a 50u cell area amount to ~40%).
+- `js/gridinspect.js` (new, browser-only): ONE single mesh with vertex color
+  (1 draw call; 4624 cells × 9 vertices SUB=2 ≈ terrain resolution),
+  vertices on the terrain + 0.6u lift, cells at 90% of the cell (the gaps are
+  the grid lines), `depthWrite:false` + `renderOrder 2` (the hills
+  hide the cells behind without self-occlusion). Food recounted from
+  `foodList` ~1.2/s while the mode is active (the sim makes it change);
+  elevation/humidity static per seed → `onTerrainChanged` rebuilds everything.
+  Lazy mesh: zero cost until the toggle is turned on.
+- UI: `#btn-grid` button (text = active mode, `.active` state), `#gridlegend`
+  legend at bottom left (color scale of the mode; hidden on
+  mobile ≤900px like `#legend`), toast on change, G key in the keydown listener.
+- The overlay does NOT enter the click raycasts (picking stays cell→terrain/water):
+  no regression of inspection with the grid on (asserted).
 
-**Verifiche:** smoke 31 → **36/36** (sezione 3c: copertura griglia, soglie quota
-con colori distinti, stop umidità + clamp, livelli cibo, dispatch puro) ·
-`temp/check-issue5-grid.mjs` **25/25** (server/solo/single-file: ciclo G su
-tutte e tre le modalità, mesh 41616 vertici, legenda+bottone sincronizzati,
-click suolo con griglia accesa → scheda zona invariata, zero errori JS;
-screenshot `temp/issue5-grid-server-grid-{umidita,quota,cibo}.png` — le tre
-scale leggibili in-game) · `check-issue5-vis.mjs` 28/28 ri-verificato dopo le
-modifiche a ui.js · `npm run build:single` verde. Nessun impatto su
-config/entities/sim/host/persistence: balance gate non richiesto (solo view).
+**Verifications:** smoke 31 → **36/36** (section 3c: grid coverage, elevation
+thresholds with distinct colors, humidity stops + clamp, food levels, pure
+dispatch) · `temp/check-issue5-grid.mjs` **25/25** (server/solo/single-file: G cycle on
+all three modes, mesh 41616 vertices, legend+button synchronized,
+ground click with grid on → zone card unchanged, zero JS errors;
+screenshots `temp/issue5-grid-server-grid-{umidita,quota,cibo}.png` — the three
+scales readable in-game) · `check-issue5-vis.mjs` 28/28 re-verified after the
+ui.js changes · `npm run build:single` green. No impact on
+config/entities/sim/host/persistence: balance gate not required (view only).
 
-## Passata di ottimizzazione (FATTO 2026-12-18)
+## Optimization pass (DONE 2026-12-18)
 
-Revisione generale dei percorsi caldi (sim, view, rete, server) dopo la issue #5.
-Cinque interventi, tutti comportamentalmente neutri (balance gate con numeri
-identici ai record precedenti):
+General review of the hot paths (sim, view, network, server) after issue #5.
+Five interventions, all behaviorally neutral (balance gate with numbers
+identical to the previous records):
 
-- **server/index.js — `broadcast()` salta lo snapshot senza client**: con
-  `wss.clients.size === 0` la serializzazione del mondo (~6k entità × 10/s =
-  JSON.stringify + ~6k oggetti tick) era CPU/GC sprecata in headless; ora si
-  drena solo `fxQueue` (gli eventi sono transienti: il primo client riceve lo
-  snapshot completo alla connessione).
-- **entities.js — `wxFx()` senza allocazioni a sereno**: `WX_CALM` congelato e
-  condiviso invece di un oggetto nuovo per chiamata. A cap ~2300 celle × 2
-  chiamate per tick (move + decay) il meteo sereno allocava ~90k oggetti/s
-  (pressione GC pura). Tutti i chiamanti (move/tick/spawnFoodIfNeeded/inspect)
-  sono solo-lettura; il freeze rende impossibile una mutazione accidentale.
-- **ui.js — HUD scrive nel DOM solo al cambio**: `setTxt(id, v)` con cache
-  per-id — updateHUD a 60fps faceva ~20 mutazioni textContent/frame quasi tutte
-  ridondanti (invalidazione stile/layout inutile). `togglePause` incluso
-  (stessa riga → cache coerente).
-- **ui.js — sparkline ridisegnata solo a dati nuovi**: il canvas (clear + ~440
-  segmenti + 2 stroke) era ridisegnato a 60fps pur aggiornando i dati a 1Hz;
-  ora ridisegna al campione nuovo o al cambio di lunghezza (reset mondo →
-  popHistory svuotato → redraw immediato, come prima).
-- **views.js — `glowK` senza `Math.hypot` per cellula**: la curva
-  `clamp((1300-d)/700, 0.12, 1)` vale 1 per d≤600 e 0.12 per d≥1216 → con il
-  confronto sul quadrato (600²/1216²) la maggior parte delle celle (fuori
-  banda, il caso tipico a zoom medio/lontano) evita il sqrt; `Math.hypot` gira
-  ~2300 volte per frame nel loop celle.
-- **ui.js — `updateFollow` senza allocazioni per frame**: vettori riusati
-  (`_folT`/`_folWant`/`_folDefOff`) invece di `new Vector3` + `clone()` a 60fps
-  in modalità follow.
-- **sim.js — rimosso `weatherFx()` dead**: esportato ma mai chiamato (grep
-  repo: solo la definizione + un commento); `wxFx` di entities.js è l'unico
-  punto d'accesso agli effetti meteo del modello.
+- **server/index.js — `broadcast()` skips the snapshot without clients**: with
+  `wss.clients.size === 0` the world serialization (~6k entities × 10/s =
+  JSON.stringify + ~6k tick objects) was wasted CPU/GC in headless; now only
+  `fxQueue` is drained (the events are transient: the first client receives the
+  full snapshot on connection).
+- **entities.js — `wxFx()` without allocations in clear weather**: `WX_CALM` frozen and
+  shared instead of a new object per call. At cap ~2300 cells × 2
+  calls per tick (move + decay) clear weather allocated ~90k objects/s
+  (pure GC pressure). All callers (move/tick/spawnFoodIfNeeded/inspect)
+  are read-only; the freeze makes accidental mutation impossible.
+- **ui.js — HUD writes to the DOM only on change**: `setTxt(id, v)` with
+  per-id cache — updateHUD at 60fps made ~20 textContent mutations/frame almost all
+  redundant (useless style/layout invalidation). `togglePause` included
+  (same row → coherent cache).
+- **ui.js — sparkline redrawn only on new data**: the canvas (clear + ~440
+  segments + 2 strokes) was redrawn at 60fps while updating data at 1Hz;
+  now it redraws on a new sample or on length change (world reset →
+  popHistory emptied → immediate redraw, as before).
+- **views.js — `glowK` without `Math.hypot` per cell**: the curve
+  `clamp((1300-d)/700, 0.12, 1)` equals 1 for d≤600 and 0.12 for d≥1216 → with
+  the comparison on the square (600²/1216²) most cells (out of
+  band, the typical case at medium/far zoom) avoid the sqrt; `Math.hypot` runs
+  ~2300 times per frame in the cell loop.
+- **ui.js — `updateFollow` without per-frame allocations**: reused vectors
+  (`_folT`/`_folWant`/`_folDefOff`) instead of `new Vector3` + `clone()` at 60fps
+  in follow mode.
+- **sim.js — removed dead `weatherFx()`**: exported but never called (repo
+  grep: only the definition + a comment); `wxFx` in entities.js is the only
+  access point to the model's weather effects.
 
-Già ottimizzato e NON toccato (revisione): griglie spaziali per le query di
-prossimità (entities/sim), heightmap+umidità+distanza-fiumi precalcolate con
-loop fiumi invertito (terrain), instancing completo di cellule/cibo/spike con
-pool flash e LOD temporale (views), TAA-lite gated (taa), vegetazione instanced
-con localRng (scene), reconcile snapshot per-id (net).
+Already optimized and NOT touched (review): spatial grids for proximity
+queries (entities/sim), heightmap+humidity+river-distance precomputed with
+inverted river loop (terrain), full instancing of cells/food/spikes with
+flash pool and temporal LOD (views), gated TAA-lite (taa), instanced vegetation
+with localRng (scene), per-id snapshot reconcile (net).
 
-**Verifiche:** smoke **36/36** · balance gate verde con numeri IDENTICI ai
-record precedenti (seed 1/7/42 — prova che `WX_CALM` è neutro) ·
-`temp/check-issue5-vis.mjs` **28/28** su server/solo/single-file (zero errori
-JS) · `npm run build:single` verde · test server idle 4s senza client (la
-guardia su broadcast ticka e drena fx senza errori).
-## Resistenza alle malattie — tratto ereditabile res (issue #6, FATTO 2026-12-18)
+**Verifications:** smoke **36/36** · balance gate green with numbers IDENTICAL
+to the previous records (seed 1/7/42 — proof that `WX_CALM` is neutral) ·
+`temp/check-issue5-vis.mjs` **28/28** on server/solo/single-file (zero JS
+errors) · `npm run build:single` green · idle server test 4s without clients
+(the guard on broadcast ticks and drains fx without errors).
+## Disease resistance — heritable res trait (issue #6, DONE 2026-12-18)
 
-Ogni cellula porta un tratto **resistenza** `res` ∈ [0, 0.9] (`CFG.clamp.res`),
-ereditato con mutazione ±10% alla divisione, alla nascita leggera in
-[resMin 0.05, resMax 0.2]. Doppio effetto benefico + costo certo:
+Every cell carries a **resistance** trait `res` ∈ [0, 0.9] (`CFG.clamp.res`),
+inherited with ±10% mutation at division, at birth lightly in
+[resMin 0.05, resMax 0.2]. Double beneficial effect + certain cost:
 
-1. **rischio**: infettare un vicino sano vale `infectChance × (1 − res)`
-   (`infectChanceFor`, entities.js — contagio cellula-a-cellula);
-2. **sintomi**: da infetti il decay-extra è ridotto:
+1. **risk**: infecting a healthy neighbor is worth `infectChance × (1 − res)`
+   (`infectChanceFor`, entities.js — cell-to-cell contagion);
+2. **symptoms**: when infected the extra decay is reduced:
    `decayMulEff = 1 + (decayMul − 1) × (1 − res·resSymptom)`;
-3. **costo metabolico**: decay × (1 + res·resCost), sempre.
+3. **metabolic cost**: decay × (1 + res·resCost), always.
 
-L'epicentro del focolaio (`startOutbreak`, sim.js) colpisce i più fragili:
-candidati entro seedRadius ordinati per res crescente (deterministico, zero RNG
-consumato: il flusso di contagio non cambia).
+The outbreak epicenter (`startOutbreak`, sim.js) hits the most fragile:
+candidates within seedRadius ordered by ascending res (deterministic, zero RNG
+consumed: the contagion flow doesn't change).
 
-**Perché resSymptom (scoperta in misura):** la prima versione aveva solo il
-rischio (1) + il costo (3). Misurato (`temp/check-res.mjs`, A/B senza/con
-focolai): i focolai saturano (~94% delle prede infette al picco) e (1) da solo
-non basta — il costo certo selezionava CONTRO res (nessuna divergenza A/B sui
-seed 1/42). Aggiunto il sollievo sintomi (2) — "resistenza non è immunità": il
-resistente sopporta meno male l'infezione e la finisce con più energia (più
-probabilità di guarire). Tuning conservatorio: resCost 0.3→0.2,
-resSymptom 0.6→0.8. Risultato A/B (seed 1/7/42, focolaio ogni 120s vs ambiente
-calmo): calmo il costo prevale — p50 res scende (seed 1: 0.124 → 0.071 in 840s,
-Δp50 −0.053); in epidemia la selezione la premia — Δp50 +0.019/+0.018/+0.697
-sui tre seed, con seed 42 "evolutionary rescue" (p50 0.151 → 0.835 sotto
-pressione persistente).
+**Why resSymptom (discovered in measurement):** the first version had only
+the risk (1) + the cost (3). Measured (`temp/check-res.mjs`, A/B without/with
+outbreaks): the outbreaks saturate (~94% of prey infected at peak) and (1) alone
+isn't enough — the certain cost selected AGAINST res (no A/B divergence on
+seed 1/42). Added the symptom relief (2) — "resistance is not immunity": the
+resistant suffers the infection less and finishes it with more energy (more
+chance to recover). Conservative tuning: resCost 0.3→0.2,
+resSymptom 0.6→0.8. A/B result (seed 1/7/42, outbreak every 120s vs calm
+environment): in calm the cost prevails — p50 res drops (seed 1: 0.124 → 0.071 in 840s,
+Δp50 −0.053); in epidemic selection rewards it — Δp50 +0.019/+0.018/+0.697
+on the three seeds, with seed 42 "evolutionary rescue" (p50 0.151 → 0.835 under
+persistent pressure).
 
-**Compat save:** nessun bump di versione (v3) — `t` è serializzato per intero e
-il costruttore normalizza res mancante/non finita a 0 (default field-level,
-niente codice in persistence/net/server).
+**Save compat:** no version bump (v3) — `t` is serialized whole and
+the constructor normalizes missing/non-finite res to 0 (field-level default,
+no code in persistence/net/server).
 
-**UI:** riga 🛡 resistenza nel pannello cellula (valore + × rischio/vicino),
-🛡 nelle medie HUD (`⌀ prede`, `⌀ pred · dec`), testo nella guida.
+**UI:** 🛡 resistance row in the cell panel (value + × risk/neighbor),
+🛡 in the HUD averages (`⌀ prede`, `⌀ pred · dec`), text in the guide.
 
-**Verifiche:** smoke 36 → **43/43** (sezione 4b: default nascita, compat save +
-clamp difensivo, formula `infectChanceFor`, ratio decay esatto del costo
-metabolico, ratio dei sintomi, eredità+clamp alla divisione) + round-trip di
-persistenza del tratto · **balance gate verde su 6 seed** (1 5 7 42 99 256) ·
-`temp/check-res.mjs` A/B come sopra.
+**Verifications:** smoke 36 → **43/43** (section 4b: birth default, save compat +
+defensive clamp, `infectChanceFor` formula, exact decay ratio of the metabolic
+cost, symptom ratio, inheritance+clamp at division) + trait persistence
+round-trip · **balance gate green on 6 seeds** (1 5 7 42 99 256) ·
+`temp/check-res.mjs` A/B as above.
 
-## Dashboard evolativa — distribuzioni dei tratti nel tempo (issue #7, FATTO 2026-12-18)
+## Evolutionary dashboard — trait distributions over time (issue #7, DONE 2026-12-18)
 
-Modulo PURO `js/evolve.js` (importa solo `config.js`: nessuna dipendenza
-circolare, testabile headless nello smoke) + campionamento 1 Hz nel loop
-client (`main.js`): funziona in entrambe le modalità — in server mode i proxy
-cella portano già `t` dagli snapshot e i tratti non mutano durante la vita
-della cellula.
+PURE module `js/evolve.js` (imports only `config.js`: no circular
+dependency, headless-testable in smoke) + 1 Hz sampling in the client
+loop (`main.js`): works in both modes — in server mode the cell proxies
+already carry `t` from snapshots and traits don't mutate during the
+cell's life.
 
-**Il pannello** (pulsante 📈 o tasto `E`; ESC/✕ chiudono): 4 specie × 5
-tratti (velocità/dimensione/senso/efficienza/resistenza) a tab; banda
-p25–p75 + linea p50 su **asse fisso** (= clamp di mutazione — `traitRange`
-specchia `CFG.clamp` e restituisce copie) → grafici confrontabili nel tempo
-e tra run; istogramma della popolazione attuale (24 bin, valori fuori range
-trattenuti ai bin estremi); n / p25·p50·p75 / media e trend di selezione
-Δp50 con freccia ↑/↓/→ (soglia relativa al range: ±0,5%). Ridisegno live
-~4/s finché aperto (stesso linguaggio del pannello cellula).
+**The panel** (📈 button or `E` key; ESC/✕ close): 4 species × 5
+traits (speed/size/sense/efficiency/resistance) as tabs; p25–p75 band
++ p50 line on **fixed axes** (= mutation clamp — `traitRange`
+mirrors `CFG.clamp` and returns copies) → charts comparable over time
+and across runs; histogram of the current population (24 bins, out-of-range
+values held at the extreme bins); n / p25·p50·p75 / mean and selection trend
+Δp50 with ↑/↓/→ arrow (threshold relative to the range: ±0.5%). Live redraw
+~4/s while open (same language as the cell panel).
 
-**Storico effimero:** ring buffer di max 240 campioni (~4 min), NON
-persistito. `trackSample` azzera al cambio di mondo (seed diverso o tempo sim
-che torna indietro → ↺ Reset); `resetSim()` chiama `resetEvolution()`.
-Quantili R-7 (interpolazione lineare), ordinamento una volta per campione.
+**Ephemeral history:** ring buffer of max 240 samples (~4 min), NOT
+persisted. `trackSample` resets on world change (different seed or sim time
+going back → ↺ Reset); `resetSim()` calls `resetEvolution()`.
+R-7 quantiles (linear interpolation), sorting once per sample.
 
-**Bug trovato col check visivo (solo server mode):** il primo campione (~1 s)
-può arrivare prima del primo snapshot WS (array vuoti → statistiche null) e
-`traitTrend` leggeva `list[0]` → trend assente fino a ~4 min (durata del
-ring). Fix: il trend salta le voci null e usa il primo/ultimo campione CON
-dati (restituisce anche `t0`/`t1`, con cui la UI etichetta la finestra
-reale). Le voci null restano per design (estinzioni = buca nel grafico, non
+**Bug found with the visual check (server mode only):** the first sample (~1 s)
+can arrive before the first WS snapshot (empty arrays → null statistics) and
+`traitTrend` read `list[0]` → trend absent for up to ~4 min (duration of the
+ring). Fix: the trend skips null entries and uses the first/last sample WITH
+data (it also returns `t0`/`t1`, with which the UI labels the real
+window). Null entries stay by design (extinctions = gap in the chart, not
 crash).
 
-**Nessuna modifica ecologica:** nessun numero in CFG toccato, nessun bump di
-save (v3) — lo storico è effimero e client-side.
+**No ecological changes:** no number in CFG touched, no save
+bump (v3) — the history is ephemeral and client-side.
 
-**Verifiche:** smoke 43 → **51/51** (sezione 4c: quantile R-7, histogram
-somma/clamp/range degenere, traitStats, sampleEvolution 4×5, trackSample
-ring + reset, resetEvolution, traitTrend saltando i null, traitRange copie
-di CFG.clamp) · `temp/check-evolve.mjs` **27/27** su server e solo (apertura
-E/pulsante, sync `.active`, storico ≥2 campioni, pixel dipinti, righe info +
-trend, tab specie/tratto, ESC/✕, zero errori JS, screenshot) · `npm run
-build` + `build:single` verdi · balance gate re-run **6 seed** (1 5 7 42 99
-256) verde su `sim.js` (l'unico file di modello toccato è il hook
-`resetEvolution()` in `resetSim()`: prede min 509–904 su 840s, mai < 10).
+**Verifications:** smoke 43 → **51/51** (section 4c: R-7 quantile, histogram
+sum/clamp/degenerate range, traitStats, sampleEvolution 4×5, trackSample
+ring + reset, resetEvolution, traitTrend skipping nulls, traitRange copies
+of CFG.clamp) · `temp/check-evolve.mjs` **27/27** on server and solo (opening
+E/button, `.active` sync, history ≥2 samples, painted pixels, info rows +
+trend, species/trait tabs, ESC/✕, zero JS errors, screenshot) · `npm run
+build` + `build:single` green · balance gate re-run **6 seeds** (1 5 7 42 99
+256) green on `sim.js` (the only model file touched is the hook
+`resetEvolution()` in `resetSim()`: prey min 509–904 over 840s, never < 10).
 
-## UX mobile — modale guida scrollabile + foglia comandi ☰ (FATTO 2026-12-18)
+## Mobile UX — scrollable help modal + commands sheet ☰ (DONE 2026-12-18)
 
-Due difetti riscontrati testando su mobile, sistemati insieme:
+Two defects found while testing on mobile, fixed together:
 
-1. **Modale guida** (`#overlay`): era un flex **row** senza `flex-direction`
-   e senza overflow — i figli (titolo, griglia, tip, ✕) stavano in riga e con
-   `body overflow:hidden` il contenuto più alto del viewport veniva tagliato
-   e irraggiungibile. Su mobile (griglia 1 col) il contenuto era 2050px su un
-   viewport 844px e la griglia schiacciata a 116px. Fix: wrapper
-   `#overlay-inner` con `margin:auto` (centrato quando c'è spazio, collassa a
-   0 quando trabocca → nessun taglio irraggiungibile), overlay scrollabile
-   (`overflow-y:auto` + `overscroll-behavior:contain`), regole compatte
-   ≤700px, tap sul backdrop per chiudere (su mobile non c'è ESC). Risultato:
-   1111px di contenuto tutti scorrevoli, griglia 370px, ✕ raggiungibile.
+1. **Help modal** (`#overlay`): it was a flex **row** without `flex-direction`
+   and without overflow — the children (title, grid, tip, ✕) were on one row and with
+   `body overflow:hidden` the content taller than the viewport was cut off
+   and unreachable. On mobile (1-col grid) the content was 2050px on an
+   844px viewport and the grid squashed to 116px. Fix: `#overlay-inner`
+   wrapper with `margin:auto` (centered when there's space, collapses to
+   0 when it overflows → no unreachable cut), scrollable
+   overlay (`overflow-y:auto` + `overscroll-behavior:contain`), compact rules
+   ≤700px, tap on the backdrop to close (on mobile there's no ESC). Result:
+   1111px of content all scrollable, grid 370px, ✕ reachable.
 
-2. **Barra comandi**: la singola riga scorrevole (swipe) della rifinitura
-   precedente nascondeva ~metà dei 18 controlli senza affordance. Sostituita
-   da una **foglia**: pill `☰ Comandi` (solo mobile), tap → `#controls` come
-   griglia 2 colonne con etichette (slider + preset a piena larghezza), target
-   tattili ≥33px, max 62vh con scroll interno; si chiude ri-toccando ☰, con
-   ESC o dopo il tap su un'azione (è un menu, non una toolbar — il drag dello
-   slider non la chiude). Desktop invariato (`#btn-menu` nascosta, la barra
-   wrappa come prima).
+2. **Commands bar**: the single scrollable (swipe) row of the previous
+   polish hid ~half of the 18 controls without affordance. Replaced
+   by a **sheet**: pill `☰ Comandi` (mobile only), tap → `#controls` as a
+   2-column grid with labels (sliders + presets full width), touch
+   targets ≥33px, max 62vh with internal scroll; it closes by re-tapping ☰, with
+   ESC or after tapping an action (it's a menu, not a toolbar — dragging the
+   slider doesn't close it). Desktop unchanged (`#btn-menu` hidden, the bar
+   wraps as before).
 
-**Verifiche:** `temp/check-help.mjs` **13/13** (desktop+mobile: niente
-overflow orizzontale, scroll reale, ✕ raggiungibile, backdrop chiude) ·
-`temp/check-menu.mjs` **15/15** (apertura/chiusura, griglia 2 col, target,
-auto-chiusura azione/preset/ESC, desktop invariato) · smoke 51/51 · build +
-build:single verdi. Screenshot: `temp/help-*.png`, `temp/menu-mobile-*.png`.
+**Verifications:** `temp/check-help.mjs` **13/13** (desktop+mobile: no
+horizontal overflow, real scroll, ✕ reachable, backdrop closes) ·
+`temp/check-menu.mjs` **15/15** (open/close, 2-col grid, targets,
+auto-close action/preset/ESC, desktop unchanged) · smoke 51/51 · build +
+build:single green. Screenshots: `temp/help-*.png`, `temp/menu-mobile-*.png`.
 
-## Paesaggio dettagliato — sottobosco, argini, affioramenti (issue #4, FATTO 2026-12-19)
+## Detailed landscape — undergrowth, banks, outcrops (issue #4, DONE 2026-12-19)
 
-Prima solo pini + massi (e i massi **non comparivano mai**: soglia
-`h >= 2.5` irraggiungibile — isola alta ~1.2–1.6u → count 0 su ogni seed,
-verificato in `temp/veg-rocks-check.mjs`). Ora il paesaggio ha nove
-categorie con soglie ecologiche sensate.
+Before only pines + rocks (and the rocks **never appeared**: threshold
+`h >= 2.5` unreachable — island max ~1.2–1.6u → count 0 on every seed,
+verified in `temp/veg-rocks-check.mjs`). Now the landscape has nine
+categories with sensible ecological thresholds.
 
-- **`js/veg.js`** (nuovo, headless puro): `planVegetation()` piazza in modo
-  deterministico (stesso seed = stesso paesaggio) pini (flusso RNG **byte-
-  identico** al vecchio scene.js — i mondi salvati tengono gli stessi alberi),
-  massi (soglia nuova `h >= 0.62`), cespugli, erba, fiori (palette
-  `FLOWER_COLORS`, colore per-istanza), ceppi, affioramenti, canne e salici.
-  Usa `localRng` (mai il flusso RNG di simulazione — test lo verifica) e le
-  cap `VEG_CAPS`. Costo ~124–202ms, solo a load/cambio seed.
-- **Soglie**: erba da `WATER_Y + 0.15` copre la fascia costiera piatta (~12%
-  dell'area, prima nuda); bosco/massi/affioramenti fuori dal fiume; canne e
-  salici **agganciati alle polilinee dei fiumi** (`riverDistAt` è finito solo
-  entro ~9u dal centro — i fiumi sono corti, 50–120u: canne ~130–260 e salici
-  ~11–46 per seed è atteso, non un bug); ceppi derivati dai pini (ogni 10°,
-  jitter 5–13u) senza secondo rejection loop.
-- **`js/scene.js`**: mesh instanziate per tutte le categorie (fiori con
-  `setColorAt`), `buildVegetation()` consuma il piano, tinte stagionali in
-  `applySeasons()` (chiome/cespugli/salici da `SEASONS.leaf`, erba da
-  `SEASONS.grass`, canne/fiori da tint dedicati).
-- **UI**: riga «sottobosco» nella scheda zona (🌳 cespugli · 🌾 erba · 🌷
-  fiori · 🎋 canne entro 40u), valori in colonna per stare nei 218px del
-  pannello.
+- **`js/veg.js`** (new, pure headless): `planVegetation()` places
+  deterministically (same seed = same landscape) pines (RNG stream
+  **byte-identical** to the old scene.js — saved worlds keep the same trees),
+  rocks (new threshold `h >= 0.62`), shrubs, grass, flowers (palette
+  `FLOWER_COLORS`, per-instance color), stumps, outcrops, reeds and willows.
+  Uses `localRng` (never the simulation RNG stream — a test verifies it) and the
+  `VEG_CAPS` caps. Cost ~124–202ms, only on load/seed change.
+- **Thresholds**: grass from `WATER_Y + 0.15` covers the flat coastal
+  band (~12% of the area, bare before); forest/rocks/outcrops away from the
+  river; reeds and willows **attached to the river polylines**
+  (`riverDistAt` is finite only within ~9u from the center — the rivers are
+  short, 50–120u: ~130–260 reeds and ~11–46 willows per seed is expected,
+  not a bug); stumps derived from the pines (every 10°,
+  jitter 5–13u) without a second rejection loop.
+- **`js/scene.js`**: instanced meshes for all categories (flowers with
+  `setColorAt`), `buildVegetation()` consumes the plan, seasonal tints in
+  `applySeasons()` (crowns/shrubs/willows from `SEASONS.leaf`, grass from
+  `SEASONS.grass`, reeds/flowers from dedicated tints).
+- **UI**: «undergrowth» row in the zone card (🌳 shrubs · 🌾 grass · 🌷
+  flowers · 🎋 reeds within 40u), values in a column to fit the panel's 218px.
 
-Nessuna modifica a sim/config → **balance gate non necessario** (il test 4d
-verifica che il flusso RNG della simulazione resti intatto).
+No changes to sim/config → **balance gate not needed** (test 4d
+verifies that the simulation RNG stream stays intact).
 
-**Verifiche:** smoke **59/59** (sezione 4d: determinismo, RNG intatto, cap,
-categorie popolate + regressione massi, nulla sott'acqua, canne/salici
-agganciati al fiume, ceppi vicino ai pini madre, diversità per seed) ·
-`temp/check-veg.mjs` **27/27** su server e solo (conteggi InstancedMesh via
-traversal, scheda zona con sottobosco, zero errori JS) · `npm run build` verde
-· screenshot `temp/veg-overview.png`, `temp/veg-river*.png`, `temp/veg-zone.png`.
+**Verifications:** smoke **59/59** (section 4d: determinism, RNG intact, caps,
+populated categories + rock regression, nothing underwater, reeds/willows
+attached to the river, stumps near the mother pines, per-seed diversity) ·
+`temp/check-veg.mjs` **27/27** on server and solo (InstancedMesh counts via
+traversal, zone card with undergrowth, zero JS errors) · `npm run build` green
+· screenshots `temp/veg-overview.png`, `temp/veg-river*.png`, `temp/veg-zone.png`.
 
-## Cronaca del bioma — registro eventi + record (FATTO 2026-12-19)
+## Biome chronicle — event log + records (DONE 2026-12-19)
 
-Il mondo racconta sé stesso: eventi degni di nota finiscono in un registro
-consultabile, invece di vivere solo nei contatori HUD.
+The world tells itself: notable events end up in a consultable
+log, instead of living only in the HUD counters.
 
-- **`js/chronicle.js`** (nuovo, headless puro): ring effimero (`CHRON_CAP` 80,
-  id monotoni, `version` per il dirty tracking) con `chronLog/chronAll/
-  chronReplace/chronReset` + watch delle specie (transizioni >0↔0:
-  estinzione major, ritorno). Log da `sim.js`: inizio/fine di ogni evento
-  meteo, fuoco (major), epidemia (major), cambio di stagione, watch specie;
-  `resetSim()` azzera l'anello e registra «Nuovo mondo — seed #N».
-- **Trasporto in modalità rete**: il server allega l'anello allo snapshot
-  **solo quando cambia** (version ≠ sentVer; ~5KB al cambio, non a 10Hz) o
-  al primo client connesso (`snapshot(true)`); il client lo adotta con
-  `chronReplace` in `net.js applySnapshot`. Il primo payload di rete è
-  *storia* per la UI (nessun toast a raffica); i payload successivi sono live.
-- **UI**: pannello 📜 in basso a sinistra (pulsante o tasto **C**, ESC chiude):
-  record cumulativi in testa (⛈ tempeste · 🔥 fuochi · 🧬 generazioni · 🧪
-  mutazioni) + lista dall'ultimo evento sopra, con timestamp di gioco
-  (stesso clock dell'HUD). Toast dedicati (`#chrontoasts`, pila max 3) per gli
-  eventi major — il `#toast` esistente è a vocazione singola (save/load).
-- **Effimero per scelta**: l'anello non entra in `serialize()` → il save resta
-  v3, nessun bump di versione (compat di default: campo assente = registro vuoto).
+- **`js/chronicle.js`** (new, pure headless): ephemeral ring (`CHRON_CAP` 80,
+  monotonic ids, `version` for dirty tracking) with `chronLog/chronAll/
+  chronReplace/chronReset` + species watch (transitions >0↔0:
+  major extinction, return). Log from `sim.js`: start/end of every weather
+  event, fire (major), epidemic (major), season change, species watch;
+  `resetSim()` resets the ring and logs «Nuovo mondo — seed #N».
+- **Transport in network mode**: the server attaches the ring to the snapshot
+  **only when it changes** (version ≠ sentVer; ~5KB on change, not at 10Hz) or
+  to the first connected client (`snapshot(true)`); the client adopts it with
+  `chronReplace` in `net.js applySnapshot`. The first network payload is
+  *history* for the UI (no toast barrage); subsequent payloads are live.
+- **UI**: 📜 panel at bottom left (button or **C** key, ESC closes):
+  cumulative records on top (⛈ storms · 🔥 fires · 🧬 generations · 🧪
+  mutations) + list from the latest event above, with game
+  timestamps (same clock as the HUD). Dedicated toasts (`#chrontoasts`, stack
+  max 3) for major events — the existing `#toast` is single-purpose (save/load).
+- **Ephemeral by choice**: the ring doesn't enter `serialize()` → the save stays
+  v3, no version bump (default compat: missing field = empty log).
 
-**Verifiche:** smoke **67/67** (sezione 4e: id monotoni/major, ring cap +
-copia, replace di rete, watch specie senza doppioni, meteo/fuoco/stagioni in
-sim, reset) · `temp/check-chronicle.mjs` **14/14** su server e solo (pannello,
-trasporto snapshot, toast major, record, C/ESC) · `npm run build` verde ·
-screenshot `temp/chron-panel.png`, `temp/chron-toast.png`.
+**Verifications:** smoke **67/67** (section 4e: monotonic ids/major, ring cap +
+copy, network replace, species watch without duplicates, weather/fire/seasons
+in sim, reset) · `temp/check-chronicle.mjs` **14/14** on server and solo (panel,
+snapshot transport, major toasts, records, C/ESC) · `npm run build` green ·
+screenshots `temp/chron-panel.png`, `temp/chron-toast.png`.
 
-## Meteo programmato — telegraph/previsione (FATTO 2026-12-19)
+## Scheduled weather — telegraph/forecast (DONE 2026-12-19)
 
-Il meteo smette di essere un sorteggio per tick: il prossimo evento è in
-calendario, e il mondo lo preannuncia (HUD + cielo + cronaca).
+Weather stops being a per-tick draw: the next event is on
+the calendar, and the world announces it (HUD + sky + chronicle).
 
-- **Modello (`js/sim.js` + `js/config.js`)**: la Bernoulli per tick
-  (`CFG.weather.chance` 0.024/s) è eliminata. Da sereni `scheduleWeather()`
-  estrae `gap ∈ [gapMin 20, gapMax 65]` (media 42.5s ≈ la vecchia media) e il
-  **tipo subito** (pesi di stagione): `ST.wxNext = { at, type, soon }`.
-  `updateWeather()` fa partire l'evento all'istante in calendario (col tipo
-  programmato) e riprogramma a fine evento; `startStorm()` (anche manuale,
-  tasto S/⛈) consuma
-  il calendario — niente doppio evento. `resetSim()` programma il primo
-  evento; mondo/save **senza** calendario → riprogrammazione pigra al tick
-  (compat di default: nessun bump di versione del save, resta v3).
-- **Trasporto/persistenza**: `wxNext` viaggia nello snapshot del server, nel
-  save disco (`serialize`/`loadDisk`) e in localStorage (`persistence.js`),
-  con default di campo assente = null (server vecchio/save vecchio -> nessun
-  calendario, si riprogramma). `soon` (flag preannunzio) è persistito: niente
-  voce 🌘 duplicata dopo un load dentro la finestra.
-- **HUD**: riga Meteo con countdown — «⛈ in arrivo ~24s» (emoji del tipo +
-  secondi di simulazione alla scadenza); durante l'evento torna al nome attivo.
-- **Telegraph visivo (`js/scene.js`)**: `wxTelegraph()` = ramp 0..1 negli
-  ultimi `CFG.weather.telegraph` 12s: il cielo/foschia prendono il colore del
-  meteo in arrivo (stessa palette `WX_SKY` dell'evento attivo, intensità
-  0.28) e il sole si attenua del 25%. Solo visivo: il modello resta invariato.
-- **Cronaca**: `chronWeatherSoon()` — voce 🌘 «Il cielo si scurisce: tempesta in
-  arrivo» (per tipo), una volta per evento (flag `soon`), non major (annuncio,
-  non toast).
+- **Model (`js/sim.js` + `js/config.js`)**: the per-tick Bernoulli
+  (`CFG.weather.chance` 0.024/s) is eliminated. From clear
+  `scheduleWeather()` extracts `gap ∈ [gapMin 20, gapMax 65]` (mean 42.5s ≈ the old mean) and the
+  **type right away** (season weights): `ST.wxNext = { at, type, soon }`.
+  `updateWeather()` starts the event at the calendar instant (with the
+  scheduled type) and reschedules at event end; `startStorm()` (also manual,
+  key S/⛈) consumes
+  the calendar — no double event. `resetSim()` schedules the first
+  event; world/save **without** calendar → lazy rescheduling at the tick
+  (default compat: no save version bump, stays v3).
+- **Transport/persistence**: `wxNext` travels in the server snapshot, in the
+  disk save (`serialize`/`loadDisk`) and in localStorage (`persistence.js`),
+  with default for missing field = null (old server/old save -> no
+  calendar, it reschedules). `soon` (announce flag) is persisted: no
+  duplicate 🌘 entry after a load inside the window.
+- **HUD**: Weather row with countdown — «⛈ in arrivo ~24s» (type emoji +
+  simulation seconds to expiry); during the event it returns to the active name.
+- **Visual telegraph (`js/scene.js`)**: `wxTelegraph()` = ramp 0..1 in the
+  last `CFG.weather.telegraph` 12s: the sky/fog take the color of the
+  incoming weather (same `WX_SKY` palette as the active event, intensity
+  0.28) and the sun dims by 25%. Visual only: the model stays unchanged.
+- **Chronicle**: `chronWeatherSoon()` — 🌘 entry «Il cielo si scurisce: tempesta in
+  arrivo» (per type), once per event (`soon` flag), not major (announcement,
+  not toast).
 
-**Verifiche:** smoke **74/74** (sezione 4f: calendario estratto a fine evento,
-evento all'ora giusta, preannunzio una volta sola, tempesta manuale consuma il
-calendario, riprogrammazione pigra, determinismo per seed, round-trip
-persistenza + save vecchio) · gate balance **OK su 1 5 7 42 99 256** (il
-cambio tocca il modello: intervalli meteo stessa media, varianza menor) ·
-`temp/check-weather.mjs` **16/16** su server e solo (countdown HUD, finestra
-telegraph, voce 🌘, evento col tipo in calendario, riprogrammazione) ·
-`npm run build` verde · screenshot `temp/wx-telegraph.png`.
+**Verifications:** smoke **74/74** (section 4f: calendar extracted at event end,
+event at the right time, announce once only, manual storm consumes the
+calendar, lazy rescheduling, per-seed determinism, round-trip
+persistence + old save) · balance gate **OK on 1 5 7 42 99 256** (the
+change touches the model: weather intervals same mean, lower variance) ·
+`temp/check-weather.mjs` **16/16** on server and solo (HUD countdown, telegraph
+window, 🌘 entry, event with the calendar type, rescheduling) ·
+`npm run build` green · screenshot `temp/wx-telegraph.png`.
 
-## Prede in branco — flocking + predazione ai margini (FATTO 2026-12-19)
+## Herd prey — flocking + predation at the margins (DONE 2026-12-19)
 
-Le prede non vagano più isolate: si raggruppano (coesione/allineamento/
-separazione) e i predatori "pagano" per cenare al centro del branco — il
-raggrupparsi diventa un vantaggio di sopravvivenza **emergente** (selezione,
-non script).
+Prey no longer wander isolated: they group up (cohesion/alignment/
+separation) and predators "pay" for dining at the center of the herd —
+grouping becomes an **emergent** survival advantage (selection,
+not script).
 
-- **`js/config.js`** (`CFG.herd`): pesi steering `wCoh 0.5 / wAli 0.4 / wSep 2.0`
-  (stessa scala di cibo/fuga), `sepR 14` (spazio personale), `scatter 0.25`
-  (in panic i pesi del branco collassano al 25%: il gruppo si **disperde** —
-  il branco non è salvezza certa, diluisce il rischio), `predExpose 2.0`
-  (unità di distanza di costo per vizino nel branco).
-- **`js/entities.js`**: `move()` delle prede riusa la **stessa query spaziale
-  del crowding** (r = `CFG.crowd.r` 60): una sola query per preda e per tick,
-  dal vicinato derivano `this.nbr` (vizini + sé) e le tre forze (coesione verso
-  il centro locale, allineamento verso la heading media, separazione 1/d dentro
-  `sepR`). `tick()` riusa `nbr` per il crowding (prima lo contava da sé);
-  `pickPredTarget()` (nuovo, esportato) dà ai predatori score
-  `d + nbr × predExpose` → il centro denso è costoso, si prendono
-  **ritardatari e margini**.
-- **Nessuno stato persistito nuovo**: `nbr` è derivato e ricalcolato a ogni
-  tick (save v3 invariato, nessun bump).
+- **`js/config.js`** (`CFG.herd`): steering weights `wCoh 0.5 / wAli 0.4 / wSep 2.0`
+  (same scale as food/flee), `sepR 14` (personal space), `scatter 0.25`
+  (in panic the herd weights collapse to 25%: the group **disperses** —
+  the herd is not certain salvation, it dilutes the risk), `predExpose 2.0`
+  (distance-cost units per visible neighbor in the herd).
+- **`js/entities.js`**: prey `move()` reuses the **same spatial query
+  as crowding** (r = `CFG.crowd.r` 60): one single query per prey per tick,
+  from the neighborhood derive `this.nbr` (neighbors + itself) and the three forces (cohesion toward
+  the local center, alignment toward the average heading, separation 1/d inside
+  `sepR`). `tick()` reuses `nbr` for crowding (before it counted it by itself);
+  `pickPredTarget()` (new, exported) gives predators score
+  `d + nbr × predExpose` → the dense center is costly, they take
+  **laggards and margins**.
+- **No new persisted state**: `nbr` is derived and recomputed every
+  tick (save v3 unchanged, no bump).
 
-**Verifiche:** smoke 74 → **77/77** (sezione 4g: coesione su griglia 3×3 con
-direzioni forzate verso l'esterno — worst case deterministico, contrazione
-dello spread >0.7 in 60 tick; `pickPredTarget` sceglie l'isolato (score 32) non
-il centro branco (54); determinismo per seed con il branco attivo) · gate
-balance **OK su 1 5 7 42 99 256** (prede min 502-772, pred min 43-139: il
-flocking non destabilizza l'ecosistema).
+**Verifications:** smoke 74 → **77/77** (section 4g: cohesion on a 3×3 grid with
+directions forced outward — deterministic worst case, spread contraction >0.7
+in 60 ticks; `pickPredTarget` picks the isolated one (score 32) not
+the herd center (54); per-seed determinism with the herd active) · gate
+balance **OK on 1 5 7 42 99 256** (prey min 502-772, pred min 43-139: the
+flocking does not destabilize the ecosystem).
 
-## Feedback ecosistema — vegetazione ↔ nutrienti ↔ pascolo (FATTO 2026-12-19)
+## Ecosystem feedback — vegetation ↔ nutrients ↔ grazing (DONE 2026-12-19)
 
-La vegetazione smette di essere arredo statico: diventa un **riservatoio di
-nutrienti** che il branco consuma, che il mondo rigenera e che narra di sé.
+Vegetation stops being static scenery: it becomes a **reservoir of
+nutrients** that the herd consumes, that the world regenerates and that narrates about itself.
 
-- **Campo di vitalità** (`js/veg.js`): griglia 64×64 su ±`WORLD·1.2`
-  (`FIELD_EXT` 2040, cella ~64u), `v ∈ [0,1]` per cella. Densità **base** per
-  cella dal piano deterministico del seed (`planVegetation()`, ora
-  **memoizzata per terrainSeed**: serve sia al campo sia alla scena, i ~1M
-  tentativi di piazzamento si pagano una volta sola). `v` parte da `base` e
-  **rigenera esponenzialmente** verso di essa (`CFG.eco.regrow` 0.05/s ≈ 20s).
-- **Pascolo** (`CFG.eco.graze` 0.05/s per preda): ogni cella pascolata nel tick
-  perde v (`grazeVeg`); il pascolo intensivo azzera la cella (clamp a 0).
-- **Cibo biased verso v alto**: `foodSpotInfo(x,z)` (nuovo, esportato) =
-  `{local, veg, score}`; il campionamento di spawn usa score = cibo locale +
-  `vegFood × v` (`vegFood` 1.2 per unità di v) → i nutrienti si depositano dove
-  la vegetazione è viva. Testabile all'esatto: stesso punto, Δscore =
+- **Vitality field** (`js/veg.js`): 64×64 grid over ±`WORLD·1.2`
+  (`FIELD_EXT` 2040, cell ~64u), `v ∈ [0,1]` per cell. **Base** density per
+  cell from the deterministic plan of the seed (`planVegetation()`, now
+  **memoized per terrainSeed**: serves both the field and the scene, the ~1M
+  placement attempts are paid once only). `v` starts from `base` and
+  **regenerates exponentially** toward it (`CFG.eco.regrow` 0.05/s ≈ 20s).
+- **Grazing** (`CFG.eco.graze` 0.05/s per prey): each cell grazed in the tick
+  loses v (`grazeVeg`); intensive grazing zeroes the cell (clamp to 0).
+- **Food biased toward high v**: `foodSpotInfo(x,z)` (new, exported) =
+  `{local, veg, score}`; spawn sampling uses score = local food +
+  `vegFood × v` (`vegFood` 1.2 per unit of v) → nutrients deposit where
+  vegetation is alive. Exactly testable: same point, Δscore =
   vegFood × Δv.
-- **Overgrazing visibile**: `scene.js updateVegVitality()` (ricomposta a ~2Hz
-  da `main.js`) scala le istanze di erba (min 35%) e cespugli (min 55%) per v →
-  le zone pascolate si **radono** letteralmente.
-- **Cronaca 🐾**: attraversamento in discesa di `overgrazedAt` (0.30) → voce
-  non-major `chronOvergrazed` (chronicle.js) con cooldown 25s
-  (`updateGrazingChronicle` in sim.js) — niente spam.
-- **Effimero per scelta**: il campo NON è persistito né snapshottato (save v3
-  invariato). In modalità server il campo del server non viaggia sul filo: il
-  client lo **approssima in locale** (pascolo dei proxy + `updateVegField`,
-  `main.js`); in solo (sito live) la sim vera lo guida. `resetSim()` azzera
+- **Visible overgrazing**: `scene.js updateVegVitality()` (recomposed at ~2Hz
+  by `main.js`) scales grass instances (min 35%) and bushes (min 55%) per v →
+  grazed zones are literally **shaved down**.
+- **Chronicle 🐾**: downward crossing of `overgrazedAt` (0.30) →
+  non-major entry `chronOvergrazed` (chronicle.js) with cooldown 25s
+  (`updateGrazingChronicle` in sim.js) — no spam.
+- **Ephemeral by choice**: the field is NOT persisted nor snapshotted (save v3
+  unchanged). In server mode the server field does not travel on the wire: the
+  client **approximates it locally** (grazing of proxies + `updateVegField`,
+  `main.js`); in solo (live site) the real sim guides it. `resetSim()` zeroes
   (`resetVegField`).
 
-**Modelli toccati:** config.js (`CFG.eco`) · veg.js (campo + memoizzazione del
-piano) · entities.js (pascolo nel tick prey + `foodSpotInfo`/bias) · sim.js
+**Models touched:** config.js (`CFG.eco`) · veg.js (field + memoization of the
+plan) · entities.js (grazing in the prey tick + `foodSpotInfo`/bias) · sim.js
 (`updateVegField`/`updateGrazingChronicle`/reset) · chronicle.js
-(`chronOvergrazed`) · scene.js (`updateVegVitality`) · main.js (specchio client
-+ throttle 2Hz + hook `__bioma`).
+(`chronOvergrazed`) · scene.js (`updateVegVitality`) · main.js (client mirror
++ 2Hz throttle + `__bioma` hook).
 
-**Verifiche:** smoke 77 → **85/85** (sezione 4h: campo parte dalla base del
-seed, pascolo abbassa v + attraversamento soglia una tantum, rigenerazione
-monotona mai oltre la base, reset, pascolo dal tick delle prede (25 prede
-stazionarie azzerano la cella), 🐾 + cooldown anti-spam, bias vegFood esatto
-(Δ = vegFood×v), cibo a est con ovest steriato — ~84% degli spawn a est,
-soglia test 0.7: i restanti sono fallback legittimi dove l'umidità domina il
-campo debole) · `temp/check-eco.mjs` **7/7** su server e solo (hook veg su
-`__bioma`, campo coerente post-reset, pascolo → istanze erba radate (scala
-−20% o più, mai zero), v ∈ [0,1] su tutta la griglia, **specchio client che
-pascola davvero** (<1min), zero errori JS) · gate balance **OK su 1 5 7 42 99
-256** (prede min 516-870, pred min 94-137: pascolo + bias del cibo non
-destabilizzano — numeri anche migliori del gate D-only).
+**Verifications:** smoke 77 → **85/85** (section 4h: field starts from the base of the
+seed, grazing lowers v + one-time threshold crossing, monotonic regeneration
+never above base, reset, grazing from the prey tick (25 stationary prey
+zero the cell), 🐾 + anti-spam cooldown, exact vegFood bias
+(Δ = vegFood×v), food on east with west scoured — ~84% of spawns on east,
+test threshold 0.7: the rest are legitimate fallbacks where humidity dominates the
+weak field) · `temp/check-eco.mjs` **7/7** on server and solo (veg hook on
+`__bioma`, coherent field post-reset, grazing → shaved grass instances (scale
+−20% or more, never zero), v ∈ [0,1] on the whole grid, **client mirror that
+really grazes** (<1min), zero JS errors) · balance gate **OK on 1 5 7 42 99
+256** (prey min 516-870, pred min 94-137: grazing + food bias do not
+destabilize — numbers even better than the D-only gate).
 
-**Gotcha harness scoperto:** `server/index.js` serve `dist/` se `dist/index.html`
-esiste (`staticBase()`) — un bundle locale stantio fa testare codice vecchio
-(falsi "hook mancanti"). `temp/check-eco.mjs` ora rigenera il bundle da sé se i
-sorgenti sono più recenti di `dist/`.
+**Harness gotcha discovered:** `server/index.js` serves `dist/` if `dist/index.html`
+exists (`staticBase()`) — a stale local bundle makes you test old code
+(falsi "hook mancanti"). `temp/check-eco.mjs` now regenerates the bundle by itself if the
+sources are newer than `dist/`.
 
-## Issue #8 — Terreno Variato: pianure, colline, montagne + celle che seguono il relieve (FATTO 2026-12-19)
+## Issue #8 — Varied Terrain: plains, hills, mountains + cells that follow the relief (DONE 2026-12-19)
 
-Il mondo non è più un altopiano con dosso random: **maschere di montagne + ridged
-noise** creano tre bande di quota distinte, i fiumi nascono in quota e le celle si
-muovono secondo il relieve — rallentano in salita, preferiscono le valli, migrano
-di stagione e i predatori cacciano in discesa.
+The world is no longer a plateau with a random bump: **mountain masks + ridged
+noise** create three distinct elevation bands, rivers are born at elevation and cells
+move according to the relief — they slow down uphill, prefer valleys, migrate
+by season and predators hunt downhill.
 
-- **Terreno riscritto** (`js/terrain.js`): fbm domain-warped + maschera di
-  rugosità + **ridged noise** con maschera montuosa `smoothstep(0.36, 0.68, mask)`
-  (allargata due volte da 0.42–0.72 per sollevare il seed più piatto) + griglia
-  **SLOPE** precalcolata (baseline 12u) con `slopeAt(x, z)` — funzione pura di
-  (x, z, seed), il terreno NON consuma l'RNG di simulazione. Fiumi: discesa con
-  **lookahead** + sorgenti best-of-K (`RIVER_SRC_MIN_H` 5.0) → 3 fiumi per seed,
-  sorgenti a 5.8–15.3u (la foce al mare NON è requisito: l'issue chiede solo
-  sorgenti in quota — misurato: 0–3 foce al mare per seed).
-- **Bande misurate** (`temp/check-terrain.mjs`, seed 1 5 7 42 99 256 4242):
-  p95−p5 delle quote land da **9.78u** (seed 7, target ~10) a **13.38u** (seed 1);
-  pendenze land p95 ~0.20 (target ≥ 0.10); picchi fino a 22.4u (sopra la linea
-  della neve); steep (>0.35) solo 0–0.2% della terra; componente maggiore del
-  walkable 96.1–99.6% (nessun enclave intrappolato); terre emerse 31–44% del
-  quadrato (habitat quasi raddoppiato rispetto all'altopiano vecchio).
-- **Celle che seguono il relieve** (`js/entities.js` + blocco `CFG.terrain`):
-  - `slopeSpeedMul(x, z, heading)` (esportata, deterministica): gradiente lungo la
-    rotta (baseline 12u) — in salita rallentamento lineare (`upSlopeK` 1.6, floor
-    `upSlopeFloor` 0.55), in piano/discesa velocità piena. Moltiplica speed come
-    gli altri mul (stagione/meteo/infezione/branco).
-  - **Steering valle** (non predatori): gradiente di `slopeAt` (`valleyW` 0.22,
-    `valleyE` 24) — i branchi attraversano pianure e valichi, non i versati.
-  - **Migrazione stagionale in quota** (solo prede): gradiente di `heightAt` ×
-    `SEASONS[].migr` ([0, 1, 0, −1] × `migrK` 0.5, baseline `migrE` 40) — estate
-    su, inverno giù; inverno con `snowLine` 6 (altre stagioni default ?? 7).
-    Pesi < cibo/fuga: è una preferenza, non uno script.
-  - Versati > `steep` (0.35) = **ostacolo come l'acqua**: rimbalzo con scivolamento
-    `OPEN_OFFSETS` (±46°…180°, la prima direzione aperta vince) invece del
-    congelamento — misurato senza scivolamento il 44% delle prede restava ferma a
-    vibrare sul nuovo terreno. Filtri pendenza (`spawnSlopeMax` 0.30) in
-    spawnOnLand/spawnNearFood/spawnFoodOnLand: niente celle né cibo su versati.
-  - **Vantaggio dell'alta quota per i predatori**: `pickPredTarget` sconta il
-    dislivello predatore−prey quando il prey è più in basso (`dh × predElev` 0.35,
-    cap `predElevCap` 12) + `chaseBoost` in discesa durante l'inseguimento
-    (`predChaseK` 0.01, cap 0.12). Il brute attacca in discesa, non in salita.
-- **Persistenza (save v 3→4)**: server scarta i save vecchi (`serialize` +
-  `loadDisk` → mondo nuovo); **stesso scarto in solo localStorage** (requisito
-  dell'issue): il save ora porta `v: 4`, `loadState` rifiuta `v ≠ 4` (mondo
-  nuovo, come server) + filtro field-level che scarta cibo/carcasse **annegate**
-  nel terreno rigenerato (`heightAt ≤ WATER_Y + 0.3`); le celle si auto-riparano
-  invece via move() (scivolamento + filtri).
-- **Paesaggio**: massi/affioramenti nella banda h ≥ 4.5 (colline/montagne sulla
-  nuova scala); alberi/cespugli/fiori mantengono la banda vecchia; `scene.js`
-  SEG 180→256 per i nuovi crinali.
+- **Rewritten terrain** (`js/terrain.js`): fbm domain-warped + roughness mask +
+  **ridged noise** with mountain mask `smoothstep(0.36, 0.68, mask)`
+  (widened twice from 0.42–0.72 to lift the flattest seed) + precomputed
+  **SLOPE** grid (baseline 12u) with `slopeAt(x, z)` — a pure function of
+  (x, z, seed), the terrain does NOT consume the simulation RNG. Rivers: descent with
+  **lookahead** + best-of-K sources (`RIVER_SRC_MIN_H` 5.0) → 3 rivers per seed,
+  sources at 5.8–15.3u (the mouth at the sea is NOT a requirement: the issue only asks
+  for sources at elevation — measured: 0–3 mouths at the sea per seed).
+- **Measured bands** (`temp/check-terrain.mjs`, seed 1 5 7 42 99 256 4242):
+  p95−p5 of land elevations from **9.78u** (seed 7, target ~10) to **13.38u** (seed 1);
+  land slopes p95 ~0.20 (target ≥ 0.10); peaks up to 22.4u (above the snow
+  line); steep (>0.35) only 0–0.2% of the land; largest component of the
+  walkable 96.1–99.6% (no trapped enclave); land 31–44% of the
+  square (habitat almost doubled compared to the old plateau).
+- **Cells that follow the relief** (`js/entities.js` + `CFG.terrain` block):
+  - `slopeSpeedMul(x, z, heading)` (exported, deterministic): gradient along the
+    route (baseline 12u) — uphill linear slowdown (`upSlopeK` 1.6, floor
+    `upSlopeFloor` 0.55), full speed on flat/downhill. Multiplies speed like
+    the other mul (season/weather/infection/herd).
+  - **Valley steering** (not predators): gradient of `slopeAt` (`valleyW` 0.22,
+    `valleyE` 24) — herds cross plains and passes, not steep slopes.
+  - **Seasonal elevation migration** (prey only): gradient of `heightAt` ×
+    `SEASONS[].migr` ([0, 1, 0, −1] × `migrK` 0.5, baseline `migrE` 40) — summer
+    up, winter down; winter with `snowLine` 6 (other seasons default ?? 7).
+    Weights < food/flee: it is a preference, not a script.
+  - Steep slopes > `steep` (0.35) = **obstacle like water**: bounce with sliding
+    `OPEN_OFFSETS` (±46°…180°, the first open direction wins) instead of
+    freezing — measured without sliding, 44% of the prey stayed stuck
+    vibrating on the new terrain. Slope filters (`spawnSlopeMax` 0.30) in
+    spawnOnLand/spawnNearFood/spawnFoodOnLand: no cells nor food on steep slopes.
+  - **High-elevation advantage for predators**: `pickPredTarget` discounts the
+    predator−prey elevation difference when the prey is lower (`dh × predElev` 0.35,
+    cap `predElevCap` 12) + `chaseBoost` downhill during the chase
+    (`predChaseK` 0.01, cap 0.12). The brute attacks downhill, not uphill.
+- **Persistence (save v 3→4)**: server discards old saves (`serialize` +
+  `loadDisk` → new world); **same discard in solo localStorage** (issue
+  requirement): the save now carries `v: 4`, `loadState` rejects `v ≠ 4` (new
+  world, like server) + field-level filter that discards food/carcasses **drowned**
+  in the regenerated terrain (`heightAt ≤ WATER_Y + 0.3`); the cells self-repair
+  instead via move() (sliding + filters).
+- **Landscape**: boulders/outcrops in the h ≥ 4.5 band (hills/mountains on the
+  new scale); trees/bushes/flowers keep the old band; `scene.js`
+  SEG 180→256 for the new ridgelines.
 
-**Modelli toccati:** terrain.js (riscrittura) · config.js (`CFG.terrain` +
-`SEASONS.migr`/`snowLine`) · entities.js (slopeSpeedMul, steering valle/migrazione,
-chaseBoost, pickPredTarget, filtri spawn, scivolamento OPEN_OFFSETS) ·
-persistence.js (gate v + filtro annegate) · server/index.js (v 4) · veg.js ·
+**Models touched:** terrain.js (rewrite) · config.js (`CFG.terrain` +
+`SEASONS.migr`/`snowLine`) · entities.js (slopeSpeedMul, valley steering/migration,
+chaseBoost, pickPredTarget, spawn filters, OPEN_OFFSETS sliding) ·
+persistence.js (v gate + drowned filter) · server/index.js (v 4) · veg.js ·
 scene.js · tests/smoke.test.mjs.
 
-**Verifiche:** smoke 85 → **94/94** (sezione 4i "terreno issue #8": slopeAt
-determinismo/range, bande quote su 4242, fiumi 1–3 con sorgenti ≥ 4.5, formula +
-floor di slopeSpeedMul, segni migr di stagioni + snowLine invernale, spawn senza
-versati dopo resetSim, pickPredTarget preferisce il prey più in basso; + 2 test
-persistenza: save senza v o v<4 rifiutato, cibo/carcasse annegate filtrate al
-load) · fix di contorno: test coesione del branco su terreno piano
-(`slopeAt ≤ 0.10` nell'area di ricerca — sul nuovo terreno la valle dilata
-deliberatamente il gruppo, altrimenti si misurerebbe il relieve e non il
-branco), soglia dislivello di pickPredTarget 1.5→1.0, `initTerrain(777)` prima
-della sezione persistenza (mismatch terreno/seed → 911≠1000 cibo), scansione
-zoneInfo estesa a r < 2000 (l'isola nuova è più grande: acqua profonda da ~1335u
-sul seed 4242) · gate balance **default OK su 1 7 42** (prede min 1202/735/753 su
-cap 2000, pred min 15/62/53 con cap-toccato solo come info, scav min 1/2/2,
-zero prede < 10) · gate robustezza **OK su 1 5 7 42 99 256** (prede min
-735–1202 su cap 2000, pred min 15–62 mai zero, scav min 1–3, zero prede < 10;
-a cap 0–10/14 e malati max ~1890 solo come info) · misurazioni comportamentali
-**OK su 1 7 42** (`temp/check-terrain-behavior.mjs`): drift di migrazione
-Δ(inverno−estate) **−3.29/−2.20/−2.62u** vs controllo −0.08/−0.28/−0.32 (le prede
-salgono in estate ~+1.9u e scendono in inverno); chaseBoost su preda stazionaria:
-ticks-to-kill on **128–129** vs off **132–133** (12/12 coppie, tutti i seed — in
-campo aperto la preda in fuga panic ×1.7 sfugge sempre, il vantaggio si misura
-sull'avvicinamento); salita: mul medio 0.71–0.83 con ratio misurato/atteso
-**1.000** (move() applica la formula alla lettera); **zero** celle su versati,
-leak residuo in acqua 0.01–0.03% dei cell-samples: child di `divide()` nati a ±2u
-dal genitore SENZA check terreno (path preesistente, non spawn — intrappolati,
-muoiono lì; candidato a fix separato) ·
+**Verifications:** smoke 85 → **94/94** (section 4i "terrain issue #8": slopeAt
+determinism/range, elevation bands on 4242, rivers 1–3 with sources ≥ 4.5, formula +
+floor of slopeSpeedMul, migr signs of seasons + winter snowLine, spawn without
+steep slopes after resetSim, pickPredTarget prefers the lower prey; + 2
+persistence tests: save without v or v<4 rejected, drowned food/carcasses filtered at
+load) · side fix: herd cohesion test on flat terrain
+(`slopeAt ≤ 0.10` in the search area — on the new terrain the valley deliberately
+stretches the group, otherwise the relief would be measured and not the
+herd), pickPredTarget elevation-difference threshold 1.5→1.0, `initTerrain(777)` before
+the persistence section (terrain/seed mismatch → 911≠1000 food), zoneInfo scan
+extended to r < 2000 (the new island is larger: deep water from ~1335u
+on seed 4242) · balance gate **default OK on 1 7 42** (prey min 1202/735/753 on
+cap 2000, pred min 15/62/53 with cap-hit only as info, scav min 1/2/2,
+zero prey < 10) · robustness gate **OK on 1 5 7 42 99 256** (prey min
+735–1202 on cap 2000, pred min 15–62 never zero, scav min 1–3, zero prey < 10;
+at cap 0–10/14 and sick max ~1890 only as info) · behavioral measurements
+**OK on 1 7 42** (`temp/check-terrain-behavior.mjs`): migration drift
+Δ(winter−summer) **−3.29/−2.20/−2.62u** vs control −0.08/−0.28/−0.32 (the prey
+rise in summer ~+1.9u and descend in winter); chaseBoost on stationary prey:
+ticks-to-kill on **128–129** vs off **132–133** (12/12 pairs, all seeds — in
+open field the prey in panic flee ×1.7 always escapes, the advantage is measured
+on the approach); uphill: mean mul 0.71–0.83 with measured/expected ratio
+**1.000** (move() applies the formula literally); **zero** cells on steep slopes,
+residual leak in water 0.01–0.03% of cell-samples: children of `divide()` born ±2u
+from the parent WITHOUT terrain check (pre-existing path, not spawn — trapped,
+they die there; candidate for a separate fix) ·
 browser: check-veg **27/27** + check-solo **11/11** + check-seed-reset **12/12**
-(save v4 su disco, ?seed= solo al primo avvio) + check-server boot OK (zero
-errori JS), build vite + single-file OK.
+(save v4 on disk, ?seed= only on first start) + check-server boot OK (zero
+JS errors), vite build + single-file OK.
 
-## Issue #8bis — Scala visiva: il relief domina la vegetazione (FATTO 2026-12-19)
+## Issue #8bis — Visual scale: the relief dominates the vegetation (DONE 2026-12-19)
 
-Feedback sul sito live: "il dislivello delle montagne o colline è veramente
-pochissimo, gli alberi sono più alti" + la domanda: "perché non usi proporzioni
-come nel mondo reale? Le celle potrebbero essere grandi come uomini".
+Live-site feedback: "the elevation difference of the mountains or hills is really
+tiny, the trees are taller" + the question: "why don't you use proportions
+like in the real world? The cells could be as big as men".
 
-**Perché le proporzioni reali pure non stanno in piedi:** la simulazione è un
-time-lapse (giorno 80s, stagione 70s, celle a 24–44 u/s). Se cella ≈ umano
-(2u ≈ 1,8m → 1u ≈ 0,9m): i pini 14–25u sarebbero realistici (13–22m ✓), ma le
-colline 4–7u diventerebbero 3,5–6m, le cime 22u → 20m, le velocità 22–40 m/s e
-il mondo 3400u → 3km — una montagna vera da 1000m occuperebbe 1/3 del mondo.
-Allargare il mondo ×10 farebbe esplodere la griglia heightmap precalcolata
-(memoria ×100) e invaliderebbe tutto il tuning spaziale (crowd r=60, sense ~50,
-fuoco r=60, camera). Decisione: scala da caricatura (celle ~4–5u, velocità e
-tuning intatti) ma relief scalato perché DOMINI la vegetazione — la gerarchia
-interna che mancava.
+**Why pure real-world proportions don't stand up:** the simulation is a
+time-lapse (day 80s, season 70s, cells at 24–44 u/s). If cell ≈ human
+(2u ≈ 1.8m → 1u ≈ 0.9m): the pines 14–25u would be realistic (13–22m ✓), but the
+hills 4–7u would become 3.5–6m, the peaks 22u → 20m, the speeds 22–40 m/s and
+the world 3400u → 3km — a real 1000m mountain would occupy 1/3 of the world.
+Widening the world ×10 would blow up the precomputed heightmap grid
+(memory ×100) and invalidate all the spatial tuning (crowd r=60, sense ~50,
+fire r=60, camera). Decision: caricature scale (cells ~4–5u, speeds and
+tuning intact) but scaled relief so it DOMINATES the vegetation — the inner
+hierarchy that was missing.
 
-**Modifiche:**
-- **Terreno** (`js/terrain.js`, costanti di generazione): H_HILL 8.5→10.5,
-  H_LIFT 3.8→4.8, M_BASE 4.5→12, M_RIDGE 7.5→24 (×~2,5–3).
-- **Pini** (`js/veg.js`): scala 0.8–1.4 → 0.55–0.8 → altezza al suolo 14–25u →
-  **~10–14u** (stesso consumo RNG: posizioni invariate). Filtri di piazzamento
-  invariati (h 0.3–6: linea degli alberi ai piedi delle colline; massi/
-  affioramenti h ≥ 4.5 ora coprono davvero le alture).
-- **SnowLine stagionale** (`js/config.js`, SOLO visiva — palette scene.js):
-  primavera 12, estate 16, autunno 10, inverno 6 (prima: default 7 tranne
-  inverno). Con cime 35–44u il vecchio default imbiancava metà isola tutto
-  l'anno; ora d'estate la neve sta solo sulle cime e d'inverno scende su tutte
-  le alture (le prede in inverno scendono visivamente sotto la neve).
-- **Persistenza save v 4→5**: la forma del terreno è cambiata → i save vecchi
-  starebbero sul mondo sbagliato (stesso scarto del v3→v4: `loadDisk` server +
-  `loadState` localStorage rifiutano v ≠ 5 → mondo nuovo).
-- **Smoke**: scansione del test coesione branco ±400→±1200 (col terreno più alto
-  il centro del seed 4242 è tutto in colline: ±400 non bastava a trovare una
-  griglia 3×3 PIANA, slopeAt ≤ 0.10).
+**Changes:**
+- **Terrain** (`js/terrain.js`, generation constants): H_HILL 8.5→10.5,
+  H_LIFT 3.8→4.8, M_BASE 4.5→12, M_RIDGE 7.5→24 (×~2.5–3).
+- **Pines** (`js/veg.js`): scale 0.8–1.4 → 0.55–0.8 → ground height 14–25u →
+  **~10–14u** (same RNG consumption: positions unchanged). Placement filters
+  unchanged (h 0.3–6: tree line at the foot of the hills; boulders/
+  outcrops h ≥ 4.5 now really cover the highlands).
+- **Seasonal SnowLine** (`js/config.js`, VISUAL ONLY — scene.js palette):
+  spring 12, summer 16, autumn 10, winter 6 (before: default 7 except
+  winter). With peaks 35–44u the old default whitened half the island all
+  year; now in summer the snow stays only on the peaks and in winter it comes
+  down on all the highlands (prey in winter visually descend below the snow).
+- **Persistence save v 4→5**: the shape of the terrain changed → old saves
+  would sit on the wrong world (same discard as v3→v4: `loadDisk` server +
+  `loadState` localStorage reject v ≠ 5 → new world).
+- **Smoke**: scan of the herd cohesion test ±400→±1200 (with the higher terrain
+  the center of seed 4242 is all hills: ±400 was not enough to find a
+  FLAT 3×3 grid, slopeAt ≤ 0.10).
 
-**Gerarchia ottenuta** (misurata, `temp/check-terrain.mjs`, seed 1 5 7 42 5 99
-256 4242): celle ~4–5u < pini ~10–14u < colline ~8–15u < cime **35,4–44,1u**
-(3–4× i pini). p95−p5 land **20,0–28,0u** (prima 9,8–13,4); pendenze p95
-0,249–0,293 (max 0,59–0,80); steep (>0.35) 0,9–2,3% della terra (i nuclei
-montani sono ostacolo, i valichi restano aperti); connettività 98,8–99,9%
-(nessun enclave); 3 fiumi/seed con sorgenti a **18,7–35,5u** (prima 5,8–15,3).
-`steep: 0.35` e `spawnSlopeMax: 0.30` invariati: la distribuzione delle
-pendenze blocca ancora ~1–2% della terra.
+**Hierarchy obtained** (measured, `temp/check-terrain.mjs`, seed 1 5 7 42 5 99
+256 4242): cells ~4–5u < pines ~10–14u < hills ~8–15u < peaks **35.4–44.1u**
+(3–4× the pines). p95−p5 land **20.0–28.0u** (before 9.8–13.4); slopes p95
+0.249–0.293 (max 0.59–0.80); steep (>0.35) 0.9–2.3% of the land (the mountain
+nuclei are obstacle, the passes stay open); connectivity 98.8–99.9%
+(no enclave); 3 rivers/seed with sources at **18.7–35.5u** (before 5.8–15.3).
+`steep: 0.35` and `spawnSlopeMax: 0.30` unchanged: the distribution of
+slopes still blocks ~1–2% of the land.
 
-**Verifiche:** smoke **94/94** (test v5 aggiornato, scansione branco allargata) ·
-balance default **OK su 1 7 42** (prede min 1321/645/753 su cap 2000 — più alte
-di prima, pred min 50/64/65 più stabili del 15–62 precedente, scav min 2/2/3,
-zero prede < 10) · gate robustezza **OK su 1 5 7 42 99 256** (prede min
-581–1592 su cap 2000, pred min 16–65 mai zero, scav min 1–3, zero prede < 10;
-malati max ~1910 e a cap 6–9/14 solo come info) · misurazioni comportamentali
-**OK su 1 7 42** (`temp/check-terrain-behavior.mjs`, terreno #8bis): drift di
-migrazione Δ(inverno−estate) tutte le prede **−7,04/−5,28/−4,89u** vs controllo
-+0,41/−0,85/−0,20 — più forte di prima (−3,29/−2,20/−2,62) perché i gradienti
-sono più ripidi: le prede salgono a 8,6–12,5u d'estate e scendono a 3,3–5,5u
-d'inverno (la coorte piccola è rumorosa, solo informativa); chaseBoost su preda
-stazionaria: ticks-to-kill on **128,0–128,4** vs off **132,5–132,6** (12/12
-coppie su tutti i seed); salita: mul medio 0,759–0,794 con ratio misurato/atteso
-**1,000** (move() applica la formula alla lettera); celle su versati 0–20/300
-campioni e leak in acqua 90–217/300: stesso residuo noto dei child di `divide()`
-(±2u senza check terreno — ora atterrano anche sui versati; candidato a fix
-separato con check terreno); bersagli predatori sotto il predatore 49–50% ·
+**Verifications:** smoke **94/94** (v5 test updated, herd scan widened) ·
+balance default **OK on 1 7 42** (prey min 1321/645/753 on cap 2000 — higher
+than before, pred min 50/64/65 more stable than the previous 15–62, scav min 2/2/3,
+zero prey < 10) · robustness gate **OK on 1 5 7 42 99 256** (prey min
+581–1592 on cap 2000, pred min 16–65 never zero, scav min 1–3, zero prey < 10;
+sick max ~1910 and at cap 6–9/14 only as info) · behavioral measurements
+**OK on 1 7 42** (`temp/check-terrain-behavior.mjs`, terrain #8bis): migration
+drift Δ(winter−summer) all prey **−7.04/−5.28/−4.89u** vs control
++0.41/−0.85/−0.20 — stronger than before (−3.29/−2.20/−2.62) because the gradients
+are steeper: the prey rise to 8.6–12.5u in summer and descend to 3.3–5.5u
+in winter (the small cohort is noisy, info only); chaseBoost on prey
+stationary: ticks-to-kill on **128.0–128.4** vs off **132.5–132.6** (12/12
+pairs on all seeds); uphill: mean mul 0.759–0.794 with measured/expected ratio
+**1.000** (move() applies the formula literally); cells on steep slopes 0–20/300
+samples and leak in water 90–217/300: same known residue of the children of `divide()`
+(±2u without terrain check — now they also land on steep slopes; candidate for a
+separate fix with terrain check); predator targets below the predator 49–50% ·
 browser: check-veg **27/27** + check-solo **11/11** +
-check-seed-reset **12/12** (save v5 su disco) + check-server boot OK · build
+check-seed-reset **12/12** (save v5 on disk) + check-server boot OK · build
 vite + single-file OK (873 kB).
 
-**Follow-up neve+accent (feedback live: "la neve dov'è? dovrebbe essere sulle
-montagne"):** lo screenshot era del vecchio build v12.11 (pre-#8bis); il live
-serve i sorgenti di main, quindi dopo il push di d493289 (deploy 12:42Z) il
-live è v13.21 — basta un refresh. Due cose emerse verificando con il nuovo
-harness `temp/check-snow.mjs` (**10/10**: camera sulla cima per stagione +
-assert numerico sui vertici del terreno + viste valle, screenshot
+**Snow+accent follow-up (live feedback: "where's the snow? it should be on the
+mountains"):** the screenshot was of the old build v12.11 (pre-#8bis); the live
+serves the main sources, so after the push of d493289 (deploy 12:42Z) the
+live is v13.21 — a refresh is enough. Two things emerged verifying with the new
+harness `temp/check-snow.mjs` (**10/10**: camera on the peak per season +
+numeric assert on the terrain vertices + valley views, screenshots
 `temp/snow-*.png`):
-- **Bug accent autunno**: il lerp ruggine delle chiazze stagionali tingeva ANCHE
-  i cappucci di neve (45% dei vertici sopra la linea mezzo ruggine). Fix in
-  `js/scene.js`: il lerp dell'accent decade col peso della neve
-  (`(1 - snowFrac(h, line))`, snowFrac = rampa 2.5u sopra la linea) — la neve
-  resta bianca in ogni stagione, l'accent resta su erba/roccia. Assert: tutti i
-  vertici sopra line+2.5 bianchi in tutte e 4 le stagioni (colori in linear
-  space: neve 0xdfe8ee ≈ 0.74/0.81/0.86, non sRGB!).
-- **Trabocchetto harness**: `server/index.js` serve `dist/` se buildato
-  (`staticBase()`), quindi i check headless testavano il bundle vecchio fino al
-  rebuild — **rilasciare `npm run build` prima dei browser check** (il live non
-  è toccato: Pages serve i sorgenti).
-Neve per stagione (linea → bianco pieno a +2.5u): primavera 12→14.5u, estate
-16→18.5u, autunno 10→12.5u, inverno 6→8.5u; cime 35-44u → cappucci in ogni
-stagione, d'inverno imbiancano anche le colline (verificato: 1633/1057/1847/
-2315 vertici campione bianchi 100%).
+- **Autumn accent bug**: the rust lerp of the seasonal patches tinted ALSO
+  the snow caps (45% of the vertices above the line half rust). Fix in
+  `js/scene.js`: the lerp of the accent decays with the weight of the snow
+  (`(1 - snowFrac(h, line))`, snowFrac = ramp 2.5u above the line) — the snow
+  stays white in every season, the accent stays on grass/rock. Assert: all
+  the vertices above line+2.5 white in all 4 seasons (colors in linear
+  space: snow 0xdfe8ee ≈ 0.74/0.81/0.86, not sRGB!).
+- **Harness trap**: `server/index.js` serves `dist/` if built
+  (`staticBase()`), so the headless checks tested the old bundle until the
+  rebuild — **release `npm run build` before the browser checks** (the live is
+  untouched: Pages serves the sources).
+Snow per season (line → full white at +2.5u): spring 12→14.5u, summer
+16→18.5u, autumn 10→12.5u, winter 6→8.5u; peaks 35-44u → caps in every
+season, in winter they whiten the hills too (verified: 1633/1057/1847/
+2315 sample vertices 100% white).
 
-## Issue #8ter — Montagne che si vedono (FATTO 2026-12-19)
+## Issue #8ter — Mountains you can see (DONE 2026-12-19)
 
-Feedback dopo #8bis: "le montagne non le vedo". Diagnosi col nuovo
-`temp/probe-mount.mjs` (morfologia per seed: diametro equivalente dei massici
-h≥15, quota terra per bande, steep, connettività): la maschera montagna vecchia
-(f0 0.0009, smoothstep 0.36-0.68) aveva mm>0 su ~80-90% dell'isola → i massidi
-erano **plateau di 800-1400u di diametro** con cime 35-44u: da terra, pendenza
-media ~0,05, nessun silhouette — un plateau, non una montagna.
+Feedback after #8bis: "I don't see the mountains". Diagnosis with the new
+`temp/probe-mount.mjs` (morphology per seed: equivalent diameter of the massifs
+h≥15, land elevation by bands, steep, connectivity): the old mountain mask
+(f0 0.0009, smoothstep 0.36-0.68) had mm>0 on ~80-90% of the island → the massifs
+were **plateaus of 800-1400u in diameter** with peaks 35-44u: from the ground, slope
+mean ~0.05, no silhouette — a plateau, not a mountain.
 
-**Modifiche (`js/terrain.js`, costanti di generazione):**
-- Maschera montagna f0 0.0009→**0.0020** + smoothstep **0.44-0.72**: blob più
-  stretti, solo i picchi della maschera diventano montagna → massici distinti
-  ~300-1200u di diametro invece dei plateau continentali.
-- **Normalizzazione per-seed** (`computeMaskScale`, griglia grossolana 64×64 al
-  init, picco rimappato a 0.85): il max della maschera varia col seed (il 7 a
-  ~0,6 con soglia assoluta: cime 22u, criterio "cime ovunque" rotto); la scala
-  è funzione pura del seed → determinismo server/client intatto.
-- **Floor della cresta 0.3** nel termine M_BASE/M_RIDGE (il ridged è
-  indipendente dalla maschera: senza floor il picco del massicio cadeva dove la
-  cresta era bassa) + M_BASE 12→14, M_RIDGE 24→34 + decay del ridged
-  0.5→**0.6** (le ottave 30-60u portavano ±3u: "dome" morbidi; ora ±5-6u di
-  crinkle sulle cime).
-- **Localizzazione delle cime** `+12·mm²·ridged²`: fino a +12u solo dove
-  maschera e cresta sono forti insieme → picchi isolati dentro il massicio, la
-  sagoma che manca. (18→12: a 18 lo steep saliva al 10-13% sui seed peggiori,
-  troppo ostacolo; la policy #8 è "nuclei montani ostacolo, valichi aperti".)
+**Changes (`js/terrain.js`, generation constants):**
+- Mountain mask f0 0.0009→**0.0020** + smoothstep **0.44-0.72**: tighter
+  blobs, only the peaks of the mask become mountain → distinct massifs
+  ~300-1200u in diameter instead of continental plateaus.
+- **Per-seed normalization** (`computeMaskScale`, coarse grid 64×64 at
+  init, peak remapped to 0.85): the max of the mask varies with the seed (seed 7 at
+  ~0.6 with an absolute threshold: peaks 22u, "peaks everywhere" criterion broken); the scale
+  is a pure function of the seed → server/client determinism intact.
+- **Ridge floor 0.3** in the M_BASE/M_RIDGE term (the ridged is
+  independent of the mask: without a floor the peak of the massif fell where the
+  ridge was low) + M_BASE 12→14, M_RIDGE 24→34 + decay of the ridged
+  0.5→**0.6** (the 30-60u octaves carried ±3u: soft "domes"; now ±5-6u of
+  crinkle on the peaks).
+- **Localization of the peaks** `+12·mm²·ridged²`: up to +12u only where
+  mask and ridge are strong together → isolated peaks inside the massif, the
+  silhouette that was missing. (18→12: at 18 the steep climbed to 10-13% on the worst seeds,
+  too much obstacle; the #8 policy is "mountain nuclei obstacle, passes open".)
 
-**Morfologia misurata** (`temp/probe-mount.mjs`, seed 1 5 7 42 99 256 4242):
-cime **38,5-62,9u** (3-4× i pini 10-14u); terra ≥15u 7-27%, ≥20u 3-20%; steep
-2,7-10,6%; connettività ~97-100%+ (metrica interna del probe); massici h≥15
-distinti, diametro equivalente 300-1200u. Verifica visiva:
-`temp/check-snow.mjs` (vista valle 520u dalla cima, autunno/inverno): il
-massicio innevato svetta sulla cintura di alberi ruggine — silhouette reale.
+**Measured morphology** (`temp/probe-mount.mjs`, seed 1 5 7 42 99 256 4242):
+peaks **38.5-62.9u** (3-4× the pines 10-14u); land ≥15u 7-27%, ≥20u 3-20%; steep
+2.7-10.6%; connectivity ~97-100%+ (internal metric of the probe); massifs h≥15
+distinct, equivalent diameter 300-1200u. Visual verification:
+`temp/check-snow.mjs` (valley view 520u from the peak, autumn/winter): the
+snow-capped massif towers over the belt of rust trees — real silhouette.
 
 **Save v5→v6** (`server/index.js` serialize+loadDisk, `js/persistence.js`
-save+load, test smoke, `temp/check-seed-reset.mjs`/`check-server.mjs`): il
-terreno è rigenerato dal seed al load — una reshape (come #8ter) rende le
-posizioni salvate invalidi (celle finite su pendii o versati del nuovo
-rilievo): stessa
-convenzione di #8bis, save v<6 scartati → nuovo mondo. net.js non ha gate
-proprio (riusa persistence.js).
+save+load, smoke tests, `temp/check-seed-reset.mjs`/`check-server.mjs`): the
+terrain is regenerated from the seed at load — a reshape (like #8ter) makes the
+saved positions invalid (cells ended up on slopes or steep slopes of the new
+relief): same
+convention as #8bis, saves v<6 discarded → new world. net.js has no gate
+of its own (reuses persistence.js).
 
-**Bande/fiumi misurati** (`temp/check-terrain.mjs`, seed 1 7 42 99 256 4242):
-piana(<5u) 47-69% · collina(5-15u) 20-31% · monte(≥15u) **7-27%** (anche il
-seed 7 "piatto" ha 7,2% di montagna); connettività: componente maggiore
-95,9-99,2% del walkable, componenti ≥50 celle 1-3 — nessun'enclave. Fiumi
-1-3/seed con sorgenti **18-49u** (misura #8bis: 5,8-15,3u — "sorgenti in
-quota" ora più stringente) e ≥1 foce al mare per seed; i fiumi che finiscono
-in conche interne ("STERRATO?") non sono requisito (criterio #8: conta la
-sorgente in quota).
+**Measured bands/rivers** (`temp/check-terrain.mjs`, seed 1 7 42 99 256 4242):
+plain(<5u) 47-69% · hill(5-15u) 20-31% · mountain(≥15u) **7-27%** (also the
+seed 7 "flat" has 7.2% of mountain); connectivity: largest component
+95.9-99.2% of the walkable, components ≥50 cells 1-3 — no enclave. Rivers
+1-3/seed with sources **18-49u** (#8bis measure: 5.8-15.3u — "sources at
+elevation" now stricter) and ≥1 mouth at the sea per seed; rivers that end
+in internal basins ("DRY?") are not a requirement (#8 criterion: the
+source at elevation counts).
 
-**Verifiche:** smoke **94/94** (con save v6) · balance default 1 7 42 **OK**
-(prede min 574-1110, predatori min 47-63, necrofagi ≥1) · robustezza 6 seed
-**OK** (prede min 574, predatori min 47) · sonda comportamentale run4 verde:
-migrazione Δ(inverno−estate) on<controllo su tutti i seed, inseguimento
-on<off (12/12 coppie uccise), salita mul 0,66-0,73 (piano ≈1), predatori
-bersagliano prede in basso 46-50%; intrappolamento in acqua migliorato
-(85-106 vs 90-217 cell-s di run3). Le cohort `n/d` (NaN di campionamento)
-si spostano di seed run-to-run — artefatto del probe, non regressione.
+**Verifications:** smoke **94/94** (with save v6) · balance default 1 7 42 **OK**
+(prey min 574-1110, predators min 47-63, scavengers ≥1) · robustness 6 seeds
+**OK** (prey min 574, predators min 47) · behavioral probe run4 green:
+migration Δ(winter−summer) on<control on all seeds, chase
+on<off (12/12 pairs killed), uphill mul 0.66-0.73 (flat ≈1), predators
+target prey below 46-50%; water entrapment improved
+(85-106 vs 90-217 cell-s of run3). The `n/d` cohorts (sampling NaN)
+shift from seed to seed run-to-run — probe artifact, not regression.
 check-server boot **OK** (v6) · check-seed-reset **12/12** (reset → save v6)
-· check-solo **11/11** (round-trip localStorage v6 + file:// single-file) ·
-check-snow **10/10** (cima seed 42 a 50,4u; cappucci bianchi 749/484/912/
-1347 vertici campione nelle 4 stagioni, zero errori JS). Nota harness:
-`npm run build` svuota dist/ → serve `npm run build:single` prima di
-check-solo parte C (dist/bioma.html). Le soglie bande di check-terrain
-(piana<5/collina 5-15/monte≥15) restano invariate: etichette informative
-comparabili tra versioni di terreno; la morfologia nuova la misura
+· check-solo **11/11** (localStorage v6 round-trip + file:// single-file) ·
+check-snow **10/10** (peak seed 42 at 50.4u; white caps 749/484/912/
+1347 sample vertices in the 4 seasons, zero JS errors). Harness note:
+`npm run build` empties dist/ → you need `npm run build:single` before
+check-solo part C (dist/bioma.html). The band thresholds of check-terrain
+(plain<5/hill 5-15/mountain≥15) remain unchanged: informative labels
+comparable across terrain versions; the new morphology is measured by
 probe-mount.mjs.
 
-## Issue #9 — Handling time: il predatore elabora il pasto (FATTO 2026-12-19)
+## Issue #9 — Handling time: the predator processes the meal (DONE 2026-12-19)
 
-Contesto: con risposta funzionale di Type I (kill rate illimitata a prede
-fitte) i predatori restavano **inchiodati al cap MAX_PRED=140** in 6-9/14
-campioni di balance (solo info, ma sintomo: la crescita predatoria
-schiacciava il cap e la popolazione crollava dopo l'overshoot). Lo
-stabilizzatore classico della letteratura è l'**handling time** (Hassell-
-Varley / Type II): dopo un'uccisione il predatore impiega un tempo fisso a
-"processare" il pasto e non caccia durante quella finestra.
+Context: with a Type I functional response (unlimited kill rate on dense
+prey) the predators stayed **nailed to the cap MAX_PRED=140** in 6-9/14
+balance samples (info only, but a symptom: predator growth
+crushed the cap and the population collapsed after the overshoot). The
+classic stabilizer in the literature is the **handling time** (Hassell-
+Varley / Type II): after a kill the predator takes a fixed time to
+"process" the meal and does not hunt during that window.
 
-**Modifiche (`js/config.js`, `js/entities.js`, `js/ui.js`):**
-- `CFG.predHandling: 8` — secondi di elaborazione dopo ogni uccisione
-  (accanto a `predCooldown: 9`: i due timer sommano ~17s fra un kill e
-  l'altro, la kill rate resta limitata anche a prede fitte).
-- `Cell.handle` (transiente, **non serializzato** → nessun bump save):
-  dopo un kill `handle = predHandling`, decrementato in `tick()` accanto al
-  cooldown di divisione; l'uccisione è gated da `handle <= 0`.
-- Durante l'elaborazione il predatore **non insegue** (pianerebbe sulla
-  preda ri-puntandoci a ogni tick): vagola vicino al punto di caccia
-  (direzione corrente + rumore `rand(-0.6, 0.6)`), come le prede senza
-  stimoli. L'energia vinta al kill resta invariata.
-- Pannello cellula: riga 🍖 "in elaborazione Xs" mentre `handle > 0`.
-- 4 nuovi test smoke deterministici (finestra + immunità della preda
-  successiva, decremento per tick, wander in elaborazione, transientezza
-  del campo nel round-trip save) → **98/98**.
+**Changes (`js/config.js`, `js/entities.js`, `js/ui.js`):**
+- `CFG.predHandling: 8` — processing seconds after every kill
+  (next to `predCooldown: 9`: the two timers sum ~17s between one kill and
+  the next, the kill rate stays limited even on dense prey).
+- `Cell.handle` (transient, **not serialized** → no save bump):
+  after a kill `handle = predHandling`, decremented in `tick()` next to the
+  division cooldown; the kill is gated by `handle <= 0`.
+- During processing the predator **does not chase** (it would plan on the
+  prey re-aiming at it every tick): it wanders near the hunting spot
+  (current direction + noise `rand(-0.6, 0.6)`), like the prey without
+  stimuli. The energy won at the kill stays unchanged.
+- Cell panel: 🍖 row "in elaborazione Xs" while `handle > 0`.
+- 4 new deterministic smoke tests (window + immunity of the
+  next prey, per-tick decrement, wander while processing, transience
+  of the field in the save round-trip) → **98/98**.
 
-**Misurazioni** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): gate
-**OK su tutti e 6** — prede min 660-1632 su cap 2000 (mai <10), predatori
-min 15 mai zero, necrofagi min 2-3, **a cap 0/14** (prima 6-9/14: i
-predatori non toccano più il cap). Sonda traiettoria
-(`temp/probe-pred9.mjs`, seed 1 e 7): predatori 15-25 con mediana 16-17 —
-stanziano attorno alla valvola d'immigrazione (`respawnPredBelow: 16`),
-non sono congelati: 27-73 kill/min continuativi, oscillazione transitoria
-(1/14 campioni sotto 16). La pressione predatoria ora è limitata dalla
-dinamica, non dal cap: ecosystem vivo e stabile, prede mai sopraffitte.
+**Measurements** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): gate
+**OK on all 6** — prey min 660-1632 on cap 2000 (never <10), predators
+min 15 never zero, scavengers min 2-3, **at cap 0/14** (before 6-9/14: the
+predators no longer touch the cap). Trajectory probe
+(`temp/probe-pred9.mjs`, seed 1 and 7): predators 15-25 with median 16-17 —
+they stay put around the immigration valve (`respawnPredBelow: 16`),
+they are not frozen: 27-73 continuous kills/min, transient oscillation
+(1/14 samples below 16). Predation pressure is now limited by the
+dynamics, not by the cap: living stable ecosystem, prey never overcrowded.
 
-## Issue #10 — Senescenza: le celle invecchiano e muoiono di vecchiaia (FATTO 2026-12-19)
+## Issue #10 — Senescence: cells age and die of old age (DONE 2026-12-19)
 
-Contesto: le celle erano **immortali** — muore solo chi ha fame (o malattia/
-fuoco); un individuo con energia a sufficienza vive per sempre e si divide
-all'infinito. Il turnover generazionale era tutto demandato al churn da fame
-(`ST.starved`), e i trait non venivano riciclati dalla morte degli individui
-vecchi. La mortalità età-dipendente è il secondo motore di ricambio classico
-dei modelli individual-based.
+Context: cells were **immortal** — only the hungry die (or disease/
+fire); an individual with enough energy lives forever and divides
+ad infinitum. Generational turnover was all delegated to the hunger churn
+(`ST.starved`), and traits were not recycled from the death of old
+individuals. Age-dependent mortality is the second classic renewal engine
+of individual-based models.
 
-**Modifiche (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
+**Changes (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
 `server/index.js`, `js/net.js`, `js/ui.js`, `js/evolve.js`):**
-- `CFG.age` — range per tipo (anno = 280s = 4 stagioni × 70s): prede
-  [224,336] (~0.8-1.2 anni), pred [360,520] (più longevi), dec [140,220],
-  scav [160,260]; `CFG.clamp.maxAge` [100,700]. Solo mortalità
-  età-dipendente (fuori scope dichiarato: penalità di stato/stadi di vita).
-- Trait ereditabile **`maxAge`** come `res`: mutato alla divisione (±5-10%,
-  clamp), default alla nascita `rand(...)` nel range del tipo; compat
-  difensiva al restore (fuori range/NaN → clamp o rand, **mai ≤ 0**: niente
-  morte senile istantanea da save manomessi).
-- Campo **persistito `age`**: `age += dt` in `tick()`; il child di `divide()`
-  nasce fresh (`age=0`, `maxAge` ereditato).
-- **Morte senile** a `age >= maxAge` con precedenza sulla fame (la morte
-  programmata è quella che conta per il turnover); carcassa depositata dal
-  loop di cleanup di `sim.js` come le altre morti (prede/pred/scav).
-- `ST.aged` (morti per senescenza) persistito server+localStorage e
-  sincronizzato al client (compat: server vecchio → 0).
-- **Bump save v6 → v7**: i save v6 (celle senza età) vengono scartati →
-  nuovo mondo. Senza il bump un restore porrebbe tutto il mondo a `age=0` →
-  onda di morti senili sincronizzata al primo `maxAge`.
-- Pannello cellula: riga ⏳ età/maxAge, ambra oltre il 75% del `maxAge`
-  ("· senile"). Dashboard evolutiva (#7): trait `maxAge` ("Longevità") —
-  ora 6 tratti per specie.
-- 5 nuovi test smoke deterministici (incremento età + morte + `ST.aged`,
-  carcassa, eredità con mutazione+clamp, nascita nel range + clamp
-  difensivo, round-trip persistenza) + gate v7 (scarto v6) → **103/103**.
+- `CFG.age` — range per type (year = 280s = 4 seasons × 70s): prey
+  [224,336] (~0.8-1.2 years), pred [360,520] (more long-lived), dec [140,220],
+  scav [160,260]; `CFG.clamp.maxAge` [100,700]. Age-dependent
+  mortality only (out of declared scope: state penalties/life stages).
+- Heritable trait **`maxAge`** like `res`: mutated at division (±5-10%,
+  clamp), default at birth `rand(...)` in the type's range; defensive
+  compat at restore (out of range/NaN → clamp or rand, **never ≤ 0**: no
+  instant senile death from tampered saves).
+- **Persisted field `age`**: `age += dt` in `tick()`; the child of `divide()`
+  is born fresh (`age=0`, `maxAge` inherited).
+- **Senile death** at `age >= maxAge` with precedence over hunger (the
+  programmed death is the one that counts for turnover); carcass deposited by
+  the cleanup loop of `sim.js` like the other deaths (prey/pred/scav).
+- `ST.aged` (deaths by senescence) persisted server+localStorage and
+  synchronized to the client (compat: old server → 0).
+- **Save bump v6 → v7**: v6 saves (cells without age) are discarded →
+  new world. Without the bump a restore would set the whole world to `age=0` →
+  a wave of synchronized senile deaths at the first `maxAge`.
+- Cell panel: ⏳ row age/maxAge, amber beyond 75% of `maxAge`
+  ("· senile"). Evolution dashboard (#7): trait `maxAge` ("Longevità") —
+  now 6 traits per species.
+- 5 new deterministic smoke tests (age increment + death + `ST.aged`,
+  carcass, inheritance with mutation+clamp, birth in range + defensive
+  clamp, persistence round-trip) + v7 gate (v6 discard) → **103/103**.
 
-**Turnover misurato** (`temp/probe-age10.mjs`, seed 42, 840s): **618 morti
-senili vs 13946 di fame vs 458 di predazione** (~4% dei decessi). La fame
-uccide prima della vecchiaia: lifespan media prede ~112s (churn dominante a
-cap 2000) contro `maxAge` 224-336s — la senescenza è la **coda longeva**:
-chi resiste alla fame muore di vecchiaia (~0.74 senili/s), liberando spazio e
-lasciando carcasse a dec/scav. Prima morte senile a t=240 (min `maxAge`
-224: coerente). Il turnover generazionale esiste anche a energia piena, come
-voleva l'issue.
+**Measured turnover** (`temp/probe-age10.mjs`, seed 42, 840s): **618 senile
+deaths vs 13946 of hunger vs 458 of predation** (~4% of deaths). Hunger
+kills before old age: mean prey lifespan ~112s (churn dominant at
+cap 2000) against `maxAge` 224-336s — senescence is the **long-lived
+tail**: those who resist hunger die of old age (~0.74 senile/s), freeing space
+and leaving carcasses to dec/scav. First senile death at t=240 (min `maxAge`
+224: consistent). Generational turnover exists even at full energy, as
+the issue wanted.
 
-**Gate** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): **OK su tutti e
-6** — prede min 729-1529 su cap 2000 (mai <10, picchi ≥40), predatori min
-14-15 mai zero, necrofagi min 2-3, **a cap 0/14**. Nessun tuning di
-`CFG.age` necessario: i range conservativi dell'issue reggono l'ecosistema.
+**Gate** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): **OK on all
+6** — prey min 729-1529 on cap 2000 (never <10, peaks ≥40), predators min
+14-15 never zero, scavengers min 2-3, **at cap 0/14**. No tuning of
+`CFG.age` needed: the issue's conservative ranges hold the ecosystem.
 
-**Verifiche:** smoke **103/103** (save v7) · balance 6 seed **OK** ·
+**Verifications:** smoke **103/103** (save v7) · balance 6 seeds **OK** ·
 check-server boot **OK** (v7) · check-seed-reset **12/12** (reset → save
 v7) · check-solo **11/11** · `npm run build` + `build:single` OK.
 
-## Issue #11 — Idratazione: le celle hanno sete e cercano i fiumi (FATTO 2026-12-19)
+## Issue #11 — Hydration: cells get thirsty and seek the rivers (DONE 2026-12-19)
 
-Contesto: dai fiumi dell'issue #8 l'acqua era per le celle solo un **ostacolo**
-(il rimbalzo in `move()`) — mai una risorsa. In un ecosistema reale l'acqua è il
-bisogno che modella la distribuzione nello spazio (point d'acqua, corridoi
-ripariali) e la siccità è un motore di mortalità. Con il relief #8ter i fiumi
-sono già "geografia": mancava la biologia.
+Context: from issue #8's rivers, water was for cells only an **obstacle**
+(the bounce in `move()`) — never a resource. In a real ecosystem water is the
+need that shapes the distribution in space (water points, riparian
+corridors) and drought is a mortality driver. With the #8ter relief the rivers
+are already "geography": the biology was missing.
 
-**Modifiche (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
+**Changes (`js/config.js`, `js/entities.js`, `js/state.js`, `js/persistence.js`,
 `server/index.js`, `js/net.js`, `js/ui.js`):**
-- `CFG.water` — sete base `rate` 0.007/s (~143s senza bere = letale), moltiplicatori
-  stagionali [1.0, 1.3, 1.0, 0.6] (l'estate asseta di più, l'inverno meno),
-  meteo {storm 1.0, drought 2.2, heat 1.8, rain 0.4} (siccità/ondata accelerano,
-  pioggia rallenta); `seekAt` 0.45, `seekW` 0.22, `seekE` 12, `drinkPad` 4.
-- Campo **persistito `thirst`** ∈ [0,1] (0 idratata, 1 letale): `thirst += dt ×
-  rate × season × wx` in `tick()`; vale per **tutti e 4 i tipi**.
-- **Ricerca acqua**: helper puro esportato `waterSeekDir(x, z, e)` (come
-  `slopeSpeedMul`) = gradiente *decrescente* di `riverDistAt` (differenze centrali
-  su baseline `seekE`, 4 lookup), guardia `isFinite` (fuori dalla zona d'influenza
-  dei fiumi `riverDistAt` è Infinity → `null`, niente steering/vagolamento) +
-  proxy "lontano" (`SEEK_FAR`) per i campioni non finiti, così la direzione non si
-  annulla al bordo della zona. Steering **soft** sopra `seekAt` (peso `seekW`, come
-  la preferenza valli — sotto cibo/fuga/branco).
-- **Bere**: entro `drinkPad` dalla sponda (`riverDistAt ≤ RIVER_W*0.9 + drinkPad`)
-  la sete si azzera. Le celle non possono entrare in acqua (ostacolo): bevono dalla
-  sponda, dove il rimbalzo le fa scorrere.
-- **Morte da disidratazione** a `thirst ≥ 1` (carcassa come le altre morti;
-  contatore `ST.thirsty` persistito). Precedenza: senescenza → disidratazione →
-  fame (la morte più "specificata" conta per il turnover).
-- **Bump save v7 → v8**: i save v7 (celle senza sete) vengono scartati → nuovo
-  mondo. Senza il bump un restore porrebbe tutto il mondo a `thirst=0` → onda di
-  morti da disidratazione sincronizzata al primo `seekAt`.
-- Pannello cellula: riga 💧 sete sopra `seekAt` ("assetata" + distanza dal fiume più
-  vicino); la scheda zona (inspect.js) già mostrava il fiume (`riverDist`) —
-  allineata.
-- 7 nuovi test smoke deterministici (sete modulata stagione/meteo, bere azzera per
-  tutti e 4 i tipi, morte a `thirst ≥ 1` + `ST.thirsty` + precedenza, carcassa,
-  helper `waterSeekDir` puro [null fuori zona + banda fluviale unitaria/decrescente/
-  deterministica], round-trip persistenza + clamp difensivo) + gate v8 (scarto v7)
+- `CFG.water` — base thirst `rate` 0.007/s (~143s without drinking = lethal), seasonal
+  multipliers [1.0, 1.3, 1.0, 0.6] (summer thirsts more, winter less),
+  weather {storm 1.0, drought 2.2, heat 1.8, rain 0.4} (drought/heatwave accelerate,
+  rain slows); `seekAt` 0.45, `seekW` 0.22, `seekE` 12, `drinkPad` 4.
+- **Persisted field `thirst`** ∈ [0,1] (0 hydrated, 1 lethal): `thirst += dt ×
+  rate × season × wx` in `tick()`; applies to **all 4 types**.
+- **Water search**: exported pure helper `waterSeekDir(x, z, e)` (like
+  `slopeSpeedMul`) = *descending* gradient of `riverDistAt` (central differences
+  on baseline `seekE`, 4 lookups), `isFinite` guard (outside the influence zone
+  of the rivers `riverDistAt` is Infinity → `null`, no steering/wandering) +
+  "far" proxy (`SEEK_FAR`) for non-finite samples, so the direction does not
+  cancel at the zone edge. **Soft** steering above `seekAt` (weight `seekW`, like
+  the valleys preference — below food/flee/herd).
+- **Drinking**: within `drinkPad` from the bank (`riverDistAt ≤ RIVER_W*0.9 + drinkPad`)
+  thirst zeroes. Cells cannot enter water (obstacle): they drink from the
+  bank, where the bounce makes them slide.
+- **Death by dehydration** at `thirst ≥ 1` (carcass like the other deaths;
+  persisted counter `ST.thirsty`). Precedence: senescence → dehydration →
+  hunger (the most "specified" death counts for turnover).
+- **Save bump v7 → v8**: v7 saves (cells without thirst) are discarded → new
+  world. Without the bump a restore would set the whole world to `thirst=0` → wave
+  of synchronized dehydration deaths at the first `seekAt`.
+- Cell panel: 💧 thirst row above `seekAt` ("assetata" + distance from the nearest
+  river); the zone card (inspect.js) already showed the river (`riverDist`) —
+  aligned.
+- 7 new deterministic smoke tests (thirst modulated by season/weather, drinking zeroes for
+  all 4 types, death at `thirst ≥ 1` + `ST.thirsty` + precedence, carcass,
+  pure helper `waterSeekDir` [null outside zone + riverine band unitary/descending/
+  deterministic], persistence round-trip + defensive clamp) + v8 gate (v7 discard)
   → **110/110**.
 
-**Comportamento misurato** (`temp/probe-water11.mjs`, seed 42 e 1, 840s):
-morti da disidratazione 3414 / 5062 (vs fame 16186 / 13738, senili 42 / 2,
-predazioni 424 / 459) — la sete è un motore di mortalità reale (≈17-27% delle
-morti per fame o sete) ma non dominante. **Nessuna morte da sete vicino ai
-fiumi** (0/3414 e 0/5062 — tutte lontano, dove non c'è acqua da bere): nessun
-intrappolamento idrico, lo steering funziona. Stato "assetato" (`thirst ≥
-seekAt`) 32.6% / 35.5% delle celle; stasi (< 0.5u in 10s) 0.3% / 0.4% fra
-assetate vs 0.2% altre → nessuna vibrazione su ostacoli.
+**Measured behavior** (`temp/probe-water11.mjs`, seed 42 and 1, 840s):
+dehydration deaths 3414 / 5062 (vs hunger 16186 / 13738, senile 42 / 2,
+predation 424 / 459) — thirst is a real mortality driver (≈17-27% of
+deaths by hunger or thirst) but not dominant. **No thirst deaths near the
+rivers** (0/3414 and 0/5062 — all far away, where there is no water to drink): no
+water entrapment, the steering works. State "assetato" (`thirst ≥
+seekAt`) 32.6% / 35.5% of the cells; stasis (< 0.5u in 10s) 0.3% / 0.4% among
+thirsty vs 0.2% others → no vibration on obstacles.
 
-**Gate** (`temp/check-balance.mjs`, seed 1 5 7 42 99 256): **6/6 OK** — prede
-min 633 (mai < 10) · predatori min 13 · necrofagi min 2 · picchi prede 2000
-(≥ 40) · predatori mai a cap. I valori `CFG.water` di partenza reggono
-l'ecosistema senza tuning (nessun piano B necessario: tutti e 4 i tipi tollerano
-la sete).
+**Gate** (`temp/check-balance.mjs`, seeds 1 5 7 42 99 256): **6/6 OK** — prey
+min 633 (never < 10) · predators min 13 · scavengers min 2 · prey peaks 2000
+(≥ 40) · predators never at cap. The starting `CFG.water` values hold
+the ecosystem without tuning (no plan B needed: all 4 types tolerate
+thirst).
 
-**Verifiche:** smoke **110/110** (save v8) · balance 6 seed **OK** ·
+**Verifications:** smoke **110/110** (save v8) · balance 6 seeds **OK** ·
 check-server boot **OK** (v8) · check-seed-reset **12/12** (reset → save v8) ·
 check-solo **11/11** · `npm run build` + `build:single` OK.
+## Issue #8 closure — varied terrain verified on current HEAD (2026-12-20)
+
+Re-measured everything on HEAD after #9/#10/#11 (terrain unchanged since #8ter;
+#11 only added thirst steering on top of it). Harnesses: `temp/check-terrain.mjs`
++ `temp/probe-mount.mjs` (morphology), `temp/check-terrain-behavior.mjs 1 7 42`
+(behavior), `temp/check-snow.mjs` (browser). Logs: `temp/terrain-run5.txt`,
+`temp/behavior-run5.txt`, `temp/snow-run5.txt`.
+
+**Morphology (seeds 1/7/42/99/256/4242):**
+- Bands: plains 47.3–68.6% / hills 19.9–30.9% / mountains 7.2–26.6% of land
+- Land elevation p95−p5 19.3–36.1u (target ≥10); max 38.5–65.4u
+- Slopes p95 0.309–0.440 (target ≥0.10); steep(>0.35) 2.7–10.5% of land
+- Connectivity: largest component 95.9–99.2% of walkable, 1–3 components ≥50 cells
+- Rivers: 3 per seed, sources 18.8–49.4u; steep near rivers 0.1–0.3%
+
+**Behavior (seeds 1/7/42):**
+- A) Migration: Δ(winter−summer) prey mean elevation −7.48/−5.93/−5.81 (migrK=0.5)
+  vs control −0.01/−0.29/−0.22 (migrK=0) — on ≪ off on all seeds; the cohort-level
+  metric is n/d under the faster #10/#11 turnover, the population signal is
+  unambiguous
+- B) Chase (predator highland advantage): ticks-to-kill on 129.50/127.92/128.67
+  < off 133.92/132.75/132.58 (12/12 pairs killed in both arms)
+- C) Uphill: mul 0.732/0.732/0.658, measured/expected 1.000, flat 0.993/0.987/0.994
+- D) Spawn clean (`spawnOnLand` validates terrain); residual divide() children in
+  water ±2u: 26/1/52 water cell-s on 300 samples (vs 85/106/98 at #8ter — improved),
+  0 near rivers; candidate for a separate fix
+- E) Info: predator targets below the predator 47/49/55%
+
+**Browser:** check-snow 10/10 — peak vertices white above snowLine+2.5 in all
+4 seasons (snowLine winter 6 / summer 16), zero JS errors, seed 42 peak h=50.4u.
+
+**Gates:** smoke 110/110 · balance 6/6 (the #11 run, identical terrain code) ·
+build + build:single OK. Issue #8 closed with the verification comment.
