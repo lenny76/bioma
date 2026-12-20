@@ -1,9 +1,9 @@
 // Motore di simulazione condiviso tra server (Node) e client (modalità solo).
 // Modulo puro: nessun import Node, quindi il client può importarlo. Il server
 // delega qui tick e comandi; la modalità solo usa gli stessi percorsi in-browser.
-import { setSeed, getSeed } from './config.js';
+import { setSeed, getSeed, clamp, rng, CFG } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
-import { spawnOnLand, Cell, Food } from './entities.js';
+import { spawnOnLand, spawnNearCell, Cell, Food } from './entities.js';
 import { sim, resetSim, startStorm, startFire, startOutbreak } from './sim.js';
 import { initTerrain } from './terrain.js';
 
@@ -30,6 +30,24 @@ export function applyCommand(m, ctx) {
     case 'food':
       for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
       break;
+    // valvola immigrazione (Sfida issue #15): moltiplicatore LIVE sui rate di
+    // respawn — sim.js legge ST.immigrazione (0 = immigrazione spenta). Clamp
+    // allo stesso range dei tarabili (0..3); valori non finiti ignorati.
+    case 'immigrazione': {
+      const v = Number(m.v);
+      if (Number.isFinite(v)) ST.immigrazione = clamp(v, 0, 3);
+    } break;
+    // cibo d'emergenza (Sfida issue #15): cibo sganciato ACCANTO al branco —
+    // intervento mirato, diverso dalla pioggia casuale 'food' qui sopra. Fino a
+    // CFG.maxFood (la riserva piena non accetta altro); senza prede: terra a caso.
+    case 'cibo': {
+      const n = Number.isFinite(m.v) && m.v > 0 ? Math.min(300, Math.round(m.v)) : 50;
+      for (let i = 0; i < n && foodList.length < CFG.maxFood; i++) {
+        const src = preyCells.length ? preyCells[(rng() * preyCells.length) | 0] : null;
+        const p = src ? spawnNearCell(src) : spawnOnLand();
+        foodList.push(new Food(p.x, p.z));
+      }
+    } break;
     case 'pred': { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
     case 'scav': { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
     // restart del mondo: seed richiesto (m.v, 1..0xffffffff) o casuale + save immediato.

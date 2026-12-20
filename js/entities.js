@@ -546,6 +546,17 @@ export function spawnNearFood() {
   }
   return spawnOnLand();
 }
+/* Cibo d'emergenza (Sfida issue #15): deposito di cibo ACCANTO a una cellula
+   (il branco) — intervento mirato, diverso dalla pioggia casuale (comando
+   'food' di host.js). Validazione terra come spawnNearFood: l'offset ±radius
+   può cadere in acqua (ritenta; fallback la posizione della cellula, su terra). */
+export function spawnNearCell(c, radius = 10) {
+  for (let i = 0; i < 8; i++) {
+    const x = c.x + rand(-radius, radius), z = c.z + rand(-radius, radius);
+    if (!nearRiver(x, z, 2) && heightAt(x, z) >= WATER_Y + 1 && slopeAt(x, z) <= CFG.terrain.spawnSlopeMax) return { x, z };
+  }
+  return { x: c.x, z: c.z };
+}
 /* Risorse follow i biomi (fase 1 — ambiente procedurale): il cibo si concentra
    nelle zone umide (moistureAt, campo seedato in terrain.js). Bias SOFT:
    accettazione ∝ umidità con rapporto max 2:1 (0.5+0.5m) — il cibo segue i

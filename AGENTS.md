@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test — the only tracked test, and what CI runs: `node tests/smoke.test.mjs`
-  (currently 139 tests; keep it green).
+  (currently 143 tests; keep it green).
 - `npm test` = smoke + `temp/check-balance.mjs`. Fails on a fresh clone: `temp/` is
   gitignored, so the gate only exists locally.
 - Balance gate — run manually before committing any balance/ecology change:
@@ -28,7 +28,10 @@ serves `main` (pushing deploys the live site).
 - `js/host.js` is the single engine shared by server and solo mode: `runSimTicks()` +
   `applyCommand(m, ctx)` with persistence injected via `ctx` (disk on server,
   localStorage in solo — solo = `?solo=1`, `file://`, or after 2 WS failures). Never
-  fork command logic into `server/index.js`.
+  fork command logic into `server/index.js`. Sfida valves are commands here too
+  (`immigrazione` clamp 0..3, `cibo`); `ST.immigrazione` (default 1) is ephemeral —
+  not persisted, reset by `resetSim()` and the run lifecycle — so sandbox equilibrium
+  is untouched by interventions.
 - No circular imports: config ← state ← terrain ← entities ← sim ← host. In particular
   `entities.js` must not import `sim.js` (it uses a local `wxFx()` helper instead).
 - All balance numbers live in `CFG` in `js/config.js` — tune there, not in code.

@@ -87,7 +87,27 @@
 <div id="toast"></div>
 <div id="chrontoasts"></div>
 
-<div id="sfidahud" title="Sfida in corso"><span id="sfida-name"></span> · <b id="sfida-clock"></b></div>
+<!-- HUD live della Sfida (issue #15): armonia + gauge + shocks + popolazioni.
+     Click (fuori dal tasto pausa) apre il pannello valvole. Nascosto fuori dalle run. -->
+<div id="sfidahud" title="Sfida in corso — click: apri le valvole">
+  <div class="sfh-row">
+    <span id="sfida-name">🎯</span>
+    <b id="sfida-clock"></b>
+    <span id="sfida-shocks" title="Disturbi attivi: 🔥 fuoco · 🦠 infetti · meteo · 🌘 in arrivo"></span>
+    <button id="sfida-hud-pause" title="Pausa/riprendi (Spazio)">⏸</button>
+  </div>
+  <div class="sfh-prog"><i id="sfida-prog"></i></div>
+  <div class="sfh-main">
+    <div class="sfh-score"><b id="sfida-score">—</b><span>armonia live</span></div>
+    <div class="sfh-gauges">
+      <div class="sfh-g" title="Stabilità — oscillazioni e crolli delle specie gestite (prede+predatori)"><span>Stabilità</span><div class="sfh-gbar"><i id="sfida-g0"></i></div><b id="sfida-g0v">—</b></div>
+      <div class="sfh-g" title="Rete viva — ogni specie attiva presente nel tempo"><span>Rete viva</span><div class="sfh-gbar"><i id="sfida-g1"></i></div><b id="sfida-g1v">—</b></div>
+      <div class="sfh-g" title="Equilibrio trofico — rapporto predatori/prede e cap delle prede"><span>Equilibrio</span><div class="sfh-gbar"><i id="sfida-g2"></i></div><b id="sfida-g2v">—</b></div>
+      <div class="sfh-g" title="Benessere — mortalità per fame e sete"><span>Benessere</span><div class="sfh-gbar"><i id="sfida-g3"></i></div><b id="sfida-g3v">—</b></div>
+    </div>
+  </div>
+  <div class="sfh-pops" id="sfida-pops"></div>
+</div>
 
 <div id="sfida">
   <div id="sfida-inner">

@@ -7,7 +7,7 @@ import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { gridInspectUpdate, gridDebug } from './gridinspect.js';
 import { connect, interpolate, connected, solo } from './net.js';
-import { ST, preyCells, predCells, decCells, scavCells } from './state.js';
+import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
 import { heightAt } from './terrain.js';
 import { CFG, WATER_Y } from './config.js';
 import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './veg.js';
@@ -16,7 +16,7 @@ import { wireSfida, sfidaTick } from './sfida.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
 
 connect();
 wireUI();

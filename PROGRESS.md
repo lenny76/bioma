@@ -1653,3 +1653,56 @@ errors. Screenshots temp/sfida-{desktop-setup,desktop-result,mobile}.png.
 
 **Next:** Step 4 (issue #15) - live interventions during the run (valves via
 applyCommand, welfare-driven scoring feedback), best scores in localStorage.
+
+## Issue #15 - Sfida Step 4: live HUD + intervention valves (DONE 2026-12-20)
+
+The run becomes a calibration game: you watch the ecosystem live and
+intervene through two valves, while the harmony engine (#12) is recomputed
+live on the run samples. Sandbox OBSERVE untouched.
+
+**Engine (`js/state.js`, `js/sim.js`, `js/entities.js`, `js/host.js`):**
+- `ST.immigrazione` (default 1): the immigration valve. `sim.js` multiplies
+  all 4 respawn rates (prey/pred/dec/scav) by it. **Ephemeral, not persisted**
+  (field-level compat: no save bump); `resetSim()` brings it back to 1, and
+  sfida.js `beginRun`/`finishRun`/`abortRun` turn it off explicitly: valve
+  state never leaks into the sandbox. Default 1 = no-op, measured (balance
+  gate unchanged).
+- `spawnNearCell(x, z)` (entities.js): food spawn adjacent to an existing
+  cell - used by the food valve.
+- host.js `applyCommand`: `{cmd:'immigrazione', v}` (clamp 0..3, non-finite
+  ignored) and `{cmd:'cibo', v}` (default 50, food spawned near a random
+  prey via spawnNearCell, fallback spawnOnLand, capped at `CFG.maxFood`).
+  Same engine for solo and server: no forked command logic.
+
+**Live HUD (`index.html`, `css/style.css`, `js/sfida.js`):** static skeleton
+in `#sfidahud` with targeted textContent/style updates (no innerHTML
+rebuild): big harmony score + 4 gauges (stabilità/rete/equilibrio/benessere),
+population counters of the scenario's active species + food reserve 🌱,
+shock ticker (🔥 fire, 🦠N infected cells, current-weather WX_ICON,
+🌘 incoming event), immigration slider + badge, emergency-food button
+(+60), pause and speed presets 0.5×/1×/2×/4×. `renderStatus()` at each
+~1Hz sample push, `renderFast()` every frame (clock/progress/pause label).
+Live harmony = `evalHarmony(samples, {species, capPrey})` recomputed at each
+push; hidden (`—`) below `LIVE_MIN = 10` samples (a score with no meaning
+yet). One-way dependency respected: sfida.js does NOT import ui.js; valves
+go through net.js `send()`.
+
+**Tests:** smoke **143/143** (section 9: 4 valve tests - immigrazione command
+clamp/ignore, resetSim reset, food near the herd within the spawn radius,
+fallback without prey + maxFood respect). temp/check-sfida.mjs extended to
+**54 checks** desktop+mobile: numeric gauges after LIVE_MIN, slider moves
+the valve (badge + ST), food +60 exact with the sim paused, speed presets,
+shock ticker picking up fire/disease/storm, retry same seed, mobile layout.
+Determinism notes (invariants to keep): `bump` waits on the sample-count
+increase (swiftshader ~4fps → at most 1 sample/frame, fixed sleeps are not
+enough); the disease epicenter is random → the check retries before sending
+fire/storm (they would expire mid-check).
+
+**Gate:** `temp/check-balance.mjs` seeds 1 7 42 **OK** (valve default 1 =
+no-op: prey min 646-1608, predators min 13-15, scavengers min 2, at cap 0/14).
+
+**Screenshots:** temp/sfida-{desktop,mobile}-hud.png - score 96, gauges
+85-100, ticker 🔥🦠⛈️, live populations, flames visible in the scene.
+
+**Next:** Step 5 (issue #16) - end-screen hints, scenario unlock, best scores
+in localStorage (out of #15 scope).

@@ -1,8 +1,10 @@
-// Sfida (issue #14): controller di gioco — modulo SOLO browser (DOM).
+// Sfida (issue #14, #15): controller di gioco — modulo SOLO browser (DOM).
 // Possiede lo stato di gioco (js/scenarios.js), la schermata di setup
 // (scenario picker + slider di taratura), l'applicazione della taratura alla
 // sim (override CFG + reset del mondo col seed dello scenario + tune delle
-// popolazioni), il sampler ~1Hz e il timer della run.
+// popolazioni), il sampler ~1Hz, il timer della run e — issue #15 — l'HUD live
+// (armonia + gauge + shocks + popolazioni) e le valvole d'intervento
+// (immigrazione + cibo d'emergenza, comandi host.js).
 //
 // La Sfida gira in modalità SOLO: la taratura muta la CFG di questo client e
 // la simulazione vive nel browser (host.js). Con server la sim è remota e
@@ -13,6 +15,7 @@
 // closeSfida per la catena ESC) — nessun import circolare.
 import { SCENARIOS, scenarioById, createGame, setCalibration, startRun, pushSample,
   endRun, resetGame, calibrationOverrides } from './scenarios.js';
+import { evalHarmony } from './harmony.js';
 import { CFG, $ } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
 import { Cell, Food, spawnOnLand, spawnFoodOnLand } from './entities.js';
@@ -23,6 +26,8 @@ let open = false;           // pannello visibile
 let runT0 = 0;              // ST.simT all'avvio: elapsed = ST.simT - runT0 (tempo DI SIM)
 let lastSample = 0;         // elapsed dell'ultimo campione pushato
 let startCounts = null;     // popolazioni subito dopo il tune (verifica deterministica)
+let liveHarmony = null;     // armonia live (stessa funzione del punteggio finale, sullo storico parziale)
+const LIVE_MIN = 10;        // campioni minimi per mostrare l'armonia live (prima: punteggio privo di senso)
 
 /* ---------- percorso CFG: 'a.b[0].c' -> lettura/scrittura ---------- */
 function pathGet(obj, path) {
@@ -100,17 +105,26 @@ export function sfidaTick() {
   if (elapsed - lastSample >= 1) {
     lastSample = elapsed;
     pushSample(game, mkSample(elapsed));
+    // armonia live: la stessa funzione del punteggio finale, sullo storico
+    // accruing; i primi LIVE_MIN campioni la nascondono (valutazione priva di senso)
+    liveHarmony = game.samples.length >= LIVE_MIN
+      ? evalHarmony(game.samples, { species: game.scenario.specie, capPrey: game.calibration.capPrey })
+      : null;
     renderStatus();
   }
+  renderFast();             // clock/progress/pausa ogni frame (in pausa il clock congela)
   if (elapsed >= game.scenario.durata) finishRun();
 }
 
 // Fine run: punteggio (endRun) + ripristino dei default CFG (la run valutata è
-// finita: la sim continua sotto l'equilibrio di osservazione) + vista risultato.
+// finita: la sim continua sotto l'equilibrio di osservazione) + valvola spenta
+// (le intervizioni non filtrano nella sandbox) + vista risultato.
 function finishRun() {
   endRun(game);                 // { vivo, motivo, harmony }
   restoreDefaults();
-  renderStatus();               // nasconde la riga HUD
+  ST.immigrazione = 1;
+  liveHarmony = null;
+  renderStatus();               // nasconde l'HUD live
   openSfida();                  // il risultato deve essere visto
   renderSfida();
 }
@@ -196,15 +210,33 @@ function viewRunning() {
   const s = game.scenario;
   const el = Math.min(s.durata, Math.max(0, Math.floor(ST.simT - runT0)));
   const pct = Math.round((el / s.durata) * 100);
+  const imm = ST.immigrazione;
   return `<div class="sf-sec">Run in corso — ${s.name}</div>
-    <div class="sf-progress"><b>${el}s</b> / ${s.durata}s · 🟢 ${preyCells.length} · 🔴 ${predCells.length}</div>
+    <div class="sf-progress"><b>${el}s</b> / ${s.durata}s</div>
     <div class="sf-bar"><i style="width:${pct}%"></i></div>
+    <div class="sf-pops">${popsHtml()}</div>
+    <div class="sf-sec">Valvole live — intervieni sui disturbi</div>
+    <div class="sf-slide">
+      <div class="sf-slide-head"><span>🚶 Immigrazione</span><b id="sf-imm-badge">×${imm.toFixed(1)}</b></div>
+      <input type="range" id="sf-imm" min="0" max="3" step="0.1" value="${imm}" aria-label="Immigrazione live">
+      <div class="sf-range-hint">0 – 3 · moltiplicatore sui rate di respawn (si somma alla taratura)</div>
+    </div>
+    <div class="sf-actions">
+      <button id="sf-cibo" class="sf-primary" title="Sgancia cibo vicino al branco (+60, fino alla riserva max)">☄ Cibo d'emergenza</button>
+    </div>
+    <div class="sf-sec">Ritmo</div>
+    <div class="sf-actions">
+      <button id="sf-pause-run">${ST.paused ? '▶ Riprendi' : '⏸ Pausa'}</button>
+      ${[0.5, 1, 2, 4].map(v => `<button class="sf-preset${ST.speed === v ? ' active' : ''}" data-speed="${v}">${v}×</button>`).join('')}
+    </div>
     <div class="sf-actions">
       <button id="sf-close-run" class="sf-primary">👁 Osserva il bioma</button>
       <button id="sf-abort" class="sf-danger">✕ Annulla la run</button>
     </div>
-    <div class="sf-note">La run continua anche con questo pannello chiuso (chip 🎯 in alto).
-    <b>Spazio</b> pausa la simulazione e con essa il timer della run.</div>`;
+    <div class="sf-note">La run continua anche con questo pannello chiuso: l'HUD 🎯 in alto mostra
+    armonia live, gauge, shocks e popolazioni (click per riaprire). Le valvole sono live:
+    agiscono subito sulla sim (comandi host.js). <b>Spazio</b> pausa la simulazione e con
+    essa il timer della run.</div>`;
 }
 
 function viewEnded() {
@@ -256,17 +288,71 @@ export function closeSfida() {
 
 export function toggleSfida() { if (open) closeSfida(); else openSfida(); }
 
-// Chip di stato durante la run (in alto: nome scenario, tempo, prede). Nascosto
-// fuori da 'running': il risultato vive nel pannello, non in un toast effimero.
+/* ---------- HUD live (issue #15): shocks + popolazioni + armonia ---------- */
+const WX_ICON = { storm: '⛈️', rain: '🌧️', drought: '🏜️', heat: '🌡️' };
+const POP_OF = { prey: preyCells, pred: predCells, dec: decCells, scav: scavCells };
+
+// Ticker dei disturbi attivi: fuoco, celle infette, meteo in corso, evento
+// preannunciato. Le notifiche "puntuali" restano alla cronaca (toast major:
+// fuochi/epidemie/estinzioni — ui.js); qui c'è lo stato d'insieme, sempre visibile.
+function shockHtml() {
+  const out = [];
+  if (ST.fire) out.push('<span title="Fuoco in corso">🔥</span>');
+  let sick = 0;
+  for (const c of preyCells) if (c.inf > 0) sick++;
+  for (const c of predCells) if (c.inf > 0) sick++;
+  if (sick > 0) out.push(`<span title="${sick} celle infette">🦠${sick}</span>`);
+  if (ST.storm) out.push(`<span title="Meteo: ${ST.storm.type}">${WX_ICON[ST.storm.type] || '⛈️'}</span>`);
+  if (ST.wxNext && ST.wxNext.soon) out.push(`<span title="${ST.wxNext.type} in arrivo">🌘</span>`);
+  return out.join(' ');
+}
+
+// Contatori delle specie attive dello scenario + riserva di cibo (valvola cibo).
+function popsHtml() {
+  return game.scenario.specie.map(k => SPECIES_EMOJI[k] + POP_OF[k].length).join(' · ')
+    + ' · 🌱' + foodList.length;
+}
+
+function setGauge(i, v) {
+  const bar = $('sfida-g' + i), val = $('sfida-g' + i + 'v');
+  if (!bar || !val) return;
+  if (v == null) { bar.style.width = '0%'; val.textContent = '—'; }
+  else { bar.style.width = Math.round(v) + '%'; val.textContent = String(Math.round(v)); }
+}
+
+// HUD completo: aggiornato a ogni campione ~1Hz (armonia/popolazioni/shocks
+// cambiano lì). Nascosto fuori da 'running': il risultato vive nel pannello,
+// non in un toast effimero.
 function renderStatus() {
   const chip = $('sfidahud');
   if (!chip) return;
   if (game && game.phase === 'running') {
-    const el = Math.min(game.scenario.durata, Math.max(0, Math.floor(ST.simT - runT0)));
     chip.classList.add('show');
     $('sfida-name').textContent = '🎯 ' + game.scenario.name;
-    $('sfida-clock').textContent = el + '/' + game.scenario.durata + 's · 🟢' + preyCells.length;
+    $('sfida-shocks').innerHTML = shockHtml();
+    $('sfida-pops').textContent = popsHtml();
+    const h = liveHarmony;
+    $('sfida-score').textContent = h ? String(Math.round(h.totale)) : '—';
+    setGauge(0, h && h.stabilita); setGauge(1, h && h.rete);
+    setGauge(2, h && h.equilibrio); setGauge(3, h && h.benessere);
+    renderFast();
   } else chip.classList.remove('show');
+}
+
+// Clock/progress/pausa: ogni frame (economico — scrive solo i nodi cambiati).
+// In pausa il clock congela col timer della run (è tempo di simulazione).
+function renderFast() {
+  if (!game || game.phase !== 'running') return;
+  const el = Math.min(game.scenario.durata, Math.max(0, Math.floor(ST.simT - runT0)));
+  const txt = el + '/' + game.scenario.durata + 's';
+  const clock = $('sfida-clock');
+  if (clock.textContent !== txt) clock.textContent = txt;
+  const pct = Math.round((el / game.scenario.durata) * 100) + '%';
+  const prog = $('sfida-prog');
+  if (prog.style.width !== pct) prog.style.width = pct;
+  const pb = $('sfida-hud-pause');
+  const t = ST.paused ? '▶' : '⏸';
+  if (pb.textContent !== t) pb.textContent = t;
 }
 
 /* ---------- azioni ---------- */
@@ -291,16 +377,21 @@ function beginRun() {
   applyOverrides(calibrationOverrides(game.scenario, game.calibration, CFG));
   startRun(game);
   startWorld(game.scenario, game.calibration);
+  ST.immigrazione = 1;      // valvola live spenta (il 'seed' l'ha già fatta via resetSim — esplicito per leggibilità)
+  liveHarmony = null;
   if (ST.paused) send({ cmd: 'pause', v: false });  // la run non parte in pausa
   closeSfida();
   renderStatus();
 }
 
 // «Annulla»: la run non viene valutata — si torna al setup con la stessa
-// taratura (resetGame), la CFG torna vergine.
+// taratura (resetGame), la CFG torna vergine, le valvole si spengono (non
+// filtrano nella sandbox di osservazione).
 function abortRun() {
   if (!game || game.phase !== 'running') return;
   restoreDefaults();
+  ST.immigrazione = 1;
+  liveHarmony = null;
   resetGame(game);
   renderSfida();
   renderStatus();
@@ -321,14 +412,40 @@ function onBodyClick(e) {
     const cards = $('sfida-body').querySelector('.sf-cards');
     if (cards) cards.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  // valvole + ritmo (solo in run): i comandi passano da host.js (stesso motore
+  // di solo e server); la UI si aggiorna in place (niente ri-render: il drag
+  // dell'eventuale slider in corso non perderebbe il focus).
+  else if (btn.id === 'sf-cibo' && game && game.phase === 'running') {
+    send({ cmd: 'cibo', v: 60 });       // cibo vicino al branco (host.js)
+    renderStatus();                     // la riserva 🌱 dell'HUD si aggiorna subito
+  }
+  else if (btn.id === 'sf-pause-run' && game && game.phase === 'running') {
+    send({ cmd: 'pause', v: !ST.paused });
+    btn.textContent = ST.paused ? '▶ Riprendi' : '⏸ Pausa';
+  }
+  else if (btn.dataset.speed && game && game.phase === 'running') {
+    send({ cmd: 'speed', v: parseFloat(btn.dataset.speed) });
+    for (const b of btn.parentElement.querySelectorAll('button[data-speed]'))
+      b.classList.toggle('active', b === btn);
+  }
 }
 
 // Slider: aggiorna taratura + badge + budget SENZA ri-renderizzare il pannello
 // (ricostruire il DOM a ogni input perderebbe il focus del drag in corso).
+// #sf-imm è la valvola live (issue #15): comando host.js, badge in place.
 function onBodyInput(e) {
-  const inp = e.target.closest('input[type=range][data-k]');
-  if (!inp || !game || game.phase !== 'setup') return;
+  const inp = e.target.closest('input[type=range]');
+  if (!inp || !game) return;
+  if (inp.id === 'sf-imm') {
+    if (game.phase !== 'running') return;
+    const v = parseFloat(inp.value);
+    send({ cmd: 'immigrazione', v });
+    const badge = $('sf-imm-badge');
+    if (badge) badge.textContent = '×' + v.toFixed(1);
+    return;
+  }
   const k = inp.dataset.k;
+  if (!k || game.phase !== 'setup') return;
   setCalibration(game, { ...game.calibration, [k]: parseFloat(inp.value) });
   const badge = inp.parentElement.querySelector('.sf-slide-head b');
   if (badge) badge.textContent = fmtVal(k, game.calibration[k]);
@@ -343,8 +460,19 @@ export function wireSfida() {
   });
   $('sfida-body').addEventListener('click', onBodyClick);
   $('sfida-body').addEventListener('input', onBodyInput);
+  // HUD live: click (fuori dal tasto pausa) apre il pannello valvole; il tasto
+  // pausa invia il comando e ferma la propagazione (non apre il pannello).
+  $('sfidahud').addEventListener('click', e => {
+    if (!e.target.closest('#sfida-hud-pause')) openSfida();
+  });
+  $('sfida-hud-pause').onclick = e => {
+    e.stopPropagation();
+    send({ cmd: 'pause', v: !ST.paused });
+    renderStatus();
+  };
   renderStatus();
 }
 
-// hook di debug per i check headless (stesso pattern di window.__bioma)
-window.__sfida = { state: () => game, isOpen: isSfidaOpen, isSolo: () => solo };
+// hook di debug per i check headless (stesso pattern di window.__bioma):
+// send espone i comandi host.js per verificare valvole/shock senza UI intermediaria
+window.__sfida = { state: () => game, isOpen: isSfidaOpen, isSolo: () => solo, send };

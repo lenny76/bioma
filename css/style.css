@@ -276,15 +276,40 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 }
 #btn-sfida:hover { background: rgba(53, 224, 200, .3); color: #fff; }
 #btn-sfida:active { background: rgba(53, 224, 200, .38); }
-/* chip di stato della run (in alto al centro: toast/chron-toast salgono sopra) */
+/* HUD live della run Sfida (issue #15): in alto al centro — armonia live +
+   4 gauge + shocks attivi + popolazioni. Click apre il pannello valvole
+   (toast/chron-toast salgono sopra). Il tasto pausa ha stopPropagation. */
 #sfidahud {
-  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 15; display: none;
-  color: #d7fff5; font-size: 12.5px; white-space: nowrap; user-select: none;
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 15; display: none;
+  width: 390px; max-width: 94vw; color: #d7fff5; font-size: 12px; user-select: none; cursor: pointer;
   background: rgba(3, 10, 18, .85); border: 1px solid rgba(53, 224, 200, .4);
-  border-radius: 999px; padding: 7px 16px; backdrop-filter: blur(6px);
+  border-radius: 14px; padding: 8px 12px 9px; backdrop-filter: blur(6px);
 }
 #sfidahud.show { display: block; }
 #sfidahud b { color: #ffd88a; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sfh-row { display: flex; align-items: center; gap: 8px; }
+#sfida-name { font-weight: 700; color: #eafffa; white-space: nowrap; }
+#sfida-clock { white-space: nowrap; }
+#sfida-shocks { margin-left: auto; white-space: nowrap; letter-spacing: 1px; }
+#sfida-hud-pause {
+  flex: none; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; padding: 0;
+  background: rgba(53, 224, 200, .12); border: 1px solid rgba(80,220,200,.35); color: #bff5ea;
+  font-size: 12px; line-height: 1;
+}
+#sfida-hud-pause:hover { background: rgba(53, 224, 200, .3); color: #fff; }
+.sfh-prog { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin: 6px 0; }
+.sfh-prog i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #35e0c8, #9dff6a); }
+.sfh-main { display: flex; align-items: center; gap: 12px; }
+.sfh-score { flex: none; width: 76px; text-align: center; }
+.sfh-score b { display: block; font-size: 30px; color: #eafffa; font-weight: 700; line-height: 1.05; }
+.sfh-score span { color: #5d8f88; font-size: 9.5px; text-transform: uppercase; letter-spacing: .6px; }
+.sfh-gauges { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.sfh-g { display: flex; align-items: center; gap: 6px; font-size: 10.5px; }
+.sfh-g > span { flex: none; width: 60px; color: #9fd8cf; }
+.sfh-gbar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.sfh-gbar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #35e0c8, #9dff6a); }
+.sfh-g b { flex: none; width: 24px; text-align: right; color: #eafffa; }
+.sfh-pops { margin-top: 6px; text-align: center; color: #9fd8cf; font-variant-numeric: tabular-nums; }
 /* pannello Sfida: modale scorrevole (pattern #overlay) */
 #sfida {
   position: fixed; inset: 0; z-index: 22; display: none;
@@ -343,10 +368,12 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 .sf-actions .sf-primary:hover { background: rgba(53, 224, 200, .4); }
 .sf-actions .sf-danger { color: #ff9fb4; border-color: rgba(255, 127, 174, .35); }
 .sf-actions .sf-danger:hover { background: rgba(255, 127, 174, .18); }
+.sf-actions .sf-preset.active { background: rgba(53, 224, 200, .3); border-color: rgba(53, 224, 200, .65); color: #eafffa; font-weight: 600; }
 .sf-note { margin-top: 10px; color: #5d8f88; font-size: 11px; line-height: 1.45; }
 /* vista "run in corso" e risultato */
 .sf-progress { color: #9fd8cf; margin-bottom: 6px; }
 .sf-progress b { color: #eafffa; font-variant-numeric: tabular-nums; }
+.sf-pops { color: #9fd8cf; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .sf-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
 .sf-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #35e0c8, #9dff6a); }
 .sf-gate { border-radius: 10px; padding: 9px 12px; font-weight: 600; margin-bottom: 10px; }
@@ -359,7 +386,12 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 .sf-metric > span { width: 132px; color: #9fd8cf; flex: none; }
 .sf-metric b { width: 30px; text-align: right; color: #eafffa; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
-  #sfidahud { top: 10px; font-size: 11.5px; max-width: 92vw; white-space: normal; text-align: center; }
+  #sfidahud { top: 8px; font-size: 11px; width: 360px; max-width: 96vw; padding: 7px 10px 8px; }
+  #sfida-hud-pause { width: 32px; height: 32px; font-size: 13px; }
+  .sfh-score { width: 62px; }
+  .sfh-score b { font-size: 24px; }
+  .sfh-g > span { width: 52px; font-size: 9.5px; }
+  .sfh-main { gap: 8px; }
   #sfida-inner { padding: 14px 10px; }
   #sfida-head span { font-size: 14px; }
   #sfida-close { width: 34px; height: 34px; font-size: 14px; }

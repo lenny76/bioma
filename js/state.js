@@ -9,6 +9,9 @@ export const ST = {
   storm: null, storms: 0,
   wxNext: null,                        // meteo programmato (telegraph): { at, type, soon }
   fire: null, fires: 0,            // evento di fuoco (dinamica ambientale spaziale)
+  immigrazione: 1,                   // valvola Sfida (issue #15): moltiplicatore live sui rate di
+                                     // respawn (sim.js). 1 = invariato; reset dal resetSim (mondo
+                                     // nuovo = valvola spenta). Non persistita: stato effimero di run.
   generation: 0, mutations: 0, kills: 0, starved: 0, aged: 0,   // aged: #10 morti per senescenza
   thirsty: 0,                          // thirsty: #11 morti per disidratazione
   seed: getSeed(),               // seed RNG corrente (riferimento per la UI)

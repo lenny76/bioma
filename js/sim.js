@@ -230,24 +230,27 @@ export function sim(dt) {
   }
 
   // immigrazioni: prey quasi estinte (accanto al cibo per non morire al rientro),
-  // decompositori solo se c'è cibo morto
-  if (preyCells.length < CFG.respawnPreyBelow && rng() < dt * CFG.respawnPreyRate) {
+  // decompositori solo se c'è cibo morto. ST.immigrazione: valvola live della
+  // Sfida (issue #15, comando 'immigrazione' in host.js) — moltiplicatore su
+  // tutti i rate (1 = invariato; il resetSim la riporta a 1).
+  const imm = ST.immigrazione;
+  if (preyCells.length < CFG.respawnPreyBelow && rng() < dt * CFG.respawnPreyRate * imm) {
     const p = spawnNearFood();
     preyCells.push(new Cell(p.x, p.z, 'prey'));
   }
-  if (decCells.length < CFG.respawnDecBelow && rng() < dt * CFG.respawnDecRate && carcasses.length > 0) {
+  if (decCells.length < CFG.respawnDecBelow && rng() < dt * CFG.respawnDecRate * imm && carcasses.length > 0) {
     const p = spawnOnLand();
     decCells.push(new Cell(p.x, p.z, 'dec'));
   }
   // necrofagi: immigrazione solo se c'è carcassa da mangiare (altrimenti morirebbero subito)
-  if (scavCells.length < CFG.respawnScavBelow && rng() < dt * CFG.respawnScavRate && carcasses.length > 0) {
+  if (scavCells.length < CFG.respawnScavBelow && rng() < dt * CFG.respawnScavRate * imm && carcasses.length > 0) {
     const p = spawnOnLand();
     scavCells.push(new Cell(p.x, p.z, 'scav'));
   }
   // valvola predatori: senza respawn l'estinzione è permanente (gate pred>=1 fallisce
   // su ogni seed). Immigrano solo se le prede sono sopra soglia — altrimenti
   // arriverebbero a morire di fame e trascinerebbero le prede al floor.
-  if (predCells.length < CFG.respawnPredBelow && preyCells.length > CFG.predImmigrantPrey && rng() < dt * CFG.respawnPredRate) {
+  if (predCells.length < CFG.respawnPredBelow && preyCells.length > CFG.predImmigrantPrey && rng() < dt * CFG.respawnPredRate * imm) {
     const p = spawnNearFood();
     predCells.push(new Cell(p.x, p.z, 'pred'));
   }
@@ -267,6 +270,7 @@ export function resetSim() {
   ST.storm = null;
   ST.wxNext = null;        // il reset riprogramma il primo evento (sotto, dopo seed())
   ST.fire = null;          // il fuoco è transiente: il reset lo estingue
+  ST.immigrazione = 1;     // valvola Sfida (issue #15): mondo nuovo = valvola spenta
   ST.seed = getSeed();
   setSeed(ST.seed);          // MAJOR-2: risemina davvero il flusso mulberry32,
                              // altrimenti il seed mostrato non riproduce la run
