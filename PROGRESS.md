@@ -1706,3 +1706,58 @@ no-op: prey min 646-1608, predators min 13-15, scavengers min 2, at cap 0/14).
 
 **Next:** Step 5 (issue #16) - end-screen hints, scenario unlock, best scores
 in localStorage (out of #15 scope).
+
+## Issue #16 - Sfida Step 5: end-screen hints, scenario unlock + best scores (DONE 2026-12-20)
+
+The result screen becomes a coaching screen: what to improve on the next run,
+which scenario opens up, and how the run compares to your best. Pure logic in
+scenarios.js (smoke-tested headless), persistence in sfida.js (browser-only).
+
+**Pure logic (`js/scenarios.js`):**
+- `isUnlocked(id, passed)`: scenario i unlocks when i-1 passed the survival
+  gate (SCENARIOS order = difficulty). `nextScenarioId(id)`: the unlock banner
+  target (null on the last one). Defensive: non-array `passed` / unknown id
+  stay locked.
+- `runHints(game)`: post-run diagnosis, PURE on (samples + score + scenario +
+  calibration). Priority gate-motivo -> benessere -> equilibrio -> stabilita ->
+  rete viva; max `HINT_MAX = 4`, always >= 1 (praise when vivo && totale >= 70,
+  else generic advice). Weak bands `WEAK = {benessere: 50, equilibrio: 60,
+  stabilita: 50, rete: 70}`. Knob-aware clauses via `room(k)` (knob exists &&
+  value < max): advice only names knobs the scenario HAS (a scenario without a
+  food knob never sees "🌱 food"); valve fallback ("☄ cibo d'emergenza /
+  🚶 immigrazione bassa") when no knob has headroom. Motivo matching mirrors
+  the evalSurvival strings ('prede sotto', 'predatori/necrofagi estinti',
+  'picco prede'). Deterministic, no DOM/RNG, samples never mutated.
+
+**Progress store (`js/sfida.js`, browser-only):** `PROG_KEY = 'bioma3d.sfida.v1'`
+(separate from the world save `bioma3d.save.v1`): `{passed: [], best: {sid: {totale}}}`.
+Defensive load (corrupt/missing -> empty, never crash). Best recorded on EVERY
+finished run (failed runs self-punish via the low score: no separate gate on
+the record); unlock on vivo && not already passed -> `lastResult = {record,
+unlockedId}` for viewEnded. `window.__sfida.progress()` exposes the store to
+the headless checks.
+
+**UI (`js/sfida.js`, `css/style.css`):** cards get `.locked` (dimmed, 🔒
+"Supera {prev}", aria-disabled; guard in selectScenario/beginRun) + ★ best
+badge; viewEnded adds the «Cosa migliorare» `.sf-hints` list, 🏆 `.sf-record`,
+🔓 `.sf-unlock` banner and `.sf-bestline`. Retry already met the issue
+(resetGame -> setup keeps calibration + seed): unchanged.
+
+**Tests:** smoke **151/151** (section 10: 8 tests - unlock chain +
+nextScenarioId; hints for gate-fail, cap-pinning overshoot, chronic hunger,
+textbook run (praise, single hint), knob filtering (no 🌱 without a food
+knob), max-4 + gate-first priority + purity/determinism, empty-history
+guard). temp/check-sfida.mjs restructured to **63 checks**: locked cards +
+no-op click on 🔒, first-run end screen (hints >= 1, 🏆 record, 🔓 Bosco,
+★ bestline, localStorage round-trip), reload -> Bosco unlocked / Tempesta
+locked / ★ on Prativa, the scenario-picker test moved after the unlock,
+mobile unchanged (same-origin localStorage shared).
+
+**Gate:** no balance-gate run needed - no sim/config change (UI + pure logic
+only; same reasoning as Step 3). Smoke + check-sfida green.
+
+**Screenshots:** temp/sfida-desktop-{setup,result,progress}.png - 🔒 cards on
+a fresh session, result with badges + praise hint (armonia 96), post-reload
+unlock state.
+
+**Next:** Step 6 (issue #17) - help overlay, mode toggle, full validation.

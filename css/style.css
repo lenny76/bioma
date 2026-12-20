@@ -385,6 +385,16 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 .sf-metric { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
 .sf-metric > span { width: 132px; color: #9fd8cf; flex: none; }
 .sf-metric b { width: 30px; text-align: right; color: #eafffa; font-variant-numeric: tabular-nums; }
+/* issue #16: card bloccate + best ★, badge record/sblocco, hints «cosa migliorare» */
+.sf-card.locked { opacity: .5; cursor: not-allowed; }
+.sf-card.locked:hover { border-color: rgba(80, 220, 200, .14); }
+.sf-lock { color: #ffd88a; font-size: 10.5px; }
+.sf-best { background: rgba(255, 216, 138, .15); color: #ffd88a; border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: 700; }
+.sf-record { display: inline-block; background: rgba(255, 216, 138, .15); border: 1px solid rgba(255, 216, 138, .4); color: #ffd88a; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; margin: 0 6px 6px 0; }
+.sf-unlock { display: inline-block; background: rgba(157, 255, 106, .12); border: 1px solid rgba(157, 255, 106, .35); color: #9dff6a; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; margin: 0 6px 6px 0; }
+.sf-bestline { display: block; color: #ffd88a; font-size: 11px; margin: -2px 0 8px; }
+.sf-hints { margin: 4px 0 10px; padding-left: 18px; }
+.sf-hints li { margin: 5px 0; line-height: 1.4; }
 @media (max-width: 700px) {
   #sfidahud { top: 8px; font-size: 11px; width: 360px; max-width: 96vw; padding: 7px 10px 8px; }
   #sfida-hud-pause { width: 32px; height: 32px; font-size: 13px; }

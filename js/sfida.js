@@ -1,10 +1,12 @@
-// Sfida (issue #14, #15): controller di gioco — modulo SOLO browser (DOM).
+// Sfida (issue #14, #15, #16): controller di gioco — modulo SOLO browser (DOM).
 // Possiede lo stato di gioco (js/scenarios.js), la schermata di setup
 // (scenario picker + slider di taratura), l'applicazione della taratura alla
 // sim (override CFG + reset del mondo col seed dello scenario + tune delle
-// popolazioni), il sampler ~1Hz, il timer della run e — issue #15 — l'HUD live
+// popolazioni), il sampler ~1Hz, il timer della run — issue #15 — l'HUD live
 // (armonia + gauge + shocks + popolazioni) e le valvole d'intervento
-// (immigrazione + cibo d'emergenza, comandi host.js).
+// (immigrazione + cibo d'emergenza, comandi host.js) — issue #16 — la
+// progressione (sblocco scenari + best score in localStorage) e gli hints
+// «cosa migliorare» nella schermata risultato (runHints, scenarios.js).
 //
 // La Sfida gira in modalità SOLO: la taratura muta la CFG di questo client e
 // la simulazione vive nel browser (host.js). Con server la sim è remota e
@@ -14,7 +16,7 @@
 // Nessun import da ui.js (dipendenza one-way: ui.js importa isSfidaOpen/
 // closeSfida per la catena ESC) — nessun import circolare.
 import { SCENARIOS, scenarioById, createGame, setCalibration, startRun, pushSample,
-  endRun, resetGame, calibrationOverrides } from './scenarios.js';
+  endRun, resetGame, calibrationOverrides, isUnlocked, nextScenarioId, runHints } from './scenarios.js';
 import { evalHarmony } from './harmony.js';
 import { CFG, $ } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
@@ -28,6 +30,29 @@ let lastSample = 0;         // elapsed dell'ultimo campione pushato
 let startCounts = null;     // popolazioni subito dopo il tune (verifica deterministica)
 let liveHarmony = null;     // armonia live (stessa funzione del punteggio finale, sullo storico parziale)
 const LIVE_MIN = 10;        // campioni minimi per mostrare l'armonia live (prima: punteggio privo di senso)
+
+/* ---------- progressione (issue #16): sblozzi + record — localStorage ----------
+   Persistenza per-browser della Sfida (solo mode): scenari superati (gate di
+   sopravvivenza) e miglior armonia per scenario. Key separata dal save del
+   mondo (bioma3d.save.v1): la progressione non tocca la sandbox. Load
+   difensivo: dato corrotto/assente -> progressione vuota (mai crash). */
+const PROG_KEY = 'bioma3d.sfida.v1';
+function loadProgress() {
+  const def = { passed: [], best: {} };
+  try {
+    const raw = typeof localStorage !== 'undefined' && localStorage.getItem(PROG_KEY);
+    if (!raw) return def;
+    const p = JSON.parse(raw) || {};
+    const passed = Array.isArray(p.passed) ? p.passed.filter(id => scenarioById(id)) : [];
+    const best = p.best && typeof p.best === 'object' && !Array.isArray(p.best) ? p.best : {};
+    return { passed, best };
+  } catch { return def; }
+}
+let progress = loadProgress();
+function saveProgress() {
+  try { localStorage.setItem(PROG_KEY, JSON.stringify(progress)); } catch {}
+}
+let lastResult = null;         // { record, unlockedId } dell'ultima run — li mostra viewEnded
 
 /* ---------- percorso CFG: 'a.b[0].c' -> lettura/scrittura ---------- */
 function pathGet(obj, path) {
@@ -118,12 +143,28 @@ export function sfidaTick() {
 
 // Fine run: punteggio (endRun) + ripristino dei default CFG (la run valutata è
 // finita: la sim continua sotto l'equilibrio di osservazione) + valvola spenta
-// (le intervizioni non filtrano nella sandbox) + vista risultato.
+// (le intervizioni non filtrano nella sandbox) + progressione (issue #16:
+// sblocco scenario successivo se il gate è superato, record armonia) + vista
+// risultato.
 function finishRun() {
   endRun(game);                 // { vivo, motivo, harmony }
   restoreDefaults();
   ST.immigrazione = 1;
   liveHarmony = null;
+  const sid = game.scenario.id, h = game.score.harmony;
+  const prev = progress.best[sid];
+  const prevBest = prev && Number.isFinite(prev.totale) ? prev.totale : -1;
+  const record = h.totale > prevBest;
+  // Best score su OGNI run finita (i falliti si puniscono da soli col punteggio
+  // basso: nessun gate separato sul record).
+  if (record) progress.best[sid] = { totale: Math.round(h.totale) };
+  let unlockedId = null;
+  if (game.score.vivo && !progress.passed.includes(sid)) {
+    progress.passed.push(sid);
+    unlockedId = nextScenarioId(sid);   // il banner nomina il nuovo scenario (null sull'ultimo)
+  }
+  saveProgress();
+  lastResult = { record, unlockedId };
   renderStatus();               // nasconde l'HUD live
   openSfida();                  // il risultato deve essere visto
   renderSfida();
@@ -150,15 +191,25 @@ const fmtVal = (k, v) => (k === 'immigrazione' ? v.toFixed(1) : String(Math.roun
 const knobLabel = k => (KNOBS[k] || { label: k }).label;
 
 // Card scenario: difficoltà, descrizione, durata/specie/seed, pesi dei modificatori.
+// Issue #16: card bloccate (🔒 — si sbloccano superando lo scenario precedente,
+// isUnlocked) + badge del best armonia (★). Le card bloccate non sono
+// selezionabili (guard in selectScenario/beginRun).
 function scenarioCard(s, i) {
   const active = game && game.scenario.id === s.id;
+  const unlocked = isUnlocked(s.id, progress.passed);
+  const best = progress.best[s.id];
   const sp = s.specie.map(k => SPECIES_EMOJI[k]).join('');
   const m = s.modificatori;
-  return `<button class="sf-card${active ? ' active' : ''}" data-id="${s.id}">
-    <b>${s.name} <span class="sf-diff d${i}">${s.diff}</span></b>
+  const bestBadge = best && Number.isFinite(best.totale)
+    ? `<span class="sf-best" title="miglior armonia su questa run">★ ${best.totale}</span>` : '';
+  const lock = unlocked ? '' :
+    `<span class="sf-lock" title="Supera ${SCENARIOS[i - 1].name} (sopravvivenza) per sbloccare">🔒 Supera ${SCENARIOS[i - 1].name}</span>`;
+  return `<button class="sf-card${active ? ' active' : ''}${unlocked ? '' : ' locked'}" data-id="${s.id}"${unlocked ? '' : ' aria-disabled="true"'}>
+    <b>${s.name} <span class="sf-diff d${i}">${s.diff}</span>${bestBadge}</b>
     <span class="sf-desc">${s.desc}</span>
     <span class="sf-meta">${s.durata}s · ${sp} · seed #${s.seed}</span>
     <span class="sf-meta" title="pesi dei disturbanti: fuoco · epidemia · siccità">🔥×${m.fuoco} · 🦠×${m.epidemia} · 🌵×${m.siccita}</span>
+    ${lock}
   </button>`;
 }
 
@@ -248,13 +299,25 @@ function viewEnded() {
     const p = Math.round(v);
     return `<div class="sf-metric"><span>${name}</span><div class="sf-bar"><i style="width:${p}%"></i></div><b>${p}</b></div>`;
   };
+  // Issue #16: badge record/sblocco + best della run + hints «cosa migliorare».
+  const best = progress.best[s.id];
+  const badges =
+    (lastResult && lastResult.record ? '<span class="sf-record">🏆 Nuovo record!</span>' : '') +
+    (lastResult && lastResult.unlockedId
+      ? `<span class="sf-unlock">🔓 Sbloccato: ${scenarioById(lastResult.unlockedId).name}</span>` : '') +
+    (best && Number.isFinite(best.totale)
+      ? `<span class="sf-bestline">Record ${s.name}: ★ ${best.totale}</span>` : '');
+  const hints = runHints(game);
   return `<div class="sf-sec">Risultato — ${s.name}</div>
     ${gate}
+    ${badges}
     <div class="sf-score">Armonia <b>${Math.round(h.totale)}</b><span>/100</span></div>
     ${metric('Stabilità', h.stabilita)}
     ${metric('Rete viva', h.rete)}
     ${metric('Equilibrio trofico', h.equilibrio)}
     ${metric('Benessere', h.benessere)}
+    ${hints.length ? `<div class="sf-sec">Cosa migliorare</div>
+    <ul class="sf-hints">${hints.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
     <div class="sf-actions">
       <button id="sf-retry" class="sf-primary">↺ Riprova — stessa taratura</button>
       <button id="sf-menu">🎯 Cambia scenario</button>
@@ -357,8 +420,10 @@ function renderFast() {
 
 /* ---------- azioni ---------- */
 // Card scenario cliccata in setup: scenario nuovo -> taratura ai default
-// (i tarabili cambiano tra scenario, non ha senso portarli over).
+// (i tarabili cambiano tra scenario, non ha senso portarli over). Le card
+// bloccate (issue #16) non hanno effetto: il 🔒 della card spiega come sbloccare.
 function selectScenario(id) {
+  if (!isUnlocked(id, progress.passed)) return;
   if (game && game.phase === 'setup' && game.scenario.id === id) return;
   game = createGame(id);
   renderSfida();
@@ -373,6 +438,7 @@ function selectScenario(id) {
 //  4. startWorld risemina col seed dello scenario e porta i gruppi ai numeri tarati.
 function beginRun() {
   if (!game || game.phase !== 'setup' || !solo) return;
+  if (!isUnlocked(game.scenario.id, progress.passed)) return;   // guard difensiva (issue #16)
   restoreDefaults();
   applyOverrides(calibrationOverrides(game.scenario, game.calibration, CFG));
   startRun(game);
@@ -474,5 +540,6 @@ export function wireSfida() {
 }
 
 // hook di debug per i check headless (stesso pattern di window.__bioma):
-// send espone i comandi host.js per verificare valvole/shock senza UI intermediaria
-window.__sfida = { state: () => game, isOpen: isSfidaOpen, isSolo: () => solo, send };
+// send espone i comandi host.js per verificare valvole/shock senza UI intermediaria;
+// progress espone sblozzi/record (issue #16) per le asserzioni di stato.
+window.__sfida = { state: () => game, isOpen: isSfidaOpen, isSolo: () => solo, send, progress: () => progress };
