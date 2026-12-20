@@ -236,6 +236,44 @@ export const CFG = {
     seekE: 12,                    // baseline del gradiente di riverDistAt (4 lookup)
     drinkPad: 4,                  // bere entro RIVER_W*0.9 + drinkPad dalla sponda
   },
+  // Sfida (issue #12): motore di valutazione della modalita' di gioco (js/harmony.js,
+  // modulo puro). Numeri SOLO lato gioco: non toccano l'equilibrio della simulazione
+  // (la sandbox OBSERVA resta identica). Regole di sopravvivenza = stesso gate del
+  // bilanciamento (temp/check-balance.mjs), applicato alle specie attive dello scenario.
+  harmony: {
+    // Sopravvivenza (condizione di fallimento): prede mai sotto minPrey in alcun
+    // campione, predatori/necrofagi mai 0, picco prede >= minPeakPrey.
+    surv: { minPrey: 10, minPred: 1, minScav: 1, minPeakPrey: 40 },
+    // Pesi delle 4 sub-metriche: totale = media pesata (0-100).
+    pesi: { stabilita: 0.25, rete: 0.25, equilibrio: 0.25, benessere: 0.25 },
+    // Stabilità: min(variazione relativa cronica CV, peggior crollo dal picco
+    // DD) sulle specie "gestite" (prede+predatori: i dec/scav hanno burst
+    // strutturali legati alle carcasse — CV misurati 1.2-1.4 su run reali — la
+    // loro persistenza e' coperta da rete + gate). CV = std/media (oscillazione
+    // continua), DD = max drawdown (crash stagionali/a cascata). tol = banda
+    // libera, span = discesa lineare a 0. Riferimento run reale seed 1 (default,
+    // overshoot a cap): prey CV .17/DD .42, pred CV .24/DD .87 (crollo 30->4).
+    stab: { cvTol: 0.15, cvSpan: 0.4, ddTol: 0.25, ddSpan: 0.5 },
+    // Rete viva: frazione di campioni con almeno minVivo individui per specie attiva.
+    rete: { minVivo: 1 },
+    // Equilibrio trofico: banda del rapporto pred/prey + penalita' di "cap pinning"
+    // (prede inchiodate al cap = stato di overshoot con starvation cronica, misurato
+    // in PROGRESS: 232-459 morti fame/30s a cap 2000).
+    eq: {
+      ratioMin: 0.004, ratioMax: 0.05, ratioSpan: 3,     // score 0 a ratioMin/span e ratioMax*span
+      capPin: 0.98,                                     // frazione di cap sopra cui "pinning"
+      capPinTol: 0.10, capPinMax: 0.50,                 // pinning free / pinning letale (frazione campioni)
+      wRatio: 0.6, wCap: 0.4,                           // pesi dei due componenti
+    },
+    // Benessere = tasso di mortalita' da fame/disidratazione per individuo per
+    // secondo (delta dei contatori cumulativi ST.starved/ST.thirsty nei campioni).
+    // Pavimento strutturale misurato: ~0.011-0.019/s su OGNI configurazione pre-run
+    // (crash invernale foodMul 0.3 + fame cronica; la sete e' densita'-dipendente:
+    // 0.003/s a cap 2000 vs 0.0005/s a densita' bassa). tol = target calibrato, max =
+    // patologico: pre-run tutti 0-10, le interazioni live (Step 4) sono la leva
+    // per scendere sotto. fbTol/fbMax = fallback senza dati di morte (churn prede).
+    ben: { tol: 0.002, max: 0.012, fbTol: 0.03, fbMax: 0.25 },
+  },
 };
 // base verde stabile: le stagioni agiscono come ACCENTI a chiazze (accent/accentGate/accentAmt),
 // non ripingendo l'isola.

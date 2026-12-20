@@ -1,7 +1,7 @@
 # PROGRESS — bioma3d expansion (big + procedural world)
 
 Working file for resuming interrupted work. Update it at every meaningful step.
-Last update: 2026-12-19.
+Last update: 2026-12-20.
 
 ## Goal (vision confirmed by the user)
 
@@ -1515,3 +1515,57 @@ Re-measured everything on HEAD after #9/#10/#11 (terrain unchanged since #8ter;
 
 **Gates:** smoke 110/110 · balance 6/6 (the #11 run, identical terrain code) ·
 build + build:single OK. Issue #8 closed with the verification comment.
+
+## Issue #12 - Sfida Step 1: evaluation engine (js/harmony.js) + threshold calibration (DONE 2026-12-20)
+
+First step of the calibration game (issues #12-#17): pure evaluation engine, no
+sim changes, no save bump. Sandbox OBSERVE stays identical.
+
+**Built:** `js/harmony.js` (pure module, imports only config.js - same pattern
+as evolve.js): `evalSurvival(samples, opts)` reuses the balance-gate rules
+(prey never < 10, pred/scav never 0, prey peak >= 40) applied only to the
+scenario's active species; `evalHarmony(samples, opts)` returns
+`{totale, stabilita, rete, equilibrio, benessere}` (0-100 each, equal 0.25
+weights in `CFG.harmony`). Samples: `{t, prey, pred, dec, scav, starved?,
+thirsty?}` at ~1Hz; starved/thirsty are cumulative ST counters (the evaluator
+differences them; welfare falls back to prey churn without death data).
+`opts = {species, capPrey}` so Easy scenarios (prey+pred) skip scavenger rules.
+
+**Calibration findings (840s runs, seeds 1/42, harness `temp/check-harmony.mjs`):**
+- Stability: the moving-average variant was blind (97-100 even on the
+  pathological default run). Replaced with hybrid `min(CV, max-drawdown)` on
+  managed species (prey+pred only): dec/scav have structural burst dynamics
+  (CV 1.2-1.4 measured - they track carcass supply) and would zero the metric;
+  their persistence is covered by rete + gate. Thresholds `cvTol 0.15 /
+  cvSpan 0.4 / ddTol 0.25 / ddSpan 0.5`.
+- Welfare: structural floor ~0.011-0.019 deaths/s/ind on EVERY pre-run config
+  (winter bust foodMul 0.3 + chronic hunger). Thirst is density-dependent
+  (0.003/s pinned at cap vs 0.0005/s free). Thresholds `tol 0.002 / max 0.012`
+  => pre-run scores 0-10; benessere is the intervention-reward metric (Step 4).
+- Score ladder (totale): default food=200 (prey pinned at cap) **49.0**
+  (stab 33 / eq 60 / ben 2.8) -> food 50-80 untuned 47-54 -> tuned pred0=16 +
+  food 30-65 **56-63** (stab 25-50 / eq 100 / ben 0-4). Interventions (Step 4)
+  must push the top end toward 75-90.
+- Levers measured: `foodPerSec` is the real carrying-capacity lever;
+  `maxFood` is a no-op at low food rates (buffer never reaches the cap:
+  maxfood 12000 vs 5000 = bit-identical runs); `pred0` matters (the 30->16
+  transient inflates predator DD; pred0=16 -> pred stability 87-100); `prey0`
+  is metrically negligible (converges to K in ~60s, rises don't hurt DD).
+- Fragility data for scenario design (Step 2): scavengers hit min 1 in every
+  config and went extinct on seed 1 at food 50-65 (gate: vivo=NO). Scenarios
+  need robust seed/config picks; Easy can exclude scavengers via opts.species.
+
+**Harness notes (temp/, gitignored):** `check-harmony.mjs` gained --pred/--dec/
+--scav (pruning only - seed() spawns 250/30, values above are no-ops) and a
+fixed --maxfood parse (slice(9) -> slice(10)); `harmony-eval.mjs` scores dumped
+samples offline with the current code (no sim re-run for threshold retunes);
+`harmony-lab.mjs` compares metric variants.
+
+**Tests:** smoke **124/124** (14 harmony.js: gate rules, species subsets,
+degenerate history, CV/DD crash vs mild oscillation, bursty-species exclusion,
+churn -> ben 0, cap pinning with scenario cap, welfare fallback, Easy scenario,
+purity/determinism).
+
+**Next:** Step 2 (issue #13) - `js/scenarios.js` (scenario defs: seed, active
+species, fire/disease/drought modifiers, tunables with ranges+defaults) + game
+state model setup->running->ended.
