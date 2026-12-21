@@ -26,6 +26,25 @@ complete as much as you can on your own". → **commits authorized** (no push).
 | **3. More species** | Food web | **DONE** (scavengers: fresh-carcass niche, coexist with decomposers) |
 | **4. Environmental dynamics** | Disease, fire (variable weather already done in W) | **DONE** (fire + disease) |
 
+## Stato attuale (snapshot 2026-12-21)
+
+Per riprendere il lavoro: tutte le issue GitHub (#1–#18) **chiuse**, nessuna
+aperta; nessun item in sospeso — nuove direzioni da decidere con l'utente.
+
+- **HEAD** `d9a452b` (issue #18), working tree pulito; smoke **151/151**
+  ri-eseguito il 2026-12-21.
+- **Save v8** (idratazione, #11) sia su server (discarding v<8) sia in
+  localStorage (`loadState` rifiuta v ≠ 8). Da #11 nessun bump: #12–#17 sono
+  solo gioco Sfida/UI/logica pura.
+- **Balance gate**: ultima ri-verifica in #17 (seed 1 7 42, verde); le valve
+  di #15 (`ST.immigrazione` default 1 = no-op) erano state misurate invarianti.
+- **Live**: https://lenny76.github.io/bioma/ serve la build vite (`dist/`,
+  path relativi) tramite il workflow Pages custom (#18); CI + Deploy Pages
+  verdi su HEAD (run 50740969284 / 50740969247).
+- **Harness di riferimento**: `temp/check-balance.mjs` (gate),
+  `temp/check-sfida.mjs` (80 check, gioco Sfida), `temp/check-terrain.mjs` +
+  `temp/probe-mount.mjs` (morfologia terreno), `temp/check-snow.mjs` (browser).
+
 ## Phase W — Variable weather (DONE)
 
 The single storm becomes a **typed event** with distinct ecological effects,
@@ -1862,5 +1881,16 @@ sorgenti). In CI l'HUD porterà il timestamp del runner.
 **Verifiche:** smoke **151/151** · `npm run build` verde con path relativi ·
 `npm ci --dry-run` ok (lockfile presente) · runtime node24 di checkout/
 setup-node/upload-pages-artifact/deploy-pages verificati da `action.yml`.
-Run CI pulito + pages.yml verde + sito live su `dist/`: verificati dopo il
-push (evidenze nel comment di chiusura dell'issue).
+
+**Verifica post-push** (2026-12-21, ri-controllata su HEAD `d9a452b`):
+- Run CI **50740969284**: success — log pulito, zero occorrenze di
+  «Node.js 20»/«deprecat» (`gh run view --log` grepato: vuoto).
+- Run «Deploy Pages» **50740969247**: success in 37s; unico avviso nei log
+  `DEP0040 punycode` = warning *interno di Node* (modulo punycode deprecato),
+  non l'annotazione GitHub sul runtime delle action: innocuo.
+- Sito live https://lenny76.github.io/bioma/ serve la build:
+  `./assets/index-NvqfD1NS.js` + CSS con path relativi (200 ✓); three r187
+  nel bundle (importmap inerte nell'HTML buildato); versione HUD
+  `2026.12.21.06.11` (timestamp del runner, come previsto).
+- Smoke 151/151 ri-verificato il 21/12; nessuna modifica al modello →
+  balance gate non richiesto (come da convenzione: solo CI/build).
