@@ -1,8 +1,9 @@
 // Genera js/version.js con il timestamp dell'ultima build: AAAA.MM.GG.HH.mm (ora locale).
 // Gli script npm (dev/build/build:single) lo lanciano prima del bundling, così la versione
 // in HUD (#stat-version) coincide con l'avvio/build avviato.
-// Il file è TRACCIATO: GitHub Pages serve i sorgenti su main, quindi il sito live mostra
-// l'ultima versione committata — il flusso corretto è build -> commit -> push.
+// Il file è TRACCIATO (lo importano ui.js + smoke: serve anche su clone fresco).
+// Issue #18: il sito live ora è la build CI (Pages workflow -> dist/) con timestamp
+// del runner — il sorgente committato non è più ciò che serve il live.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

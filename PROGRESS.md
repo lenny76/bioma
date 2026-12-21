@@ -1,7 +1,7 @@
 # PROGRESS — bioma3d expansion (big + procedural world)
 
 Working file for resuming interrupted work. Update it at every meaningful step.
-Last update: 2026-12-20.
+Last update: 2026-12-21.
 
 ## Goal (vision confirmed by the user)
 
@@ -1822,3 +1822,45 @@ temp/sfida-mobile-hud.png (menu ☰ + toggle segmentato su 390px).
 
 **Next:** piano Sfida completo (#12-#17). Restano fuori scope: issue #18
 (warning Node 20 in CI) - un workflow Pages custom e una decisione separata.
+
+## Issue #18 — GitHub Actions Node 20: bump CI + migrazione Pages a workflow custom (DONE 2026-12-21)
+
+Le annotazioni «Node.js 20 è deprecato … viene fatto girare su Node.js 24»
+(changelog GitHub 2025-09-19) arrivavano da due workflow: il nostro `ci.yml`
+(`actions/checkout@v4` + `actions/setup-node@v4`, runtime node20) e il
+`pages-build-deployment` **dinamico** (gestito da GitHub, non editabile: usa
+`upload-artifact@v4`, anch'esso node20). Entrambi i run restavano `success`
+(run 50730536606 / 50730535842 del 21/12): avviso cosmetico oggi, rischio di
+rottura domani.
+
+**Lato CI (`.github/workflows/ci.yml`):** `checkout@v4`→`@v7`,
+`setup-node@v4`→`@v7`. Major scelta verificando `using:` nell'`action.yml`
+(checkout v7.0.1 e setup-node v7.2.0 dichiarano `node24`; le v5 suggerite
+nell'issue sono superate). `node-version: 22` del progetto invariato: la
+deprecazione riguarda il runtime delle action, non il Node del progetto.
+
+**Lato Pages (`.github/workflows/pages.yml`, nuovo + taglio API):** il
+workflow dinamico non è modificabile → si passa a `build_type: workflow`
+(`gh api -X PUT repos/lenny76/bioma/pages -f build_type=workflow`, eseguito
+prima del push; rollback documentato nel file: `-f build_type=legacy` e il
+sito torna a servire i sorgenti dal branch). Il workflow nostro usa solo
+action node24: `checkout@v7` + `setup-node@v7` → `npm ci` → `npm run build`
+→ `upload-pages-artifact@v5` (che internamente usa `upload-artifact@v7`,
+node24) → `deploy-pages@v5` (node24). Concurrency `pages` senza cancel: un
+deploy alla volta, il sito resta l'ultimo artifact ok. Effetto collaterale
+voluto: il sito non serve più l'albero sorgente ma la build vite (`dist/`
+minificata, timestamp di build vero dell'HUD).
+
+**Fix abilitante (`vite.config.js`):** misurato prima del fix — il build
+emetteva path ASSOLUTI (`/assets/…`) → 404 sotto la sottopath `/bioma/`.
+Ora `base: command === 'build' ? './' : '/'`: path relativi in build
+(`./assets/…`, verificato in `dist/index.html`), dev server invariato su `/`.
+`scripts/set-version.mjs` invariato nel codice (timestamp `new Date()`,
+sicuro in CI); aggiornato solo il commento ora falso (il live non serve più i
+sorgenti). In CI l'HUD porterà il timestamp del runner.
+
+**Verifiche:** smoke **151/151** · `npm run build` verde con path relativi ·
+`npm ci --dry-run` ok (lockfile presente) · runtime node24 di checkout/
+setup-node/upload-pages-artifact/deploy-pages verificati da `action.yml`.
+Run CI pulito + pages.yml verde + sito live su `dist/`: verificati dopo il
+push (evidenze nel comment di chiusura dell'issue).

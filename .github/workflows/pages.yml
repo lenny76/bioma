@@ -1,0 +1,50 @@
+# Deploy del sito live (issue #18): prima Pages era «Deploy from a branch» —
+# il workflow dinamico pages-build-deployment (gestito da GitHub, non editabile)
+# girava con actions/upload-artifact@v4 (runtime Node 20, deprecato). Migriamo a
+# build_type=workflow: qui controlliamo le versioni (tutte node24) e pubblichiamo
+# la build vite (dist/) invece dell'albero sorgente — asset minificati e
+# timestamp di build vero nell'HUD.
+# Rollback: gh api -X PUT repos/lenny76/bioma/pages -f build_type=legacy
+# (il sito torna a servire i sorgenti dal branch main).
+name: Deploy Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un deploy alla volta, mai annullato a meta': il sito resta l'ultimo artifact ok
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Installa dipendenze
+        run: npm ci
+      - name: Build vite -> dist/
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

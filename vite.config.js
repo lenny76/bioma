@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Pages vive in sottopath /bioma/ (e il single-file si apre da file://): in build
+  // uso path relativi './assets/…'; il dev server resta su '/'. (issue #18)
+  base: command === 'build' ? './' : '/',
   resolve: {
     // ordine: 'three/addons/' prima di 'three' (altrimenti il prefisso 'three' wins)
     alias: [
@@ -22,4 +25,4 @@ export default defineConfig({
     },
   },
   build: { outDir: 'dist', emptyOutDir: true },
-});
+}));
