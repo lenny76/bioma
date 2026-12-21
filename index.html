@@ -130,29 +130,37 @@
     <button class="preset" data-speed="2">2×</button>
     <button class="preset" data-speed="4">4×</button>
   </span>
-  <button id="btn-food">☄ Pioggia</button>
-  <button id="btn-pred">🔴 + Predatore</button>
-  <button id="btn-scav" title="Aggiungi un necrofago">🟠 + Necrofago</button>
-  <button id="btn-storm">⛈ Tempesta</button>
-  <button id="btn-fire" title="Innesca un fuoco (disturbo localizzato)">🔥 Fuoco</button>
-  <button id="btn-disease" title="Innesca un focolaio (contagio tra prede e predatori)">🦠 Focolaio</button>
+  <button id="btn-food" class="sandbox-only">☄ Pioggia</button>
+  <button id="btn-pred" class="sandbox-only">🔴 + Predatore</button>
+  <button id="btn-scav" class="sandbox-only" title="Aggiungi un necrofago">🟠 + Necrofago</button>
+  <button id="btn-storm" class="sandbox-only">⛈ Tempesta</button>
+  <button id="btn-fire" class="sandbox-only" title="Innesca un fuoco (disturbo localizzato)">🔥 Fuoco</button>
+  <button id="btn-disease" class="sandbox-only" title="Innesca un focolaio (contagio tra prede e predatori)">🦠 Focolaio</button>
   <button id="btn-follow">🎥 Segui</button>
   <button id="btn-grid" title="Modalità griglia d'ispezione (G): colora le caselle del terreno per umidità, quota, cibo">🗺 Griglia</button>
   <button id="btn-evolve" title="Dashboard evolativa (E): distribuzioni dei tratti nel tempo per specie">📈 Evoluzione</button>
   <button id="btn-chron" title="Cronaca del bioma (C): eventi e record del mondo">📜 Cronaca</button>
   <button id="btn-save">💾 Salva</button>
   <button id="btn-load">📂 Carica</button>
-  <button id="btn-reset" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
+  <button id="btn-reset" class="sandbox-only" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-help">?</button>
   </div>
   <div id="bottomrow">
-    <button id="btn-sfida" title="Modalità Sfida: calibra il bioma e supera la run">🎯 Sfida</button>
+    <div id="mode-toggle" role="group" aria-label="Modalità di gioco">
+      <button id="mode-osserva" class="mode-btn active" title="🔭 Osserva: sandbox libera, il bioma evolve da solo">🔭 Osserva</button>
+      <button id="mode-calibra" class="mode-btn" title="🎯 Calibra: taratura + valvole, gioco Sfida">🎯 Calibra</button>
+    </div>
     <button id="btn-menu" title="Apri i comandi (mobile)">☰ Comandi</button>
   </div>
 </div>
 
 <div id="overlay">
   <div id="overlay-inner">
+  <div class="ov-tabs" role="tablist" aria-label="Guide">
+    <button id="ov-tab-bioma" class="ov-tab active" role="tab" aria-selected="true">🌍 Bioma</button>
+    <button id="ov-tab-sfida" class="ov-tab" role="tab" aria-selected="false">🎯 Sfida</button>
+  </div>
+  <div id="ov-bioma" class="ov-panel">
   <h2>Come funziona il bioma</h2>
   <div class="grid">
     <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
@@ -166,6 +174,21 @@
     <p><b>📜 Cronaca</b> — il registro del mondo (tasto <b>C</b> o pulsante 📜): meteo, fuochi, epidemie, stagioni ed estinzioni con l'ora di gioco; gli eventi importanti salgono anche come notifica in alto. In testa al pannello, i record cumulativi (tempeste, fuochi, generazioni, mutazioni). Il registro è effimero: non viene salvato con il mondo.</p>
   </div>
   <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>C</b> per la cronaca (📜 eventi e record del mondo) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>spazio</b> per pausa<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in alto a sinistra, sotto il titolo</p>
+  </div>
+  <div id="ov-sfida" class="ov-panel" style="display:none">
+    <h2>Come si gioca — modalità 🎯 Calibra</h2>
+    <div class="grid">
+      <p><b>🎯 Obiettivo</b> — tarare il bioma <b>prima</b> della run (slider di calibrazione + budget), poi lasciarlo vivere e <b>intervenire il meno possibile</b>. Si vince superando il <b>gate di sopravvivenza</b> con il più alto punteggio di <b>Armonia</b>.</p>
+      <p><b>✅ Gate di sopravvivenza</b> — a fine run è superata se tutte le specie richiese restano <b>vive</b> (nessuna estinta) e le prede raggiungono il <b>picco minimo</b>. Un gate fallito registra il motivo ma non sblocca lo scenario successivo; il <b>best score</b> viene salvato comunque.</p>
+      <p><b>📊 Armonia (0–100)</b> — punteggio = media pesata di 4 sub-metriche, live nell'HUD: <b class="c-prey">Stabilità</b> (oscillazioni e crolli delle specie gestite), <b>Rete viva</b> (ogni specie attiva presente nel tempo), <b>Equilibrio</b> (rapporto predatori/prede + cap delle prede), <b>Benessere</b> (mortalità per fame e sete).</p>
+      <p><b>🎚 Knob di taratura</b> — in setup si regolano i parametri dello scenario (popolazioni iniziali, cibo, cap prede, immigrazione…) entro un <b>budget</b>. Non c'è un valore "giusto" unico: ogni knob ha pro e contro, e la Sfida premia l'<b>equilibrio auto-stabilito</b>, non i numeri massimi.</p>
+      <p><b>🚰 Valvole live</b> — solo durante la run: <b>☄ cibo</b> (riserva d'emergenza vicino al branco) e <b>🚶 immigrazione</b> (×0–×3, moltiplica i rate di respawn). Sono le uniche interruzioni consentite: usale con misura — il punteggio premia la taratura buona, non i soccorsi.</p>
+      <p><b>🔓 Progressione</b> — 3 scenari in difficoltà crescente (Prativa → Bosco → Tempesta). Superarne uno <b>sblocca</b> il successivo; il <b>best score ★</b> per scenario resta salvato nel browser (localStorage — non tocca la sandbox).</p>
+      <p><b>💡 Hints</b> — a fine run la schermata risultato elenca fino a <b>4 suggerimenti</b> «cosa migliorare» (gate → benessere → equilibrio → stabilità → rete), agganciati ai knob che lo scenario ha davvero e con margine nel range.</p>
+      <p><b>⌨️ Tasti e modalità</b> — <b>ESC</b> chiude il pannello (la run continua in background con l'HUD), <b>H</b> o <b>?</b> apre questa guida, <b>spazio</b> pausa, preset <b>0.5×–4×</b> la velocità. In Calibra i comandi che mutano il mondo (☄ 🔴 🟠 ⛈ 🔥 🦠 ↺) sono <b>nascosti</b>: si calibra, non si manipola.</p>
+    </div>
+    <p class="tip">🔭 <b>Osserva</b> = sandbox libera (tutti i tasti mondo attivi). 🎯 <b>Calibra</b> = gioco Sfida (taratura + valvole). Il toggle in basso passa dall'una all'altra: durante una run la modalità resta <b>Calibra</b> anche col pannello chiuso (la run va avanti, l'HUD live è sempre lì).</p>
+  </div>
   <button id="btn-close-help">✕ Chiudi</button>
   </div>
 </div>

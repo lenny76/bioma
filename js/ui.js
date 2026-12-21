@@ -663,7 +663,32 @@ export function wireUI() {
     try { await navigator.clipboard.writeText(link); toast('🌱 Link copiato — seed #' + ST.seed + ' · valido al primo avvio del server'); }
     catch { toast('🌱 Link per seed #' + ST.seed + ': ' + link); }
   };
-  $('btn-help').onclick = () => $('overlay').classList.toggle('show');
+  /* issue #17: guida a tab (🌍 Bioma / 🎯 Sfida). La tab di partenza dipende dalla
+     modalità corrente (body.calibra = pannello Sfida aperto o run in corso): in
+     Calibra si aprono le regole del gioco, in Osserva la descrizione dell'ecosistema.
+     Gli helper vivono dentro wireUI per condividere lo scope con l'handler keydown
+     (H / ? aprono e chiudono la guida). */
+  function setHelpTab(tab) {
+    const bioma = tab === 'bioma';
+    $('ov-bioma').style.display = bioma ? '' : 'none';
+    $('ov-sfida').style.display = bioma ? 'none' : '';
+    $('ov-tab-bioma').classList.toggle('active', bioma);
+    $('ov-tab-sfida').classList.toggle('active', !bioma);
+    $('ov-tab-bioma').setAttribute('aria-selected', String(bioma));
+    $('ov-tab-sfida').setAttribute('aria-selected', String(!bioma));
+    $('overlay').scrollTop = 0;   // la tab nuova parte dall'alto
+  }
+  function openHelp() {
+    setHelpTab(document.body.classList.contains('calibra') ? 'sfida' : 'bioma');
+    $('overlay').classList.add('show');
+  }
+  function toggleHelp() {
+    if ($('overlay').classList.contains('show')) $('overlay').classList.remove('show');
+    else openHelp();
+  }
+  $('btn-help').onclick = toggleHelp;
+  $('ov-tab-bioma').onclick = () => setHelpTab('bioma');
+  $('ov-tab-sfida').onclick = () => setHelpTab('sfida');
   $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
   /* tap fuori dal pannello (backdrop) chiude: su mobile non c'è ESC */
   $('overlay').addEventListener('click', e => {
@@ -707,7 +732,7 @@ export function wireUI() {
     }
     else if (e.code === 'KeyF') toggleFollow();
     else if (e.code === 'KeyS') send({ cmd: 'storm' });
-    else if (e.code === 'KeyH') $('overlay').classList.toggle('show');
+    else if (e.code === 'KeyH' || e.key === '?') toggleHelp();   // issue #17: anche «?» (Shift+/)
     else if (e.code === 'KeyG') cycleGrid();
     else if (e.code === 'KeyE') toggleEvolve();
     else if (e.code === 'KeyC') toggleChron();

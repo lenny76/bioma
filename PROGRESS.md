@@ -1761,3 +1761,64 @@ a fresh session, result with badges + praise hint (armonia 96), post-reload
 unlock state.
 
 **Next:** Step 6 (issue #17) - help overlay, mode toggle, full validation.
+
+## Issue #17 - Sfida Step 6: help overlay a tab + toggle Osserva/Calibra (DONE 2026-12-21)
+
+Ultimo step del piano Sfida: la modalita di gioco diventa un toggle esplicito
+(Osserva <-> Calibra) e la guida si sfaldia in due tab. La sandbox resta
+intatta: in Osserva il mondo si osserva/manipola come sempre, in Calibra i
+comandi che mutano il mondo spariscono e restano taratura + valvole.
+
+**Toggle di modalita DERIVATA (`js/sfida.js`):** `#btn-sfida` (pill) diventa
+`#mode-toggle` segmentato in `#bottomrow` (`#mode-osserva` 🔭 / `#mode-calibra`
+🎯). La modalita NON e salvata: `renderMode()` calcola
+`calibra = open || game.phase === 'running'` e sincronizza `.active` sui due
+bottoni + la classe `body.calibra`. Chiamata da ogni transizione (openSfida,
+closeSfida, beginRun, abortRun, finishRun, wireSfida iniziale). Conseguenze:
+- `body.calibra .sandbox-only { display: none }` nasconde i 7 comandi che
+  mutano il mondo (btn-food/pred/scav/storm/fire/disease/reset); pausa,
+  velocita, preset, camera, griglia, evoluzione, cronaca, save/load, guida
+  restano visibili (servono anche in run col pannello chiuso).
+- Click su «Osserva» con pannello aperto = chiusura (dal setup torna alla
+  sandbox; col risultato chiude e il toggle passa a Osserva perche phase !==
+  running). Click su «Osserva» DURANTE la run = no-op sicuro (guard
+  `if (!open) return`): la run continua in background con l'HUD e il toggle
+  resta Calibra. `toggleSfida` resta esportato ma non cablato.
+
+**Guida a tab (`index.html`, `js/ui.js`, `css/style.css`):** `#overlay` ottiene
+`.ov-tabs` (`#ov-tab-bioma` 🌍 / `#ov-tab-sfida` 🎯, role=tab + aria-selected)
+e due pannelli `.ov-panel`: `#ov-bioma` (contenuto esistente, invariato) e
+`#ov-sfida` (nuovo «Come si gioca - modalita 🎯 Calibra»: obiettivo, gate di
+sopravvivenza, armonia 0-100, knob, valvole live, progressione, hints, tasti
+e modalita + tip comparativo). Helper `setHelpTab/openHelp/toggleHelp` dentro
+`wireUI()` (scope condiviso con il keydown): `openHelp()` sceglie la tab dalla
+classe `body.calibra` (nessun import nuovo - dipendenza one-way confermata);
+H **o `?`** (Shift+/) aprono/chiudono la guida; la catena ESC resta invariata
+(pannello Sfida prima, guida ultima). `#btn-help` non e sandbox-only: resta
+sempre cliccabile.
+
+**CSS:** `#mode-toggle` pill segmentata (inline-flex, overflow hidden, bordo
+teal) + `.mode-btn` (fill `rgba(53,224,200,.42)` su `.active`, bold) +
+`.ov-tabs/.ov-tab/.ov-panel` stesso linguaggio; mobile (<=700px):
+`.mode-btn { padding: 10px 12px; font-size: 12.5px }` e `.ov-tab` analoghi -
+target tattili >= 30px verificati.
+
+**Tests:** smoke **151/151** invariato (nessuna logica pura nuova: tutto DOM).
+temp/check-sfida.mjs **63 -> 80 check**: default Osserva (toggle attivo,
+sandbox visibile), click Calibra apre + nasconde i 7 comandi, ✕ dal setup
+torna a Osserva, riapre; run in corso col pannello chiuso = Calibra attivo +
+sandbox nascosta, click Osserva = no-op; guida: H in Calibra parte dalla tab
+Sfida, tab commutano (display + aria-selected), ESC chiude, `?` apre, in
+Osserva `#btn-help` parte dalla tab Bioma, ✕ chiude; mobile: toggle dentro il
+viewport, menu ☰ aperto -> sandbox visibile in Osserva / nascosta in Calibra,
+tap Calibra/Osserva/✕ completo, target >= 30px. Zero errori JS.
+
+**Gate:** nessun numero di sim/CFG toccato (solo UI) - balance gate invariato,
+ri-verificato verde su seed 1 7 42. Smoke + build + check-sfida verdi.
+
+**Screenshots:** temp/sfida-desktop-help.png (guida tab Sfida in run),
+temp/sfida-desktop-hud.png (toggle Calibra attivo, comandi sandbox nascosti),
+temp/sfida-mobile-hud.png (menu ☰ + toggle segmentato su 390px).
+
+**Next:** piano Sfida completo (#12-#17). Restano fuori scope: issue #18
+(warning Node 20 in CI) - un workflow Pages custom e una decisione separata.

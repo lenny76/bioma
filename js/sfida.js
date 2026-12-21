@@ -1,4 +1,4 @@
-// Sfida (issue #14, #15, #16): controller di gioco — modulo SOLO browser (DOM).
+// Sfida (issue #14, #15, #16, #17): controller di gioco — modulo SOLO browser (DOM).
 // Possiede lo stato di gioco (js/scenarios.js), la schermata di setup
 // (scenario picker + slider di taratura), l'applicazione della taratura alla
 // sim (override CFG + reset del mondo col seed dello scenario + tune delle
@@ -168,6 +168,7 @@ function finishRun() {
   renderStatus();               // nasconde l'HUD live
   openSfida();                  // il risultato deve essere visto
   renderSfida();
+  renderMode();                 // issue #17: pannello aperto (risultato) -> modalità Calibra
 }
 
 /* ---------- UI: metadati dei knob + builder delle viste ----------
@@ -341,15 +342,29 @@ export function openSfida() {
   open = true;
   renderSfida();
   $('sfida').classList.add('show');
+  renderMode();
 }
 
 export function closeSfida() {
   if (!open) return;
   open = false;
   $('sfida').classList.remove('show');
+  renderMode();
 }
 
 export function toggleSfida() { if (open) closeSfida(); else openSfida(); }
+
+// issue #17: la modalità di gioco è DERIVATA, non salvata — Calibra se il
+// pannello è aperto O una run è in corso (la run continua in background con
+// l'HUD anche col pannello chiuso), altrimenti Osserva. renderMode sincronizza
+// i bottoni del toggle (.active) e la classe body.calibra (che nasconde i
+// comandi sandbox che mutano il mondo). Chiamata da ogni transizione di stato.
+function renderMode() {
+  const calibra = open || !!(game && game.phase === 'running');
+  $('mode-osserva').classList.toggle('active', !calibra);
+  $('mode-calibra').classList.toggle('active', calibra);
+  document.body.classList.toggle('calibra', calibra);
+}
 
 /* ---------- HUD live (issue #15): shocks + popolazioni + armonia ---------- */
 const WX_ICON = { storm: '⛈️', rain: '🌧️', drought: '🏜️', heat: '🌡️' };
@@ -448,6 +463,7 @@ function beginRun() {
   if (ST.paused) send({ cmd: 'pause', v: false });  // la run non parte in pausa
   closeSfida();
   renderStatus();
+  renderMode();   // issue #17: esplicito — run in corso, il toggle resta su Calibra anche col pannello chiuso
 }
 
 // «Annulla»: la run non viene valutata — si torna al setup con la stessa
@@ -461,6 +477,7 @@ function abortRun() {
   resetGame(game);
   renderSfida();
   renderStatus();
+  renderMode();   // issue #17: il pannello è ancora aperto (vista setup) -> modalità Calibra
 }
 
 /* ---------- eventi (delega su #sfida-body: niente listener per bottone) ---------- */
@@ -519,7 +536,13 @@ function onBodyInput(e) {
 }
 
 export function wireSfida() {
-  $('btn-sfida').onclick = toggleSfida;
+  // issue #17: il toggle segmentato sostituisce il pill #btn-sfida — «Calibra»
+  // apre il pannello, «Osserva» lo chiude. Durante una run il click su
+  // «Osserva» è un no-op sicuro (closeSfida esce subito se il pannello è già
+  // chiuso, e la run continua in background con l'HUD); dalla vista setup
+  // chiude il pannello e i comandi sandbox tornano visibili.
+  $('mode-calibra').onclick = openSfida;
+  $('mode-osserva').onclick = closeSfida;
   $('sfida-close').onclick = closeSfida;
   $('sfida').addEventListener('click', e => {   // tap fuori dal pannello chiude (mobile)
     if (e.target === $('sfida')) closeSfida();
@@ -537,6 +560,7 @@ export function wireSfida() {
     renderStatus();
   };
   renderStatus();
+  renderMode();   // issue #17: stato iniziale — Osserva attivo, body.calibra assente (sandbox intatta)
 }
 
 // hook di debug per i check headless (stesso pattern di window.__bioma):
