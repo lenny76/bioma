@@ -8,12 +8,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { setSeed, getSeed, getRngState, setRngState, urlSeed, clamp } from '../js/config.js';
+import { setSeed, getSeed, getRngState, setRngState, urlSeed, clamp, WATER_Y } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
 import { seed, clearWorld, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { resetSim } from '../js/sim.js';
 import { applyCommand, runSimTicks } from '../js/host.js';
-import { initTerrain } from '../js/terrain.js';
+import { initTerrain, heightAt } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
 import { chronAll, chronVersion } from '../js/chronicle.js';
 
@@ -25,6 +25,7 @@ const saveFile = path.join(dataDir, 'world.json');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const TICK_MS = 100;          // 10 tick/s di simulazione
 const SAVE_EVERY_MS = 30000;  // autosave su disco
+const KINDS = ['prey', 'pred', 'dec', 'scav'];   // kind cella validi (specchio dell'okCell del client)
 
 fs.mkdirSync(dataDir, { recursive: true });
 
@@ -79,7 +80,7 @@ function loadDisk() {
   let maxId = 0;
   const restore = (src, list) => {
     for (const c of (Array.isArray(src) ? src : [])) {
-      if (!c || !isFinite(c.x) || !isFinite(c.z)) continue;
+      if (!c || !isFinite(c.x) || !isFinite(c.z) || !KINDS.includes(c.k)) continue;   // kind invalido (save corrotto): cella fantasma evitata, come l'okCell del client
       const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
       cell.energy = isFinite(c.e) ? c.e : cell.energy;
       if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save v3 senza `i` -> 0 = sano)
@@ -95,12 +96,14 @@ function loadDisk() {
   restore(d.prey, preyCells); restore(d.pred, predCells); restore(d.dec, decCells); restore(d.scav, scavCells);
   for (const f of (Array.isArray(d.food) ? d.food : [])) {
     if (!f || !isFinite(f.x) || !isFinite(f.z)) continue;
+    if (heightAt(f.x, f.z) <= WATER_Y + 0.3) continue;   // cibo in acqua (save corrotto): irraggiungibile — si scarta come il client
     const food = new Food(f.x, f.z);
     if (f.id) { food.id = f.id; if (f.id > maxId) maxId = f.id; }
     foodList.push(food);
   }
   for (const k of (Array.isArray(d.carc) ? d.carc : [])) {
     if (!k || !isFinite(k.x) || !isFinite(k.z)) continue;
+    if (heightAt(k.x, k.z) <= WATER_Y + 0.3) continue;   // carcassa in acqua: si scarta come il client
     const carc = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40);
     carc.life = num(k.life, 0);
     if (k.id) { carc.id = k.id; if (k.id > maxId) maxId = k.id; }
