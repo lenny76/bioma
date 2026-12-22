@@ -28,7 +28,8 @@ export function applyCommand(m, ctx) {
     case 'fire': startFire(); break;
     case 'disease': startOutbreak(); break;
     case 'food':
-      for (let i = 0; i < 40; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
+      // come 'cibo': rispetto di CFG.maxFood (la riserva piena non accetta altro)
+      for (let i = 0; i < 40 && foodList.length < CFG.maxFood; i++) { const p = spawnOnLand(); foodList.push(new Food(p.x, p.z)); }
       break;
     // valvola immigrazione (Sfida issue #15): moltiplicatore LIVE sui rate di
     // respawn — sim.js legge ST.immigrazione (0 = immigrazione spenta). Clamp
