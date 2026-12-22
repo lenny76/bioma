@@ -30,11 +30,11 @@ complete as much as you can on your own". → **commits authorized** (no push).
 
 Per riprendere il lavoro: tutte le issue GitHub (#1–#18) **chiuse**, nessuna
 aperta; piano di espansione completo + **hardening pass** (7 fix, 22/12)
-committato e pushato. Sessione in corso: **direzione A — profondità ecologica**
-(ciclo di vita + ciclo dei nutrienti), batch committato localmente (no push).
+committato e pushato. **Direzione A — profondità ecologica** (ciclo di vita +
+ciclo dei nutrienti) completata: batch `4a17610` pushato, live aggiornato.
 
-- **HEAD** `59ed00a` (docs PROGRESS) + commit batch ecologia (vedi sezione
-  «Profondità ecologica» in fondo); smoke **155/155** (151 pre-esistenti +
+- **HEAD** `4a17610` (feat eco: ciclo di vita + nutrienti) su `59ed00a`
+  (docs); smoke **155/155** (151 pre-esistenti +
   4 nuovi: nutrienti ×2, gate di maturità, soglia stagionale).
 - **Batch ecologia (2026-12-22)**: (1) ciclo dei nutrienti — carcasse scadute
   arricchiscono il suolo (`enrichVeg`, v oltre la base fino a `fertCap`,
@@ -46,9 +46,10 @@ committato e pushato. Sessione in corso: **direzione A — profondità ecologica
   `t.maxAge` già persistiti; nessun campo nuovo.
 - **Balance gate**: seed 1 7 42 verdi col batch; set robustezza 1 5 7 42 99 256
   **verde** (prede min 353–451, pred min 14–15, scav ≥ 1, nessun cap).
-- **Live**: https://lenny76.github.io/bioma/ — pushato solo fino a `7f9fce5`
-  (main == origin/main a quel commit); il batch ecologia + docs **non pushati**
-  (il push pubblica il sito live).
+- **Live**: https://lenny76.github.io/bioma/ — **pushato** `4a17610`
+  (batch ecologia + docs); main == origin/main; CI + Deploy Pages verdi
+  (run del 2026-12-22T10:03Z). Il live serve la build col ciclo di vita +
+  nutrienti.
 - **Residuo noto**: `.claude/settings.local.json.no` untracked (artefatto di
   una sessione Claude — da cancellare o mettere in .gitignore).
 - **Harness di riferimento**: `temp/check-balance.mjs` (gate),
