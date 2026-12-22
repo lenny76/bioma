@@ -200,8 +200,11 @@ function serveStatic(req, res) {
 
 const server = http.createServer((req, res) => {
   applyUrlSeed(req.url);                          // ?seed=honored solo al primo avvio
-  if (req.url === '/ws' || (req.headers.upgrade && req.url === '/ws')) {
-    // gestito dal WebSocketServer via upgrade
+  if (req.url === '/ws') {
+    // il vero upgrade WebSocket è gestito da server.on('upgrade'); un GET plain
+    // (senza header Upgrade) altrimenti resterebbe appeso (niente res.end) -> 426.
+    if (req.headers.upgrade) return;
+    res.writeHead(426, { 'Content-Type': 'text/plain' }); res.end('Upgrade required: WebSocket only');
     return;
   }
   serveStatic(req, res);
