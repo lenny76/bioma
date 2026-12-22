@@ -1,5 +1,5 @@
 // Griglia spaziale uniforme per query di prossimita' (modulo puro, zero dipendenze)
-// Cella ~15 units su un mondo di ~170 (copertura fino a +-204).
+// Cella 150 units su un mondo di ~1700 (copertura fino a +-2040).
 const CELL = 150, HALF = 2040;
 
 export class SpatialGrid {
