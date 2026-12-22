@@ -135,6 +135,14 @@ export function waterSeekDir(x, z, e) {
   return { x: -gx / gl, z: -gz / gl };            // verso la distanza MINORE (il fiume)
 }
 
+/* Raggio massimo preda: size clampata a CFG.clamp.size (max 4.0) e r = 1.4*size,
+   quindi p.r ≤ 5.6. La query di kill del predatore deve coprire l'intera
+   distanza di contatto d < this.r + p.r: con +3.0 fisso le prede grandi entro
+   contatto ma fuori dal raggio query restavano invisibili (banda cieca fino a
+   2.6u, al massimo un tick — la griglia da 150u la maschera, ma il kill rate
+   sottostimato sfavorisce i predatori). */
+const MAX_PREY_R = 1.4 * CFG.clamp.size[1];
+
 export class Cell {
   constructor(x, z, kind, traits = {}) {
     this.id = allocId();
@@ -434,7 +442,7 @@ export class Cell {
       // prede fitte (risposta funzionale di Type II, stabilizzatore classico).
       if (this.handle <= 0) {
         let best = null, bd = Infinity;
-        gridPrey.query(this.x, this.z, this.r + 3.0, p => {
+        gridPrey.query(this.x, this.z, this.r + MAX_PREY_R, p => {
           if (p.dead) return;
           const d = Math.hypot(p.x - this.x, p.z - this.z);
           if (d < this.r + p.r && d < bd) { bd = d; best = p; }
