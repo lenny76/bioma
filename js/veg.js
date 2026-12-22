@@ -232,14 +232,26 @@ export function grazeVeg(x, z, amount) {
   if (v0 >= CFG.eco.overgrazedAt && fV[i] < CFG.eco.overgrazedAt) overgrazeCross = true;
   return fV[i];
 }
+/* ciclo dei nutrienti: una carcassa che scade arricchisce il suolo — v sale
+   (oltre la base, fino a fertCap). La updateVegField la riporta verso base col
+   rate di regrow: è un pulse di fertilità, non un aumento permanente (i pascoli
+   intensivi rigenerano dove muoiono gli animali, poi tornano alla densità base). */
+export function enrichVeg(x, z, amount) {
+  ensureVegField();
+  const i = vegIndex(x, z);
+  const v = fV[i] + amount;
+  fV[i] = v > CFG.eco.fertCap ? CFG.eco.fertCap : v;
+}
 /* rigenerazione esponenziale verso base (rate = CFG.eco.regrow, ~20s di
-   costante di tempo): le zone pascolate si richiudono quando il branco va via */
+   costante di tempo): le zone pascolate si richiudono quando il branco va via.
+   Simmetrica: sale verso base se v < base (pascolo) e scende verso base se
+   v > base (pulse di fertilità da carcassa) — v == base è equilibrio. */
 export function updateVegField(dt) {
   if (!fBase) ensureVegField();
   const k = Math.min(1, CFG.eco.regrow * dt);
   for (let i = 0; i < fV.length; i++) {
     const v = fV[i];
-    if (v < fBase[i]) fV[i] = v + (fBase[i] - v) * k;
+    if (v !== fBase[i]) fV[i] = v + (fBase[i] - v) * k;
   }
 }
 export function drainOvergraze() { const c = overgrazeCross; overgrazeCross = false; return c; }

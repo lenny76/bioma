@@ -246,14 +246,17 @@ export function syncViews(dt) {
       // gia' interpolato da net.interpolate verso tx/tz).
       const px = c.rx !== undefined ? c.rx : c.x;
       const pz = c.rz !== undefined ? c.rz : c.z;
-      const y = heightAt(px, pz) + c.r * 0.9;
+      // Ciclo di vita (solo visuale): i juvenile sono disegnati ridotti
+      // (youngScale) — la maturità è derivata da age/maxAge, nessuno stato extra.
+      const jk = c.age < c.t.maxAge * CFG.life.matureFrac ? CFG.life.youngScale : 1;
+      const y = heightAt(px, pz) + c.r * 0.9 * jk;
       const rot = rotT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
       dummy.position.set(px, y, pz);
       dummy.rotation.set(0, rot, 0);
-      dummy.scale.setScalar(c.r * 0.45);         // nucleo
+      dummy.scale.setScalar(c.r * 0.45 * jk);         // nucleo
       dummy.updateMatrix();
       nucleusInst.setMatrixAt(ci, dummy.matrix);
-      dummy.scale.setScalar(c.r);                // membrana
+      dummy.scale.setScalar(c.r * jk);                // membrana
       dummy.updateMatrix();
       membraneInst.setMatrixAt(ci, dummy.matrix);
       const sick = c.inf > 0;
@@ -304,15 +307,17 @@ export function syncViews(dt) {
     const pz = c.rz !== undefined ? c.rz : c.z;
     const effN = clamp((c.t.eff - 0.5) / 2, 0, 1);
     const nSpikes = 5 + Math.round(effN * 7);          // 5..12
-    const spikeScale = c.r * 0.16;
-    const spikeHeight = c.r * (0.45 + effN * 0.4);
-    dummy.position.set(px, heightAt(px, pz) + c.r * 0.9, pz);
+    // juvenile ridotti anche sulle spine (vedi ciclo di vita nel loop celle)
+    const jk = c.age < c.t.maxAge * CFG.life.matureFrac ? CFG.life.youngScale : 1;
+    const spikeScale = c.r * 0.16 * jk;
+    const spikeHeight = c.r * (0.45 + effN * 0.4) * jk;
+    dummy.position.set(px, heightAt(px, pz) + c.r * 0.9 * jk, pz);
     dummy.rotation.set(0, rotT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     for (let i = 0; i < nSpikes && si < MAX_PRED * 12; i++) {
       const a = (i / nSpikes) * TAU;
-      spikeDummy.position.set(Math.cos(a) * c.r * 0.9, Math.sin(a * 3) * c.r * 0.25, Math.sin(a) * c.r * 0.9);
+      spikeDummy.position.set(Math.cos(a) * c.r * 0.9 * jk, Math.sin(a * 3) * c.r * 0.25 * jk, Math.sin(a) * c.r * 0.9 * jk);
       spikeDummy.scale.set(spikeScale, spikeHeight, spikeScale);
       tmpV.copy(spikeDummy.position).multiplyScalar(2);
       spikeDummy.lookAt(tmpV);

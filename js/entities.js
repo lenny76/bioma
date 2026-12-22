@@ -7,7 +7,7 @@ import { heightAt, nearRiver, moistureAt, slopeAt, riverDistAt } from './terrain
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
-import { grazeVeg, vegVAt } from './veg.js';
+import { grazeVeg, vegVAt, enrichVeg } from './veg.js';
 
 /* ---------- id entità (stabili per la sincronizzazione server->client) ---------- */
 let _id = 0;
@@ -49,6 +49,10 @@ export function updateCarcasses(dt) {
     const k = carcasses[i];
     k.update(dt);
     if (k.life > CFG.carcassLife) {
+      // ciclo dei nutrienti: la decomposizione restituisce nutrienti al suolo
+      // (v sale oltre la base, fino a fertCap) — i pascoli si rigenerano dove
+      // muoiono gli animali. Indipendente dalla conversione a cibo sotto.
+      enrichVeg(k.x, k.z, CFG.eco.carcassFert);
       if (rng() < CFG.carcassToFoodChance && foodList.length < CFG.maxFood) foodList.push(new Food(k.x, k.z));
       k.destroy();
       carcasses.splice(i, 1);
@@ -191,6 +195,11 @@ export class Cell {
     if (this.isPred) gridPred.insert(this);
     else if (!this.isDec && !this.isScav) gridPrey.insert(this);
   }
+  /* Ciclo di vita: la maturità riproduttiva è derivata da maxAge (tratto
+     persistito) → NESSUN bump di save. Una cella è juvenile (age < maxAge ×
+     matureFrac) e non si divide; da adulta (age ≥ soglia) si riproduce fino alla
+     senescenza (#10). Completa il ciclo: nascita → juvenile → adulto → senescente. */
+  isMature() { return this.age >= this.t.maxAge * CFG.life.matureFrac; }
   move(dt) {
     let ax = 0, az = 0;
     let panic = 1;
@@ -459,13 +468,17 @@ export class Cell {
     // Cap morbido: l'energia non supera mai la soglia di divisione; l'eccesso
     // (prede mangiate con divisione bloccata da cooldown/cap) viene sprecato,
     // altrimenti il predatore accumula centinaia di punti sopra il massimo.
-    const capE = this.isPred ? CFG.predSplitEnergy : this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy;
-    if (this.energy > capE) this.energy = capE;
+    const splitBase = this.isPred ? CFG.predSplitEnergy : this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy;
+    if (this.energy > splitBase) this.energy = splitBase;
     // Cooldown divisione + #9: countdown dell'elaborazione del pasto
     if (this.cooldown > 0) this.cooldown -= dt;
     if (this.handle > 0) this.handle -= dt;
-    const splitThresh = this.isPred ? CFG.predSplitEnergy : (this.isScav ? CFG.scavSplit : this.isDec ? CFG.decSplit : CFG.splitEnergy);
-    if (this.energy >= splitThresh) this.divide();
+    // Riproduzione stagionale: la soglia è modulata dalla fertilità della
+    // stagione (CFG.life.repro). repro > 1 → soglia sotto il cap (boom, si
+    // divide prima); repro < 1 → soglia sopra il cap (busta: l'energia si arma
+    // al cap ma non basta a dividere). Il gate di maturità vive in divide().
+    const reproMul = CFG.life.repro[ST.seasonIdx] || 1;
+    if (this.energy >= splitBase / reproMul) this.divide();
     // issue #11 — sete: cresce al rate base modulato da stagione e meteo
     // (siccità/ondata accelerano, pioggia rallenta); entro drinkPad dalla
     // sponda beve e si azzera (le celle non possono entrare in acqua —
@@ -484,6 +497,10 @@ export class Cell {
     else if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
   }
   divide() {
+    // Ciclo di vita: i juvenile non sono ancora riproduttivamente maturi — non
+    // si dividono (conservano l'energia, che diventerà theirs da adulti). La
+    // maturità è derivata da maxAge (persistito): nessun bump di save.
+    if (!this.isMature()) return;
     const list = this.isPred ? predCells : this.isScav ? scavCells : this.isDec ? decCells : preyCells;
     const cap = this.isPred ? CFG.caps.pred : this.isScav ? CFG.caps.scav : this.isDec ? CFG.caps.dec : CFG.caps.prey;
     if (list.length >= cap) { this.energy *= 0.995; return; }

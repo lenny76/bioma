@@ -30,22 +30,25 @@ complete as much as you can on your own". → **commits authorized** (no push).
 
 Per riprendere il lavoro: tutte le issue GitHub (#1–#18) **chiuse**, nessuna
 aperta; piano di espansione completo + **hardening pass** (7 fix, 22/12)
-committato e pushato — nessuna sessione di lavoro in corso, nuove direzioni
-da decidere con l'utente.
+committato e pushato. Sessione in corso: **direzione A — profondità ecologica**
+(ciclo di vita + ciclo dei nutrienti), batch committato localmente (no push).
 
-- **HEAD** `7f9fce5` (hardening: raggio query di kill del predatore), working
-  tree pulito; smoke **151/151** ri-eseguito il 2026-12-22.
-- **Hardening pass (2026-12-22)**: 7 fix di validazione/robustezza su codice
-  pre-esistente (vedi sezione «Hardening pass» in fondo) — nessun bump di
-  save, nessun numero di modello toccato (l'unico fix con impatto potenziale,
-  `MAX_PREY_R`, misurato: metric balance invariate su seed 1 7 42).
-- **Save v8** (idratazione, #11) invariato: l'hardening usa solo compat
-  field-level; `loadDisk` del server ora valida il kind delle celle e scarta
-  cibo/carcasse in acqua (specchio del client).
-- **Balance gate**: invariato (ultima misurazione completa nel fix `7f9fce5`).
-- **Live**: https://lenny76.github.io/bioma/ — tutto pushato (main ==
-  origin/main); CI + Deploy Pages verdi su HEAD `7f9fce5` (run del
-  2026-12-22T00:33Z, build vite con path relativi).
+- **HEAD** `59ed00a` (docs PROGRESS) + commit batch ecologia (vedi sezione
+  «Profondità ecologica» in fondo); smoke **155/155** (151 pre-esistenti +
+  4 nuovi: nutrienti ×2, gate di maturità, soglia stagionale).
+- **Batch ecologia (2026-12-22)**: (1) ciclo dei nutrienti — carcasse scadute
+  arricchiscono il suolo (`enrichVeg`, v oltre la base fino a `fertCap`,
+  relaxation simmetrica in `updateVegField`); (2) stadi di vita — gate di
+  maturità in `divide()` derivato da `maxAge` (nessun bump di save) + scala
+  visuale juvenile in views.js; (3) riproduzione stagionale — soglia di
+  divisione modulata da `CFG.life.repro` (primavera boom, inverno busta).
+- **Save v8** (idratazione, #11) **invariato**: maturità derivata da `age` +
+  `t.maxAge` già persistiti; nessun campo nuovo.
+- **Balance gate**: seed 1 7 42 verdi col batch; set robustezza 1 5 7 42 99 256
+  **verde** (prede min 353–451, pred min 14–15, scav ≥ 1, nessun cap).
+- **Live**: https://lenny76.github.io/bioma/ — pushato solo fino a `7f9fce5`
+  (main == origin/main a quel commit); il batch ecologia + docs **non pushati**
+  (il push pubblica il sito live).
 - **Residuo noto**: `.claude/settings.local.json.no` untracked (artefatto di
   una sessione Claude — da cancellare o mettere in .gitignore).
 - **Harness di riferimento**: `temp/check-balance.mjs` (gate),
@@ -1956,5 +1959,77 @@ balance gate invariato (misurato nel fix entity, l'unico con impatto
 potenziale) · CI + Deploy Pages verdi su HEAD `7f9fce5` · tutto pushato
 (main == origin/main; il live serve la build hardened).
 
-**Next:** nessuna sessione in corso — nuove direzioni da decidere con
-l'utente (il piano di espansione e le issue #1–#18 sono completi).
+**Next:** nessuna sessione in corso - nuove direzioni da decidere con
+l'utente (il piano di espansione e le issue #1-#18 sono completi).
+
+## Profondità ecologica — ciclo di vita + ciclo dei nutrienti (DONE 2026-12-22)
+
+Direzione **A — Profondità ecologica** scelta dall'utente tra le opzioni di
+evoluzione. Batch: **nutrient loop (carcasse→suolo) + stadi di vita (juvenile)
++ riproduzione stagionale**. Territorialità/memoria rinviata (non nel batch).
+
+### 1. Ciclo dei nutrienti (carcasse → suolo)
+
+- `js/veg.js`: nuovo export `enrichVeg(x, z, amount)` — aggiunge vitalità `v`
+  alla cella di suolo (cap assoluto `CFG.eco.fertCap`). `updateVegField` resa
+  **simmetrica**: la v risale verso base da sotto (pascolo, com'era) e scende
+  verso base da sopra (pulse di fertilità) — `v == base` è equilibrio.
+- `js/entities.js` `updateCarcasses()`: quando una carcassa scade
+  (`life > CFG.carcassLife`) la decomposizione restituisce nutrienti al suolo
+  (`enrichVeg(k.x, k.z, CFG.eco.carcassFert)`) — **indipendente** dalla
+  conversione a cibo (`carcassToFoodChance`): il loop morte→suolo→vegetazione
+  è garantito anche quando il cibo non viene generato.
+- Effetto emergente: `foodSpotInfo` pesa la v locale (spawn del cibo dove il
+  suolo è fertile) → i pascoli intensivi si rigenerano dove gli animali
+  muoiono. La v arricchita decade col rate di `regrow` (~20s): pulse, non
+  aumento permanente. Campo effimero: **non persistito** (come il resto di
+  veg.js) → nessun bump di save.
+- Numeri conservativi: `carcassFert: 0.25`, `fertCap: 1.4` (base ≤ 1 → ~+40%).
+
+### 2. Stadi di vita (juvenile → adulto)
+
+- `js/entities.js`: metodo `isMature()` — `age >= t.maxAge * CFG.life.matureFrac`.
+  La maturità è **derivata** da `age` + `maxAge` (tratto già persistito da v7/v8)
+  → **nessun bump di save**, nessun campo nuovo.
+- Gate in `divide()`: i juvenile non si dividono e **conservano l'energia**
+  (early-return prima di qualsiasi spreado/cap — la divisione bloccata dal cap
+  invece fa `energy *= 0.995`: qui non si tocca niente, il juvenile accumula).
+- Completa il ciclo di vita con la senescenza (#10): nascita → juvenile →
+  adulto (si riproduce) → senescenza → morte (carcassa → nutrienti, punto 1).
+- `js/views.js` (browser-only): scala visuale dei juvenile
+  (`CFG.life.youngScale = 0.72`) su nucleo/membrana/spine + offset y.
+
+### 3. Riproduzione stagionale
+
+- `CFG.life.repro = [1.1, 1.0, 1.0, 0.8]` (primavera/estate/autunno/inverno):
+  moltiplicatore di fertilità sulla soglia di divisione —
+  `energy >= splitBase / repro[ST.seasonIdx]`.
+- `repro > 1` (primavera): soglia **sotto** il cap morbido dell'energia → boom
+  riproduttivo. `repro < 1` (inverno): soglia **sopra** il cap → l'energia si
+  arma al cap ma non basta a dividere → busta invernale (il cap non scala).
+- Rifattorizzazione `tick()`: `capE`/`splitThresh` unificati in `splitBase`
+  (stesso valore, un solo lookup di tipo).
+
+### Test e verifica
+
+- Smoke **155/155** (era 151): 4 nuovi test — enrichVeg + cap fertCap;
+  carcassa scaduta che arricchisce il suolo; gate di maturità (juvenile non
+  divide + conservo energia, adulto divide, child juvenile); soglia stagionale
+  (inverno: cap senza divisione, primavera: stessa energia → divisione).
+- 2 test pre-esistenti aggiornati (divisione su cella fresh ora richiede età
+  adulta + stagione): «resistenza: eredità…» (età adulta) e «#10: maxAge
+  ereditato…» (età adulta + `ST.seasonIdx = 0`).
+- Balance gate seed 1 7 42: **OK** col batch (prede min 353-372, pred min 14-15,
+  scav min 1-2, prede peak ≥ 40 ovunque). Set robustezza 1 5 7 42 99 256:
+  vedi esito sotto.
+- Nessun bump di save (v8 invariato): maturità derivata, fertilità effimera.
+
+**Esito gate robustezza** (1 5 7 42 99 256, 840s, dt 1/30): **OK ovunque** —
+prede min 353–451 (peak ≥ 40 sempre, mai < 10), predatori min 14–15,
+necrofagi min 1–2, nessuna esplosione a cap (0/14 su tutti i seed).
+Focolai epidemici (seed 7: 1849 malati, seed 99: 1856) assorbiti senza
+crolli — la riproduzione stagionale + il loop dei nutrienti non hanno
+sterilizzato l'ecosistema.
+
+**Next:** direzione A restante — territorialità/memoria (deferita); oppure nuove
+direzioni da decidere con l'utente.

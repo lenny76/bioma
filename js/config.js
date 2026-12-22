@@ -56,6 +56,23 @@ export const CFG = {
   // eff: clamp estratto da entities.js (prima hardcoded) così la dashboard
   // (evolve.js) legge gli stessi range da cui derivano le distribuzioni.
   clamp: { speed: { dec: [8, 40], other: [24, 80] }, sense: [24, 90], senseScav: [40, 130], size: [1.2, 4.0], eff: [0.5, 2.5], res: [0, 0.9], maxAge: [100, 700] },
+  // Ciclo di vita (profondità ecologica): maturità riproduttiva + riproduzione
+  // stagionale. La MATURITÀ è derivata da maxAge (tratto già persistito da v7):
+  // una cella è juvenile finché age < maxAge × matureFrac e NON si divide —
+  // NESSUN bump di save (età + trait bastano a derivare lo stadio). Completa il
+  // ciclo di vita con la senescenza (#10): nascita → juvenile → adulto (si
+  // riproduce) → senescenza → morte (carcassa → nutrienti nel suolo, vedi eco).
+  // `repro` è la fertilità stagionale [primavera, estate, autunno, inverno]:
+  // moltiplicatore sulla soglia di divisione (threshold = splitEnergy / repro).
+  // repro > 1 → soglia sotto il cap dell'energia → riproduzione facile (boom
+  // primaverile); repro < 1 → soglia sopra il cap → riproduzione soppressa
+  // (l'energia si arma al cap senza dividere: busta invernale). Tuning
+  // conservativo: gate temp/check-balance.mjs (seed 1 7 42 + set robustezza).
+  life: {
+    matureFrac: 0.12,                 // frazione di maxAge per la maturità (~34s prede, ~53s pred)
+    repro: [1.1, 1.0, 1.0, 0.8],      // fertilità stagionale: boom primavera, busta inverno
+    youngScale: 0.72,                 // (solo visuale) scala dei juvenile in views.js
+  },
   // meteo variabile (dinamica ambientale): la tempesta diventa un evento fra più
   // tipi, ognuno con effetti ecologici distinti. ST.storm.type sceglie l'effetto;
   // i pesi per stagione ([primavera, estate, autunno, inverno]) governano la occorrenza.
@@ -168,6 +185,15 @@ export const CFG = {
     vegFood: 1.2,         // preferenza di spawn del cibo per unità di v (score)
     overgrazedAt: 0.30,   // soglia cronaca: attraversamento in discesa di v
     chronCooldown: 25,    // secondi tra voci 🐾 (niente spam)
+    // Ciclo dei nutrienti (profondità ecologica): una carcassa in decomposizione
+    // (scade oltre carcassLife) restituisce nutrienti al SUOLO — la vitalità v
+    // della cella sale (oltre la base, fino a fertCap). Il cibo si deposita dove
+    // v è alto (foodSpotInfo), quindi i pascoli intensivi si rigenerano dove gli
+    // animali muoiono: loop chiuso morte → suolo → vegetazione → cibo. La v
+    // Arricchita risale verso base col rate di regrow (pulse di fertilità, non
+    // permanente). Campo effimero: non persistito (come il resto di veg.js).
+    carcassFert: 0.25,    // v aggiunto al suolo per ogni carcassa che scade
+    fertCap: 1.4,         // tetto assoluto di v (la base è ≤ 1: ~+40% di fertilità)
   },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s
