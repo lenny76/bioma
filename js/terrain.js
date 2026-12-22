@@ -360,7 +360,18 @@ function bilinear(grid, x, z) {
   const tx = Math.max(0, Math.min(1, fx - ix)), tz = Math.max(0, Math.min(1, fz - iz));
   const i = iz * HM_N + ix;
   const v00 = grid[i], v10 = grid[i + 1], v01 = grid[i + HM_N], v11 = grid[i + HM_N + 1];
-  return v00 * (1 - tx) * (1 - tz) + v10 * tx * (1 - tz) + v01 * (1 - tx) * tz + v11 * tx * tz;
+  // RIVER_DIST è Infinity fuori dalla zona d'influenza dei fiumi: un vertice
+  // Infinity con peso nullo darebbe Infinity*0 = NaN. I termini a peso nullo
+  // (tx/tz esattamente 0 o 1) valgono ±0 sui campi finiti — ometterli è
+  // bit-perfetto (sommare 0 è identità IEEE-754) e azzera il NaN sui nodi esatti
+  // della griglia (riverDistAt/nearRiver). Stessa associativa delle potenze.
+  const ax = 1 - tx, az = 1 - tz;
+  let s = 0;
+  if (ax > 0 && az > 0) s += v00 * ax * az;
+  if (tx > 0 && az > 0) s += v10 * tx * az;
+  if (ax > 0 && tz > 0) s += v01 * ax * tz;
+  if (tx > 0 && tz > 0) s += v11 * tx * tz;
+  return s;
 }
 
 function segDist(px, pz, ax, az, bx, bz) {
