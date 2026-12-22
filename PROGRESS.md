@@ -1,7 +1,7 @@
 # PROGRESS — bioma3d expansion (big + procedural world)
 
 Working file for resuming interrupted work. Update it at every meaningful step.
-Last update: 2026-12-21.
+Last update: 2026-12-22.
 
 ## Goal (vision confirmed by the user)
 
@@ -26,21 +26,28 @@ complete as much as you can on your own". → **commits authorized** (no push).
 | **3. More species** | Food web | **DONE** (scavengers: fresh-carcass niche, coexist with decomposers) |
 | **4. Environmental dynamics** | Disease, fire (variable weather already done in W) | **DONE** (fire + disease) |
 
-## Stato attuale (snapshot 2026-12-21)
+## Stato attuale (snapshot 2026-12-22)
 
 Per riprendere il lavoro: tutte le issue GitHub (#1–#18) **chiuse**, nessuna
-aperta; nessun item in sospeso — nuove direzioni da decidere con l'utente.
+aperta; piano di espansione completo + **hardening pass** (7 fix, 22/12)
+committato e pushato — nessuna sessione di lavoro in corso, nuove direzioni
+da decidere con l'utente.
 
-- **HEAD** `d9a452b` (issue #18), working tree pulito; smoke **151/151**
-  ri-eseguito il 2026-12-21.
-- **Save v8** (idratazione, #11) sia su server (discarding v<8) sia in
-  localStorage (`loadState` rifiuta v ≠ 8). Da #11 nessun bump: #12–#17 sono
-  solo gioco Sfida/UI/logica pura.
-- **Balance gate**: ultima ri-verifica in #17 (seed 1 7 42, verde); le valve
-  di #15 (`ST.immigrazione` default 1 = no-op) erano state misurate invarianti.
-- **Live**: https://lenny76.github.io/bioma/ serve la build vite (`dist/`,
-  path relativi) tramite il workflow Pages custom (#18); CI + Deploy Pages
-  verdi su HEAD (run 50740969284 / 50740969247).
+- **HEAD** `7f9fce5` (hardening: raggio query di kill del predatore), working
+  tree pulito; smoke **151/151** ri-eseguito il 2026-12-22.
+- **Hardening pass (2026-12-22)**: 7 fix di validazione/robustezza su codice
+  pre-esistente (vedi sezione «Hardening pass» in fondo) — nessun bump di
+  save, nessun numero di modello toccato (l'unico fix con impatto potenziale,
+  `MAX_PREY_R`, misurato: metric balance invariate su seed 1 7 42).
+- **Save v8** (idratazione, #11) invariato: l'hardening usa solo compat
+  field-level; `loadDisk` del server ora valida il kind delle celle e scarta
+  cibo/carcasse in acqua (specchio del client).
+- **Balance gate**: invariato (ultima misurazione completa nel fix `7f9fce5`).
+- **Live**: https://lenny76.github.io/bioma/ — tutto pushato (main ==
+  origin/main); CI + Deploy Pages verdi su HEAD `7f9fce5` (run del
+  2026-12-22T00:33Z, build vite con path relativi).
+- **Residuo noto**: `.claude/settings.local.json.no` untracked (artefatto di
+  una sessione Claude — da cancellare o mettere in .gitignore).
 - **Harness di riferimento**: `temp/check-balance.mjs` (gate),
   `temp/check-sfida.mjs` (80 check, gioco Sfida), `temp/check-terrain.mjs` +
   `temp/probe-mount.mjs` (morfologia terreno), `temp/check-snow.mjs` (browser).
@@ -1894,3 +1901,60 @@ setup-node/upload-pages-artifact/deploy-pages verificati da `action.yml`.
   `2026.12.21.06.11` (timestamp del runner, come previsto).
 - Smoke 151/151 ri-verificato il 21/12; nessuna modifica al modello →
   balance gate non richiesto (come da convenzione: solo CI/build).
+
+## Hardening pass — 7 fix di validazione/robustezza (DONE 2026-12-22)
+
+Pass di revisione su codice pre-esistente (dopo #18): nessun feature nuovo,
+nessun bump di save, nessun numero di modello toccato. Ordine cronologico dei
+commit (dopo lo snapshot docs `0e01277`):
+
+- **`f232a80` docs(grid.js)** — commento della griglia spaziale allineato alle
+  costanti reali (CELL=150, HALF=2040, mondo ~1700); diceva «~15 units su un
+  mondo di ~170, copertura ±204» (pre-rebalance ×10). Solo commento.
+
+- **`a585590` host.js — comando `seed` valida `m.v` prima dello `>>> 0`**:
+  i valori negativi facevano wrap (`-5 >>> 0` = 0xffffffff, passava il check
+  di range → mondo rigenerato col seed sbagliato). Ora validazione
+  `typeof number && 1 ≤ v ≤ 0xffffffff` prima dello `>>> 0`, allineata al
+  comando `reset` (stesso range; non numerici ignorati).
+
+- **`ce0ead6` host.js — comando `food` rispetta `CFG.maxFood`**: aggiungeva
+  40 cibo anche a riserva piena (il comando `cibo` della valvola Sfida invece
+  già no). Loop ora `i < 40 && foodList.length < CFG.maxFood`.
+
+- **`f56e885` server/index.js — `GET /ws` plain risponde 426**: senza header
+  `Upgrade` la richiesta finiva nel ramo WS e restava appesa (nessun
+  `res.end`); ora 426 «Upgrade required: WebSocket only». Il vero upgrade WS
+  (`server.on('upgrade')`) è invariato.
+
+- **`9ef02ed` server/index.js — `loadDisk` valida i dati a disco**: (a) kind
+  cella ∈ `KINDS = ['prey','pred','dec','scav']` (specchio dell'`okCell` del
+  client) — niente celle fantasma da save corrotti; (b) cibo e carcasse con
+  `heightAt ≤ WATER_Y + 0.3` scartati (irraggiungibili), come già faceva il
+  client in `persistence.js`. Nuovi import: `WATER_Y` (config), `heightAt`
+  (terrain).
+
+- **`f438667` terrain.js — guard NaN nella bilinear**: `RIVER_DIST` è
+  `Infinity` fuori dalla zona d'influenza dei fiumi; un vertice Infinity con
+  peso nullo (tx/tz esattamente 0 o 1) produceva `Infinity*0 = NaN` su
+  `riverDistAt`/`nearRiver` (e quindi su `waterSeekDir`/celle assetate).
+  Fix: i termini a peso nullo si omettono — sui campi finiti è bit-perfetto
+  (somare ±0 è identità IEEE-754, stessa associativa delle potenze) e sui
+  nodi esatti della griglia azzera il NaN.
+
+- **`7f9fce5` entities.js — raggio query di kill del predatore**: la query
+  usava `this.r + 3.0` ma la distanza di contatto è `d < this.r + p.r` con
+  `p.r` fino a `MAX_PREY_R = 1.4 × CFG.clamp.size[1] = 5.6`: prede grandi
+  entro contatto ma fuori query restavano invisibili (banda cieca fino a
+  2.6u, al massimo un tick — la griglia da 150u la maschera, ma il kill rate
+  sottostimato sfavorisce i predatori). Ora `this.r + MAX_PREY_R` (constante
+  esportata con commento derivato dal clamp). Metric balance **invariate** su
+  seed 1 7 42 (840s).
+
+**Verifiche complessive:** smoke **151/151** ri-eseguito il 2026-12-22 ·
+balance gate invariato (misurato nel fix entity, l'unico con impatto
+potenziale) · CI + Deploy Pages verdi su HEAD `7f9fce5` · tutto pushato
+(main == origin/main; il live serve la build hardened).
+
+**Next:** nessuna sessione in corso — nuove direzioni da decidere con
+l'utente (il piano di espansione e le issue #1–#18 sono completi).
