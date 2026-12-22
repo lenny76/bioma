@@ -60,7 +60,9 @@ export function applyCommand(m, ctx) {
       resetSim();
       save();
     } break;
-    case 'seed': { const v = m.v >>> 0; if (v >= 1 && v <= 0xffffffff) { setSeed(v); initTerrain(getSeed()); resetSim(); } } break;
+    // seed: valida m.v PRIMA dello >>> 0 (come reset): altrimenti i negativi
+    // fanno wrap (-5 -> 0xffffffff passerebbe il check di range). Non numerici ignorati.
+    case 'seed': { const v = (typeof m.v === 'number' && m.v >= 1 && m.v <= 0xffffffff) ? (m.v >>> 0) : 0; if (v) { setSeed(v); initTerrain(getSeed()); resetSim(); } } break;
     case 'save': save(); break;
     case 'reload': load(); break;
   }
