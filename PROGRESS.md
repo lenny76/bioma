@@ -2032,5 +2032,50 @@ Focolai epidemici (seed 7: 1849 malati, seed 99: 1856) assorbiti senza
 crolli — la riproduzione stagionale + il loop dei nutrienti non hanno
 sterilizzato l'ecosistema.
 
-**Next:** direzione A restante — territorialità/memoria (deferita); oppure nuove
+**Next:** direzione A restante - territorialità/memoria (deferita); oppure nuove
 direzioni da decidere con l'utente.
+
+## Robustezza: risoluzione delle debolezze strutturali
+
+Analisi del progetto → risoluzione di tutte le fragilità individuate (comportamento
+e bilanciamento invariati; commenti in italiano, identificatori in inglese).
+
+- **Balance gate in CI**: `tests/balance.test.mjs` (tracciato, default seed 1 7 42)
+  promosso dalla copia gitignorata `temp/check-balance.mjs`; `npm test` = smoke +
+  balance; nuovo script `test:balance`. CI (`ci.yml`) esegue smoke, balance gate e
+  browser test. Gate rilanciato dopo ogni modifica: seed 1/7/42 OK (stessi numeri).
+- **Test browser tracciati**: `tests/browser-smoke.mjs` (puppeteer-core, devDependency)
+  verifica su `dist/`: A) `?solo=1` (mondo vivo, pausa, save/load localStorage,
+  pannello Sfida + avvio run), B) fallback automatico a solo senza server,
+  C) single-file `file://`, D) client+server vero con `BIOMA_DATA` isolato.
+  16/16 ok in locale; in CI dopo `npm run build && npm run build:single`; salta
+  cortesemente se non trova Chrome (`CHROME_PATH` per forzarlo).
+- **Fix `build:single`**: `tools/make-single.mjs` non riconosceva gli asset
+  relativi `./assets/…` prodotti da Vite (base `./` per Pages): `bioma.html`
+  restava con script esterni. Ora accetta `./` e `/`, verifica che non restino
+  asset esterni ed esce in errore; il single-file pesa ~915 KB ed è davvero autonomo.
+- **Persistenza de-duplicata**: nuovo `js/savefmt.js` (`SAVE_VERSION = 8`,
+  serializzatori cell/food/carcass/ST, `encodeSave`, validatori e `cellFromRecord`)
+  usato sia da `server/index.js` sia da `js/persistence.js`.
+- **File monolitici spezzati** (API pubblica invariata):
+  - `tests/smoke.test.mjs` → entry point + sezioni `tests/smoke/NN-*.mjs`,
+    con `env.mjs` / `model.mjs` / `harness.mjs` condivisi;
+  - `js/ui.js` → `ui-toast.js`, `ui-chron.js`, `ui-minimap.js`, `ui-panels.js`,
+    `ui-evolve.js`, `ui-grid.js`, `ui-wx.js`;
+  - `js/scene.js` → `scene-veg.js` (vegetazione instanced + vitalità),
+    `scene-visuals.js` (pioggia + fuoco);
+  - `js/sfida.js` → `sfida-cfg.js` (override CFG puri), `sfida-progress.js`
+    (localStorage), `sfida-views.js` (builder HTML puri);
+  - `js/entities.js` → `entity-rules.js` (regole/placement puri ri-esportati).
+- **Stato globale mitigato**: contratto esplicito in `js/state.js` (singleton di
+  processo, reset solo via `resetSim()`); nuovi test in `tests/smoke/11-state.mjs`
+  verificano reset pulito di mondo/contatori/valvole e replay deterministico
+  dello stesso seed dopo un mondo diverso (157 test smoke, tutti verdi).
+- **Minori**: `$` spostato in `js/dom.js` (config.js resta headless);
+  `serveStatic` con `decodeURIComponent` + `path.resolve`/`path.relative`
+  contro traversal; `pred`/`scav` in `host.js` rispettano i cap; `.gitignore`
+  ignora `.claude/settings.local.json.*`; rimossi file locale non tracciati.
+- **Verifica finale**: `node tests/smoke.test.mjs` 157/157; `node
+  tests/balance.test.mjs` seed 1/7/42 OK (prede min 353-372, pred min 14-15,
+  scav min 1-2, mai prede<10); `npm run build` e `npm run build:single` ok;
+  `node tests/browser-smoke.mjs` 16/16. AGENTS.md e README aggiornati.

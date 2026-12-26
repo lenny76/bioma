@@ -6,12 +6,16 @@ serves `main` (pushing deploys the live site).
 
 ## Commands
 
-- Smoke test — the only tracked test, and what CI runs: `node tests/smoke.test.mjs`
-  (currently 151 tests; keep it green).
-- `npm test` = smoke + `temp/check-balance.mjs`. Fails on a fresh clone: `temp/` is
-  gitignored, so the gate only exists locally.
-- Balance gate — run manually before committing any balance/ecology change:
-  `node temp/check-balance.mjs [seed...]` (default seeds 1 7 42; robustness set 1 5 7 42 99 256).
+- Smoke test (headless model): `node tests/smoke.test.mjs`
+  (currently 157 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
+- `npm test` = smoke + tracked balance gate. Balance gate - run before committing
+  any balance/ecology change: `node tests/balance.test.mjs [seed...]`
+  (default seeds 1 7 42; robustness set 1 5 7 42 99 256; slow ~2+ min/seed).
+  `temp/check-balance.mjs` remains as the old local copy (temp/ gitignored).
+- Browser smoke test (headless Chrome via `puppeteer-core`, all in CI):
+  `npm run build && npm run build:single && node tests/browser-smoke.mjs`
+  (`npm run test:browser` runs just the script; auto-skips if no Chrome,
+  override with `CHROME_PATH`).
 - `npm run dev` — sim server :3000 + Vite :5173; open http://localhost:5173 (`/ws` proxied to :3000).
 - `npm start` — server only, http://localhost:3000. Env: `PORT`, `BIOMA_DATA`
   (isolated world-data dir — use it for test servers so you don't touch the real `data/`).
@@ -21,10 +25,17 @@ serves `main` (pushing deploys the live site).
 ## Architecture
 
 - Model/view split: `js/config.js`, `state.js`, `grid.js`, `terrain.js`, `entities.js`,
-  `sim.js`, `persistence.js`, `host.js`, `harmony.js`, `scenarios.js` are headless (zero three.js imports) and run
-  under Node too. `views.js`, `scene.js`, `ui.js`, `main.js`, `net.js`, `taa.js`, `fx.js`,
-  `sfida.js` are browser-only — smoke doesn't cover them; verify with the headless-Chrome scripts
-  in `temp/check-*.mjs`.
+  `entity-rules.js`, `veg.js`, `sim.js`, `savefmt.js`, `persistence.js`, `host.js`, `harmony.js`,
+  `scenarios.js`, `inspect.js`, `evolve.js`, `chronicle.js` are headless (zero three.js imports/
+  zero DOM) and run under Node too. `dom.js`, `views.js`, `scene.js` (+ `scene-veg.js`,
+  `scene-visuals.js`), `ui.js` (+ `ui-*.js`), `main.js`, `net.js`, `taa.js`, `fx.js`,
+  `sfida.js` (+ `sfida-*.js`), `gridinspect.js` are browser-only - smoke doesn't cover them;
+  verify with `node tests/browser-smoke.mjs` (tracked) and the `temp/check-*.mjs` scripts.
+- `tests/smoke.test.mjs` is the entry point importing `tests/smoke/*.mjs` in order in one
+  process; `env.mjs` (localStorage stub, seed 4242), `model.mjs` (shared imports) and
+  `harness.mjs` (`ok`/getPass) are shared by the sections.
+- Save format/validation is single-sourced in `js/savefmt.js` (`SAVE_VERSION`, serializers,
+  record validators): used by both `server/index.js` and `js/persistence.js`.
 - `js/host.js` is the single engine shared by server and solo mode: `runSimTicks()` +
   `applyCommand(m, ctx)` with persistence injected via `ctx` (disk on server,
   localStorage in solo — solo = `?solo=1`, `file://`, or after 2 WS failures). Never
@@ -32,8 +43,9 @@ serves `main` (pushing deploys the live site).
   (`immigrazione` clamp 0..3, `cibo`); `ST.immigrazione` (default 1) is ephemeral —
   not persisted, reset by `resetSim()` and the run lifecycle — so sandbox equilibrium
   is untouched by interventions.
-- No circular imports: config ← state ← terrain ← entities ← sim ← host. In particular
-  `entities.js` must not import `sim.js` (it uses a local `wxFx()` helper instead).
+- No circular imports: config ← state ← terrain ← grid/veg/entity-rules ← entities ← sim ← host.
+  In particular `entities.js` must not import `sim.js` (it uses the local `wxFx()` helper in
+  `entity-rules.js` instead) and `sfida.js` must not import `ui.js` (one-way: ui imports sfida).
 - All balance numbers live in `CFG` in `js/config.js` — tune there, not in code.
 - Deterministic seeded RNG (mulberry32): same seed = same world; terrain is seed-driven;
   RNG state is serialized in saves (restored after entities, or flows diverge).
@@ -49,9 +61,9 @@ serves `main` (pushing deploys the live site).
 - Tune conservatively and measure. Past tuning that sterilized the ecosystem: fire
   `burnDps` 30 (→10), disease `infectChance` 0.25 then 0.06 (→0.04 — R0 explodes when
   prey crowd at cap). Sweep tools: `temp/tune.mjs`, `temp/balance.mjs`.
-- New persistent species/mechanic: bump save `v` in `server/index.js` (`serialize` +
-  `loadDisk` discard old saves → fresh world). localStorage saves instead need
-  field-level compat defaults in `persistence.js`/`net.js` (no version bump).
+- New persistent species/mechanic: bump `SAVE_VERSION` in `js/savefmt.js` (both the
+  server's `loadDisk` and localStorage saves discard older versions → fresh world).
+  Field-level additions still need compat defaults in `savefmt.js`/`persistence.js`/`net.js`.
 
 ## Conventions & gotchas
 

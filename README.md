@@ -17,7 +17,7 @@ Three modes, all working — the simulation lives in the browser even without a 
    connect, after 2 attempts the client starts on its own in **solo mode**
    (simulation in the browser, saves in localStorage). `?solo=1` forces it immediately.
 3. **Single-file**: `npm run build:single` produces `dist/bioma.html` (JS+CSS inlined,
-   ~840 kB): opens with a double click (`file://`) without any server.
+   ~915 kB): opens with a double click (`file://`) without any server.
 
 The multi-file sources don't work with a double click on file:// (ES modules):
 use one of the three modes above, or `python -m http.server 8000` for the sources.
@@ -52,20 +52,29 @@ flow: build → commit → push.
 
 ## CI
 
-GitHub Actions (.github/workflows/ci.yml): smoke test. Node 22.
-(The balance gate lives in `temp/`, deliberately gitignored: run it manually
-before balance commits.)
+GitHub Actions (.github/workflows/ci.yml), Node 22:
+1. headless model smoke test (`tests/smoke.test.mjs`);
+2. tracked balance gate (`tests/balance.test.mjs`, seeds 1 7 42);
+3. browser smoke test in headless Chrome (`tests/browser-smoke.mjs`) after
+   `npm run build` + `npm run build:single` (solo mode, WS fallback, single-file
+   from `file://`, client+server with isolated `BIOMA_DATA`).
 
 ## Tests
 
 ```bash
-node tests/smoke.test.mjs
+npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
+node tests/smoke.test.mjs   # headless model, 157 tests
+node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
+npm run build && npm run build:single && npm run test:browser
 ```
 
-Browser-less smoke test: spatial grid, deterministic RNG (including state
-invariance after restore), 300 simulation ticks (with headless stubs of
-three.js/scene.js), persistence round-trip and the pure functions of the
-evolution dashboard (js/evolve.js).
+The headless smoke test (`tests/smoke/*.mjs`, one process) covers spatial grid,
+deterministic RNG (including state invariance after restore), simulation ticks,
+state reset/isolation, persistence round-trip, pure evolution/weather/ecology
+helpers, Sfida scenarios and host commands. The browser test needs a local
+Chrome/Chromium (`CHROME_PATH` overrides detection; it skips cleanly if absent)
+and checks the built app: solo mode, localStorage save/load, Sfida panel/run,
+automatic solo fallback, `file://` single-file and live server connection.
 
 ## Structure
 
@@ -74,28 +83,44 @@ index.html          shell + HUD + three.js importmap
 vendor/three/         vendored three.js 0.187.0 (local importmap, no CDN)
 tools/vendor-three.mjs  script that downloads/verifies the vendor (re-vendorizable)
 css/style.css       all styles
-js/config.js        constants, balance (CFG), seasons, helpers
-js/state.js         shared mutable state (ST + global arrays)
+js/config.js        constants, balance (CFG), seasons, deterministic RNG helpers
+js/state.js         shared mutable state (ST + global arrays) — reset via resetSim()
 js/terrain.js       precomputed heightmap (bilinear, fbm + rivers) + river generation
 js/grid.js          uniform spatial grid (proximity queries, zero dependencies)
 js/evolve.js        evolution dashboard: pure trait stats (R-7 quantiles,
                      histograms, Δp50 trends) + ephemeral history — headless
-js/scene.js         renderer, lights, sky, 3D terrain, water, vegetation,
-                     membrane shader, day/night, storm rain
-js/entities.js      Food, Carcass, Cell (prey/predators/decomposers), seed — pure MODEL
+js/dom.js           browser-only $ helpers (getElementById)
+js/scene.js         renderer, lights, sky, 3D terrain, water, day/night/season palettes
+js/scene-veg.js     instanced vegetation meshes + grazing vitality (three.js)
+js/scene-visuals.js  rain particles + fire visuals (three.js)
+js/entities.js      Food, Carcass, Cell (prey/predators/decomposers) classes, update, seed — pure MODEL
+js/entity-rules.js  pure rules/placement: weather fx, infection, prey choice, slope/water steering, spawns
 js/fx.js            visual event queue (flash burst): pushFx()/fxQueue
 js/views.js         meshes/materials/pooling, syncViews/purgeViews, flash pool (view)
+js/savefmt.js       shared save format/version + serializers + validators (server + persistence)
 js/persistence.js   save/load state on localStorage (saveState/loadState/hasSaved)
-js/sim.js           simulation loop + storms + migrations + trait averages + resetSim (MODEL)
-js/ui.js            HUD, sparkline, mini-map, controls, keyboard, camera-follow,
-                     cell panel, evolution dashboard
+js/sim.js           simulation loop + weather + migrations + trait averages + resetSim (MODEL)
+js/ui.js            HUD, sparkline, controls, keyboard, pointer picking
+js/ui-chron.js      biome chronicle panel + major-event toasts
+js/ui-minimap.js    mini-map + camera-follow
+js/ui-panels.js     cell/zone inspection panels
+js/ui-evolve.js     evolution dashboard panel
+js/ui-grid.js       inspection-grid legend/toggle
+js/ui-toast.js      single feedback toast
 js/host.js          shared engine (tick + commands) — server and solo client use the same code
+js/net.js           WebSocket client + solo fallback
+js/sfida.js         Sfida controller (browser)
+js/sfida-cfg.js     CFG override paths + restore defaults (pure)
+js/sfida-progress.js  Sfida progression in localStorage
+js/sfida-views.js   Sfida HTML views (pure builders)
 js/main.js           startup and loop
 js/version.js        build version AAAA.MM.GG.HH.mm (GENERATED by scripts/set-version.mjs)
 scripts/set-version.mjs  stamps js/version.js on every dev/build (run by the npm scripts)
 tools/make-single.mjs  single-file build: dist/bioma.html with JS+CSS inlined (opens from file://)
-tests/smoke.test.mjs smoke test (node tests/smoke.test.mjs): grid, RNG, 300 ticks, persistence
-temp/balance.mjs     balance measurement (gitignored, local gate): 840s of sim, population sampling
+tests/smoke.test.mjs entry point for tests/smoke/*.mjs (headless model smoke)
+tests/balance.test.mjs tracked balance gate: 840s of sim, population sampling
+tests/browser-smoke.mjs headless-Chrome checks on dist/ (solo, fallback, file://, server)
+temp/balance.mjs     balancing measurement script (gitignored, local tool)
 ```
 
 ## Features
