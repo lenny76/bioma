@@ -7,6 +7,7 @@ import { $ } from './dom.js';
 import { preyCells, predCells, decCells, scavCells } from './state.js';
 import { EVOLVE_SPECIES, EVOLVE_TRAITS, traitRange, traitStats, traitTrend, histogram, evolveHistory } from './evolve.js';
 import { toast } from './ui-toast.js';
+import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
 
 let evolveOpen = false;
 let evolveSpecies = 'prey', evolveTrait = 'speed';
@@ -21,6 +22,7 @@ export function tickEvolvePanel(now) {
   if (evolveOpen && now - evolvePanelAcc >= 250) { evolvePanelAcc = now; drawEvolve(); }
 }
 export function openEvolve() {
+  closeOtherPanels('evolve');
   evolveOpen = true;
   $('btn-evolve').classList.add('active');
   $('evolvepanel').classList.add('show');
@@ -34,6 +36,7 @@ export function closeEvolve() {
   $('btn-evolve').classList.remove('active');
   $('evolvepanel').classList.remove('show');
 }
+registerPanel('evolve', closeEvolve);
 export function toggleEvolve() { evolveOpen ? closeEvolve() : openEvolve(); }
 
 /* listener dei controlli (pulsante, chiusura, tab): chiamato da ui.js wireUI.

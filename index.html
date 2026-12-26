@@ -22,7 +22,7 @@
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
   <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-version" title="versione build — data/ora dell'ultima build (formato vAAAA.MM.GG.HH.mm)">v—</span> · <span id="stat-seed" title="click: copia il link condivisibile (?seed=…) — genera un mondo nuovo solo al primo avvio del server (senza save)">🌱 #—</span></div>
   <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
-  <div class="row" title="collegamento WebSocket al server di simulazione"><span>🖥 Server</span><b id="stat-net">…</b></div>
+  <div class="row m-hide" title="collegamento WebSocket al server di simulazione"><span>🖥 Server</span><b id="stat-net">…</b></div>
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
   <div class="row"><span>🔴 Predatori</span><b id="stat-pred">0</b></div>
   <div class="row"><span>🟤 Decompositori</span><b id="stat-dec">0</b></div>
@@ -35,8 +35,8 @@
   <div class="row m-hide"><span>Eventi meteo</span><b id="stat-storm">0</b></div>
   <div class="row m-hide" title="Fuochi avvenuti (disturbo localizzato: brucia celle e cibo nel raggio)"><span>🔥 Fuochi</span><b id="stat-fire">0</b></div>
   <div class="row m-hide" title="Cellule infette: il contagio passa ai vicini entro il senso; a fine infezione guariscono se hanno energia, altrimenti muoiono"><span>🦠 Malati</span><b id="stat-sick" class="sick">0</b></div>
-  <div class="row" title="Evento ambientale attivo (effetti su cibo/decay/velocità) — o in arrivo: il meteo è programmato e preannunciato con il countdown"><span>Meteo</span><b id="stat-weather">sereno</b></div>
-  <div class="row"><span>FPS</span><b id="stat-fps">–</b></div>
+  <div class="row m-span" title="Evento ambientale attivo (effetti su cibo/decay/velocità) — o in arrivo: il meteo è programmato e preannunciato con il countdown"><span>Meteo</span><b id="stat-weather">sereno</b></div>
+  <div class="row m-hide"><span>FPS</span><b id="stat-fps">–</b></div>
   <div class="row avg m-hide" title="Media tratti prede: velocità · efficienza · dimensione · resistenza (🛡)"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
   <div class="row avg m-hide" title="Media predatore (velocità · efficienza · resistenza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
   <canvas id="spark" class="m-hide" width="220" height="46"></canvas>
@@ -58,7 +58,10 @@
 <div id="cellpanel">
   <div id="cellpanel-head">
     <span id="cellpanel-title">Cellula</span>
-    <button id="cellpanel-close" title="chiudi (ESC)">✕</button>
+    <div class="panel-actions">
+      <button id="cellpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
+      <button id="cellpanel-close" title="chiudi (ESC)">✕</button>
+    </div>
   </div>
   <div id="cellpanel-body"></div>
 </div>
@@ -66,7 +69,10 @@
 <div id="evolvepanel">
   <div id="evolvepanel-head">
     <span>📈 Evoluzione</span>
-    <button id="evolvepanel-close" title="chiudi (ESC)">✕</button>
+    <div class="panel-actions">
+      <button id="evolvepanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
+      <button id="evolvepanel-close" title="chiudi (ESC)">✕</button>
+    </div>
   </div>
   <div id="evolve-tabs-species" class="ev-tabs"></div>
   <div id="evolve-tabs-traits" class="ev-tabs"></div>
@@ -77,7 +83,10 @@
 <div id="chronpanel">
   <div id="chronpanel-head">
     <span>📜 Cronaca del bioma</span>
-    <button id="chronpanel-close" title="chiudi (ESC)">✕</button>
+    <div class="panel-actions">
+      <button id="chronpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
+      <button id="chronpanel-close" title="chiudi (ESC)">✕</button>
+    </div>
   </div>
   <div id="chron-records" title="record cumulativi del mondo"></div>
   <div id="chron-list"></div>
@@ -120,7 +129,10 @@
 </div>
 
 <div id="bottombar">
-  <div id="hint">trascina per ruotare · pizzica o rotella per zoom · due dita = pan</div>
+  <div id="hint">
+    <span class="desk-hint">trascina per ruotare · pizzica o rotella per zoom · due dita = pan</span>
+    <span class="touch-hint">levetta: sposta · trascina: ruota · pizzica: zoom</span>
+  </div>
   <div id="controls">
     <button id="btn-pause">⏸ Pausa</button>
   <label>velocità <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1"></label>
@@ -150,7 +162,17 @@
       <button id="mode-osserva" class="mode-btn active" title="🔭 Osserva: sandbox libera, il bioma evolve da solo">🔭 Osserva</button>
       <button id="mode-calibra" class="mode-btn" title="🎯 Calibra: taratura + valvole, gioco Sfida">🎯 Calibra</button>
     </div>
-    <button id="btn-menu" title="Apri i comandi (mobile)">☰ Comandi</button>
+    <button id="btn-menu" title="Apri i comandi (mobile)">☰<span class="menu-lbl"> Comandi</span></button>
+  </div>
+</div>
+
+<!-- comandi touch (mobile): levetta di spostamento, zoom tenuto premuto, reset vista -->
+<div id="touchpad">
+  <div id="joy" title="Sposta la camera" aria-label="Levetta di spostamento"><div id="joy-knob"></div></div>
+  <div id="zoomctl">
+    <button id="zoom-in" title="Zoom avanti" aria-label="Zoom avanti">＋</button>
+    <button id="zoom-out" title="Zoom indietro" aria-label="Zoom indietro">－</button>
+    <button id="cam-reset" title="Reimposta vista" aria-label="Reimposta vista">⌂</button>
   </div>
 </div>
 

@@ -26,6 +26,7 @@ import { $ } from './dom.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
 import { Cell, Food, spawnOnLand, spawnFoodOnLand } from './entities.js';
 import { solo, send } from './net.js';
+import { closePanelsOnMobile } from './ui-panel-sync.js';
 
 let game = null;            // { phase, scenario, calibration, samples, score } (scenarios.js)
 let open = false;           // pannello visibile
@@ -146,6 +147,7 @@ export function isSfidaOpen() { return open; }
 
 export function openSfida() {
   if (open) return;
+  closePanelsOnMobile();
   open = true;
   renderSfida();
   $('sfida').classList.add('show');

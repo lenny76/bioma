@@ -5,6 +5,7 @@ import { DAY_LEN } from './config.js';
 import { $ } from './dom.js';
 import { ST } from './state.js';
 import { chronAll, chronVersion, chronArrived } from './chronicle.js';
+import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
 
 let chronOpen = false;
 let chronSeenVer = -1;     // ridisegno la lista solo quando l'anello cambia
@@ -14,6 +15,7 @@ let chronInit = false;     // primo payload di rete = storia, nessun toast
 export function isChronOpen() { return chronOpen; }
 export function toggleChron() {
   chronOpen = !chronOpen;
+  if (chronOpen) closeOtherPanels('chron');
   $('chronpanel').classList.toggle('show', chronOpen);
   $('btn-chron').classList.toggle('active', chronOpen);
   if (chronOpen) { chronSeenVer = -1; updateChron(); }
@@ -24,6 +26,7 @@ export function closeChron() {
   $('chronpanel').classList.remove('show');
   $('btn-chron').classList.remove('active');
 }
+registerPanel('chron', closeChron);
 /* timestamp di gioco: giorno + orologio (stesso offset del clock HUD) */
 function chronStamp(t) {
   const day = Math.floor(t / DAY_LEN) + 1;

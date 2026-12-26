@@ -2117,3 +2117,26 @@ headless smoke 157/157 invariato.
   `npm run build:single` ok; `node tests/browser-smoke.mjs` 16/16.
 - Screenshot di controllo in `temp/shots/*.png` (day/close/mountain/dusk/night/
   storm/winter).
+
+## Mobile: comandi touch + pannelli compatti (2026-12-26)
+
+- **Spostamento touch** (`js/touch.js`, nuovo): levetta virtuale in basso a
+  sinistra per spostare camera+bersaglio sul terreno (direzione relativa alla
+  camera, velocita' proporzionale alla distanza, clamp al mondo, esce dal
+  follow), pulsanti zoom avanti/indietro tenuti premuti e reset vista; il pan
+  a due dita/rotella ora e' parallelo al terreno (`screenSpacePanning=false`).
+  Visibili solo su `(pointer: coarse)` o schermo <=700px.
+- **HUD mobile compatto**: griglia 2 colonne (214->232px), stagione e meteo a
+  tutta riga, sottotitolo/server/FPS nascosti via CSS su mobile (gli ID restano
+  nel DOM per test/update).
+- **Pannelli ridimensionati** (`#cellpanel`, `#evolvepanel`, `#chronpanel`):
+  card compatta in basso tra levetta e zoom (non copre i comandi), max-height
+  34-42vh con scroll interno, tasto ▾/▸ per ridurla alla sola barra titolo;
+  su mobile un solo pannello aperto alla volta (`js/ui-panel-sync.js`, nuovo,
+  registry di closer senza import circolari) e chiusura automatica quando si
+  aprono menu comandi, guida o Sfida.
+- **Modali a foglio**: guida e Sfida su mobile sono bottom-sheet max 78vh con
+  scroll interno e scena visibile sopra.
+- **Verifica**: `node tests/smoke.test.mjs` 157/157, `npm run build`,
+  `npm run build:single`, `node tests/browser-smoke.mjs` 16/16; screenshot e
+  test funzionale mobile in `temp/mobshot.mjs` / `temp/mobtest.mjs` (gitignored).

@@ -13,6 +13,7 @@ import { CFG, WATER_Y } from './config.js';
 import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './veg.js';
 import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 import { wireSfida, sfidaTick } from './sfida.js';
+import { initTouchControls, updateTouchControls } from './touch.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
@@ -20,6 +21,7 @@ window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, pre
 
 connect();
 wireUI();
+initTouchControls();
 wireSfida();
 updateHUD();
 drawMinimap();
@@ -52,6 +54,7 @@ function loop(now) {
   updateRain(dt);
   updateFireVis(dt);
   gridInspectUpdate(dt);              // modalità griglia: riconta il cibo se attiva
+  updateTouchControls(dt);   // levetta/zoom touch: prima di follow e controls.update
   updateFollow(dt);
   mmAcc += dt;
   if (mmAcc > 0.15) { mmAcc = 0; drawMinimap(); }

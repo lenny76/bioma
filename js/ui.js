@@ -19,6 +19,7 @@ import { openCellPanel, closeCellPanel, openZonePanel, closeZonePanel,
   tickCellPanel, isCellPanelOpen, isZonePanelOpen } from './ui-panels.js';
 import { closeEvolve, toggleEvolve, isEvolveOpen, tickEvolvePanel, wireEvolveUI } from './ui-evolve.js';
 import { cycleGrid } from './ui-grid.js';
+import { closePanelsOnMobile } from './ui-panel-sync.js';
 
 // API pubblica storica di ui.js (main.js e i check usano questi nomi)
 export { toast };
@@ -195,8 +196,27 @@ export function wireUI() {
   $('btn-chron').onclick = toggleChron;
   $('chronpanel-close').onclick = closeChron;
   /* menu comandi mobile: pill ☰ apre/chiude la foglia; dopo il tap su un'azione
-     la foglia si chiude da sola (è un menu, non una toolbar) — lo slider no */
-  $('btn-menu').onclick = () => $('bottombar').classList.toggle('menu-open');
+     la foglia si chiude da sola (è un menu, non una toolbar) — lo slider no.
+     Aprendo il menu si chiudono i pannelli mobile (non coprano i comandi). */
+  $('btn-menu').onclick = () => {
+    const open = $('bottombar').classList.toggle('menu-open');
+    if (open) closePanelsOnMobile();
+  };
+  /* riduci/espandi i pannelli su mobile: il tasto ▾ lascia solo la barra titolo */
+  const wireFold = (panelId, btnId) => {
+    const panel = $(panelId), btn = $(btnId);
+    if (!panel || !btn) return;
+    btn.onclick = e => {
+      e.stopPropagation();
+      const collapsed = panel.classList.toggle('is-collapsed');
+      btn.textContent = collapsed ? '▸' : '▾';
+      btn.title = collapsed ? 'Espandi pannello' : 'Riduci pannello';
+      btn.setAttribute('aria-label', btn.title);
+    };
+  };
+  wireFold('cellpanel', 'cellpanel-fold');
+  wireFold('evolvepanel', 'evolvepanel-fold');
+  wireFold('chronpanel', 'chronpanel-fold');
   $('controls').addEventListener('click', e => {
     if ($('bottombar').classList.contains('menu-open') && e.target.closest('button')) {
       $('bottombar').classList.remove('menu-open');
@@ -234,6 +254,7 @@ export function wireUI() {
     $('overlay').scrollTop = 0;   // la tab nuova parte dall'alto
   }
   function openHelp() {
+    closePanelsOnMobile();
     setHelpTab(document.body.classList.contains('calibra') ? 'sfida' : 'bioma');
     $('overlay').classList.add('show');
   }

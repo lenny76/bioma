@@ -47,6 +47,7 @@ controls.dampingFactor = 0.06;
 controls.maxDistance = 1600;
 controls.minDistance = 15;
 controls.maxPolarAngle = Math.PI * 0.49;
+controls.screenSpacePanning = false;   // pan (due dita / tasto destro) parallelo al terreno
 controls.target.set(0, 4, 0);
 
 /* ---------- luci ---------- */

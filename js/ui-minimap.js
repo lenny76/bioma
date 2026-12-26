@@ -73,6 +73,7 @@ export function toggleFollow() {
   } else ST.followCell = null;
   $('btn-follow').textContent = ST.followMode ? '🎥 Segui ✓' : '🎥 Segui';
 }
+export function stopFollow() { if (ST.followMode) toggleFollow(); }
 /* vettori riusati dal follow (updateFollow gira a 60fps: niente allocazioni
    per frame — clone()/new Vector3 erano 2-3 oggetti/frame in modalità follow) */
 const _folT = new THREE.Vector3(), _folWant = new THREE.Vector3();

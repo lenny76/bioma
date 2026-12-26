@@ -8,12 +8,17 @@ import { riverDistAt } from './terrain.js';
 import { vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds } from './scene.js';
 import { infectChanceFor } from './entities.js';
 import { WX_NAME } from './ui-wx.js';
+import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
 
 /* ---------- pannello info cellula (click): riquadro a lato, la sim continua ---------- */
 let panelCell = null, panelAcc = 0;
 const KIND_LABEL = { prey: '🟢 PREDA', pred: '🔴 PREDATORE', dec: '🟤 DECOMPOSITORE', scav: '🟠 NECROFAGO' };
 // panelAcc = ora: il primo refresh live parte ~250ms dopo l'apertura (niente double-render)
-export function openCellPanel(cell) { panelCell = cell; panelAcc = performance.now(); renderCellPanel(); }
+export function openCellPanel(cell) {
+  closeOtherPanels('cell');
+  panelZone = null;               // la cellula vince sulla scheda zona
+  panelCell = cell; panelAcc = performance.now(); renderCellPanel();
+}
 export function closeCellPanel() { panelCell = null; $('cellpanel').classList.remove('show'); }
 export function isCellPanelOpen() { return !!panelCell; }
 export function tickCellPanel(now) {
@@ -78,6 +83,7 @@ function countNear(arr, x, z, r) {
   return n;
 }
 export function openZonePanel(info) {
+  closeOtherPanels('cell');
   panelCell = null;               // la zona e la cellula non sono mai aperte insieme
   panelZone = info;
   renderZonePanel();
@@ -87,6 +93,8 @@ export function closeZonePanel() {
   if (!panelCell) $('cellpanel').classList.remove('show');
 }
 export function isZonePanelOpen() { return !!panelZone; }
+// unico nodo DOM #cellpanel per cellula e zona: il closer condiviso azzera entrambi
+registerPanel('cell', () => { closeCellPanel(); closeZonePanel(); });
 function renderZonePanel() {
   const info = panelZone;
   if (!info) return;
