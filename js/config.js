@@ -315,10 +315,10 @@ export const CFG = {
 // migr (issue #8): coef. di migrazione stagionale in quota delle PREDE —
 // estate + (salgono), inverno − (scendono); forza = ∇h × migr × CFG.terrain.migrK.
 export const SEASONS = [
-  { name: '🌸 Primavera', grass: 0x4f9c46, grass2: 0x3d8a3a, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x3f8f42, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 0, snowLine: 12 },
-  { name: '☀️ Estate',    grass: 0x2e6330, grass2: 0x275427, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0x2f7a3a, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 1, snowLine: 16 },
-  { name: '🍂 Autunno',   grass: 0x7c8a3a, grass2: 0x6d7a30, rock: 0x5d6670, snow: 0xdfe8ee, leaf: 0xb0652a, accent: 0xb0652a, accentGate: 0.55, accentAmt: 0.5, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0, migr: 0, snowLine: 10 },
-  { name: '❄️ Inverno',   grass: 0xa9b6ae, grass2: 0x93a39b, rock: 0x9aa4ae, snow: 0xeef4f8, leaf: 0xd8e4ea, accent: 0xeef4f8, accentGate: 0.6, accentAmt: 0.6, snowLine: 6, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25, migr: -1 },
+  { name: '🌸 Primavera', grass: 0x5a9c40, grass2: 0x356e2d, rock: 0x6b6f76, snow: 0xf4f8fb, leaf: 0x36883f, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 0, snowLine: 19 },
+  { name: '☀️ Estate',    grass: 0x3f7d31, grass2: 0x275a28, rock: 0x757068, snow: 0xf4f8fb, leaf: 0x2a6f34, foodMul: 1.0,  speedMul: 1.0,  decayMul: 1.0,  migr: 1, snowLine: 24 },
+  { name: '🍂 Autunno',   grass: 0x8f8b3d, grass2: 0x6f662c, rock: 0x6e685f, snow: 0xf0f5f9, leaf: 0xbf6a2a, accent: 0xb85a22, accentGate: 0.52, accentAmt: 0.55, foodMul: 1.25, speedMul: 0.95, decayMul: 1.0,  migr: 0, snowLine: 17 },
+  { name: '❄️ Inverno',   grass: 0x7d9082, grass2: 0x5d7569, rock: 0x74808a, snow: 0xf2f7fb, leaf: 0x7c9690, accent: 0xdce8ee, accentGate: 0.62, accentAmt: 0.38, foodMul: 0.3,  speedMul: 0.8,  decayMul: 1.25, migr: -1, snowLine: 6 },
 ];
 
 /* ---------- RNG deterministico (mulberry32, stato serializzabile) ---------- */

@@ -27,8 +27,9 @@ serves `main` (pushing deploys the live site).
 - Model/view split: `js/config.js`, `state.js`, `grid.js`, `terrain.js`, `entities.js`,
   `entity-rules.js`, `veg.js`, `sim.js`, `savefmt.js`, `persistence.js`, `host.js`, `harmony.js`,
   `scenarios.js`, `inspect.js`, `evolve.js`, `chronicle.js` are headless (zero three.js imports/
-  zero DOM) and run under Node too. `dom.js`, `views.js`, `scene.js` (+ `scene-veg.js`,
-  `scene-visuals.js`), `ui.js` (+ `ui-*.js`), `main.js`, `net.js`, `taa.js`, `fx.js`,
+  zero DOM) and run under Node too. `dom.js`, `views.js`, `scene.js` (+ `scene-sky.js`,
+  `scene-terrain.js`, `scene-water.js`, `scene-veg.js`, `scene-visuals.js`), `ui.js`
+  (+ `ui-*.js`), `main.js`, `net.js`, `taa.js`, `fx.js`,
   `sfida.js` (+ `sfida-*.js`), `gridinspect.js` are browser-only - smoke doesn't cover them;
   verify with `node tests/browser-smoke.mjs` (tracked) and the `temp/check-*.mjs` scripts.
 - `tests/smoke.test.mjs` is the entry point importing `tests/smoke/*.mjs` in order in one

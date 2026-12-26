@@ -16,16 +16,69 @@ import { fxQueue } from './fx.js';
 import { heightAt } from './terrain.js';
 
 /* ---------- risorse condivise ---------- */
-const nucleusGeo = new THREE.SphereGeometry(1, 20, 20);
+const fract = v => v - Math.floor(v);
+const hash3 = (x, y, z, s) => fract(Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s) * 43758.5453);
+/* sfera organica: lieve perturbazione radiale deterministica dei vertici */
+function organicSphere(r, wSeg, hSeg, amp, seed) {
+  const g = new THREE.SphereGeometry(r, wSeg, hSeg);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const l = Math.hypot(x, y, z) || 1;
+    const k = 1 + (hash3(x / l, y / l, z / l, seed) - 0.5) * 2 * amp;
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  p.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
+}
+/* unisce piu' blob (icosaedri perturbati) in un'unica geometria non indicizzata:
+   evita dipendenze extra per il cibo a grappolo e le carcasse organiche */
+function mergeBlobs(parts) {
+  const pos = [], nrm = [];
+  for (const part of parts) {
+    const g = new THREE.IcosahedronGeometry(part.r, part.detail || 0);
+    const p = g.attributes.position, n = g.attributes.normal;
+    const sx = part.sx || 1, sy = part.sy || 1, sz = part.sz || 1;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const l = Math.hypot(x, y, z) || 1;
+      const k = 1 + (hash3(x / l, y / l, z / l, part.seed || 1) - 0.5) * 2 * (part.amp || 0.12);
+      x *= k * sx; y *= k * sy; z *= k * sz;
+      pos.push(x + (part.x || 0), y + (part.y || 0), z + (part.z || 0));
+      const nx = n.getX(i) / sx, ny = n.getY(i) / sy, nz = n.getZ(i) / sz;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nrm.push(nx / nl, ny / nl, nz / nl);
+    }
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return out;
+}
+const nucleusGeo = organicSphere(1, 18, 14, 0.045, 3.7);
 const membraneGeo = new THREE.SphereGeometry(1, 24, 24);
 const spikeGeo = new THREE.ConeGeometry(1, 1, 5);
-const foodGeo = new THREE.IcosahedronGeometry(0.55, 0);
-const carcassGeo = new THREE.IcosahedronGeometry(0.7, 0);
-const flashGeo = new THREE.SphereGeometry(0.25, 6, 6);
-const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0x99223f, emissiveIntensity: 0.8 });
+// cibo: grappolo di bacche (blob centrale + 3 lobi) per una sagoma organica
+const foodGeo = mergeBlobs([
+  { r: 0.46, detail: 1, amp: 0.16, seed: 1.3 },
+  { r: 0.32, detail: 0, amp: 0.14, seed: 2.1, x: 0.34, y: 0.16, z: 0.08 },
+  { r: 0.28, detail: 0, amp: 0.14, seed: 3.4, x: -0.30, y: 0.18, z: -0.10 },
+  { r: 0.26, detail: 0, amp: 0.14, seed: 4.9, x: 0.02, y: -0.10, z: 0.36 },
+]);
+// carcassa: ammasso organico appiattito con costole/bitorzoli
+const carcassGeo = mergeBlobs([
+  { r: 0.62, detail: 1, amp: 0.2, seed: 5.3, sx: 1.15, sy: 0.72, sz: 1.0 },
+  { r: 0.34, detail: 0, amp: 0.18, seed: 6.7, x: 0.42, y: 0.2, z: -0.18 },
+  { r: 0.3, detail: 0, amp: 0.18, seed: 7.9, x: -0.36, y: 0.16, z: 0.24 },
+  { r: 0.22, detail: 0, amp: 0.16, seed: 8.2, x: 0.05, y: 0.34, z: 0.22 },
+]);
+const flashGeo = new THREE.SphereGeometry(0.28, 7, 7);
+const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0xb02a4c, emissiveIntensity: 0.9, roughness: 0.45 });
 // emissive tenue: col bloom threshold 0.75 il cibo deve restare "verde-leggibile"
 // e non un puntino glow (1.4 lo portava sopra soglia → aloni da lontano)
-const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 0.6, roughness: 0.3 });
+const foodMat = new THREE.MeshStandardMaterial({ color: 0x4dff9a, emissive: 0x2fbf6a, emissiveIntensity: 0.62, roughness: 0.28 });
 const WHITE = new THREE.Color(0xffffff);          // schiaritura del colore membrana
 
 /* ---------- cellule: instancing (fase 2) ----------
@@ -35,13 +88,28 @@ const WHITE = new THREE.Color(0xffffff);          // schiaritura del colore memb
    collisioni di cache con gli altri MeshStandardMaterial (stessi define). */
 const MAX_CELLS = MAX_PREY + MAX_PRED + MAX_DEC + MAX_SCav;   // somma dei cap (scala coi MAX_* in config.js)
 
-const nucleusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
-nucleusMat.customProgramCacheKey = () => 'bioma-nucleus-inst';
+const nucleusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32 });
+nucleusMat.customProgramCacheKey = () => 'bioma-nucleus-inst-aaa';
 nucleusMat.onBeforeCompile = shader => {
-  shader.vertexShader = 'attribute vec3 iEmis;\nvarying vec3 vIE;\n' +
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvIE = iEmis;');
-  shader.fragmentShader = 'varying vec3 vIE;\n' +
-    shader.fragmentShader.replace('#include <emissivemap_fragment>', '\ttotalEmissiveRadiance = vIE;');
+  shader.vertexShader = 'attribute vec3 iEmis;\nvarying vec3 vIE;\nvarying vec3 vObjPos;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvIE = iEmis;\n\tvObjPos = position;');
+  shader.fragmentShader = 'varying vec3 vIE;\nvarying vec3 vObjPos;\n' +
+    shader.fragmentShader.replace('#include <color_fragment>', [
+      '#include <color_fragment>',
+      // organuli/macchie sul nucleo: modulazione diffusa coerente col pattern emissivo
+      '{',
+      '  float on = sin(vObjPos.x * 6.0 + sin(vObjPos.y * 5.0) * 2.1) * sin(vObjPos.y * 6.5 + vObjPos.z * 4.5);',
+      '  float on2 = sin(vObjPos.z * 9.0 + vObjPos.x * 3.7 + 1.3);',
+      '  float og = 0.78 + 0.22 * on * (0.7 + 0.3 * on2);',
+      '  diffuseColor.rgb *= og;',
+      '}',
+    ].join('\n')).replace('#include <emissivemap_fragment>', [
+      // nucleo pulsante: emissive per-istanza (iEmis) modulato dalle stesse armoniche
+      '  float en = sin(vObjPos.x * 6.0 + sin(vObjPos.y * 5.0) * 2.1) * sin(vObjPos.y * 6.5 + vObjPos.z * 4.5);',
+      '  float en2 = sin(vObjPos.z * 9.0 + vObjPos.x * 3.7 + 1.3);',
+      '  float eg = 0.70 + 0.50 * en * (0.7 + 0.3 * en2);',
+      '  totalEmissiveRadiance = vIE * eg;',
+    ].join('\n'));
 };
 const nucleusInst = new THREE.InstancedMesh(nucleusGeo, nucleusMat, MAX_CELLS);
 nucleusInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -61,9 +129,20 @@ worldGroup.add(nucleusInst);
 const membraneMat = new THREE.ShaderMaterial({
   uniforms: { uTime: { value: 0 }, uPulseK: { value: 1 } },
   vertexShader:
-    'attribute vec3 iCol; attribute float iAlpha; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
-    'void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0);' +
-    ' vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);' +
+    'attribute vec3 iCol; attribute float iAlpha; uniform float uTime;' +
+    'varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist; varying vec3 vObj;' +
+    'void main(){' +
+    ' mat4 instW = modelMatrix * instanceMatrix;' +
+    // deformazione organica "breathing": solo da vicino (nearK da istanza) per
+    // non introdurre shimmer sub-pixel a zoom massimo
+    ' float d0 = length(cameraPosition - instW[3].xyz);' +
+    ' float nearK = clamp((700.0 - d0) / 500.0, 0.0, 1.0);' +
+    ' vec3 pos = position;' +
+    ' float wob = sin(uTime * 1.6 + position.y * 4.0 + position.x * 2.7) * sin(uTime * 1.1 + position.z * 3.3);' +
+    ' pos *= 1.0 + wob * 0.045 * nearK;' +
+    ' vec4 wp = instW * vec4(pos, 1.0);' +
+    ' vObj = position;' +
+    ' vN = normalize(mat3(instW) * normal);' +
     ' vV = normalize(cameraPosition - wp.xyz); vCol = iCol; vAlpha = iAlpha;' +
     ' vDist = length(cameraPosition - wp.xyz);' +
     ' gl_Position = projectionMatrix * viewMatrix * wp; }',
@@ -71,8 +150,8 @@ const membraneMat = new THREE.ShaderMaterial({
     // fresnel 2.4 -> 1.4 e alpha (0.18+f*1.5) -> (0.16+f*0.9): il glow del bordo
     // sopra soglia bloomava → da lontano le cellule erano puntini luminosi invece
     // che corpi colorati (leggibilità ecosistema, issue #3)
-    'uniform float uTime; uniform float uPulseK; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist;' +
-    'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.6);' +
+    'uniform float uTime; uniform float uPulseK; varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying float vAlpha; varying float vDist; varying vec3 vObj;' +
+    'void main(){ float f = pow(1.0-abs(dot(vN,vV)),2.5);' +
     // pulse LOD (issue #3): da lontano la membrana e' sub-pixel e la pulsazione ±15%
     // shimmereggia -> ampiezza attenuata per istanza (pam) × globale (uPulseK):
     // sotto ~600u pulse pieno, sopra ~1200u zero. La fase (uTime) continua: niente salti.
@@ -81,7 +160,13 @@ const membraneMat = new THREE.ShaderMaterial({
     // shimmereggia (72% del flicker residuo, misurato a mondo fermo): a distanza
     // la membrana sparisce e il corpo resta leggibile col colore del nucleo.
     ' float dk = clamp((1300.0 - vDist) / 700.0, 0.0, 1.0);' +
-    ' vec3 col = vCol*(0.25+f*1.4)*pulse*dk; gl_FragColor = vec4(col, vAlpha*(0.16+f*0.9)*dk); }',
+    // pattern di membrana (bande organiche scorrevoli) e iridescenza sul bordo
+    ' float band = sin(vObj.y * 9.0 + sin(vObj.x * 5.0 + uTime * 0.9) * 1.8 + uTime * 0.4) * 0.5 + 0.5;' +
+    ' vec3 irid = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + f * 1.1 + uTime * 0.06));' +
+    ' vec3 rimC = mix(vCol, irid, 0.34) * f * 1.15;' +
+    ' vec3 col = (vCol * (0.22 + f * 1.15) + vCol * 0.16 * band + rimC * 0.5) * pulse * dk;' +
+    ' float alpha = vAlpha * (0.15 + f * 0.82 + band * 0.05) * dk;' +
+    ' gl_FragColor = vec4(col, alpha); }',
   transparent: true, side: THREE.DoubleSide, depthWrite: false,
 });
 const membraneInst = new THREE.InstancedMesh(membraneGeo, membraneMat, MAX_CELLS);
@@ -103,6 +188,8 @@ worldGroup.add(spikeInst);
    Pulsazione/rotazione per-food derivate da un phase stabile (id) + viewT. */
 const foodInst = new THREE.InstancedMesh(foodGeo, foodMat, CFG.maxFood);
 foodInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+foodInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CFG.maxFood * 3), 3);
+foodInst.instanceColor.setUsage(THREE.DynamicDrawUsage);
 foodInst.count = 0;
 foodInst.frustumCulled = false;
 worldGroup.add(foodInst);
@@ -134,8 +221,12 @@ const flashPool = [];           // gruppi flash riciclati
 function ensureCarcassView(k) {
   let h = viewMap.get(k);
   if (h) return h;
-  const mesh = new THREE.Mesh(carcassGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(k.hue / 360, 0.5, 0.22), roughness: 0.95 }));
-  mesh.position.set(k.x, heightAt(k.x, k.z) + 0.3, k.z);
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setHSL(k.hue / 360, 0.42, 0.2),
+    roughness: 0.94, flatShading: true,
+  });
+  const mesh = new THREE.Mesh(carcassGeo, mat);
+  mesh.position.set(k.x, heightAt(k.x, k.z) + 0.34, k.z);
   worldGroup.add(mesh);
   h = { type: 'carcass', mesh };
   viewMap.set(k, h);
@@ -165,7 +256,10 @@ function createFlash(hue) {
   let g = flashPool.pop();
   if (!g) {
     g = new THREE.Group();
-    g.userData.mat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(hue / 360, 0.9, 0.7), transparent: true, opacity: 1 });
+    g.userData.mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1, 1, 1), transparent: true, opacity: 1,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
     for (let i = 0; i < 6; i++) {
       const s = new THREE.Mesh(flashGeo, g.userData.mat);
       s.userData.v = new THREE.Vector3();
@@ -173,7 +267,8 @@ function createFlash(hue) {
     }
   }
   const mat = g.userData.mat;
-  mat.color.setHSL(hue / 360, 0.9, 0.7);
+  // HDR: il burst supera la soglia del bloom -> lampo di luce soffuso
+  mat.color.setHSL(hue / 360, 0.9, 0.62).multiplyScalar(2.4);
   mat.opacity = 1;
   g.userData.life = 0;
   for (let i = 0; i < 6; i++) {
@@ -329,8 +424,9 @@ export function syncViews(dt) {
   spikeInst.count = si;
   spikeInst.instanceMatrix.needsUpdate = true;
 
-  // cibo: pulsazione e rotazione via InstancedMesh (una matrix per cibo)
+  // cibo: pulsazione, rotazione e tinta per-istanza (bacche sempre leggibili)
   let fi = 0;
+  const fCol = foodInst.instanceColor;
   for (const f of foodList) {
     if (fi >= CFG.maxFood) break;
     const ph = (f.id * 0.6180339887) % TAU;          // phase stabile per cibo
@@ -339,10 +435,13 @@ export function syncViews(dt) {
     dummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15 * animK);
     dummy.updateMatrix();
     foodInst.setMatrixAt(fi, dummy.matrix);
+    const hv = hash3(f.x, f.y, f.z, 1.7);
+    fCol.setXYZ(fi, 0.86 + hv * 0.24, 0.94 + hv * 0.12, 0.78 + (1 - hv) * 0.2);
     fi++;
   }
   foodInst.count = fi;
   foodInst.instanceMatrix.needsUpdate = true;
+  fCol.needsUpdate = true;
 
   // carcasse: scala col life
   for (const k of carcasses) {

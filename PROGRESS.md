@@ -1,7 +1,7 @@
 # PROGRESS — bioma3d expansion (big + procedural world)
 
 Working file for resuming interrupted work. Update it at every meaningful step.
-Last update: 2026-12-22.
+Last update: 2026-12-26.
 
 ## Goal (vision confirmed by the user)
 
@@ -2079,3 +2079,41 @@ e bilanciamento invariati; commenti in italiano, identificatori in inglese).
   tests/balance.test.mjs` seed 1/7/42 OK (prede min 353-372, pred min 14-15,
   scav min 1-2, mai prede<10); `npm run build` e `npm run build:single` ok;
   `node tests/browser-smoke.mjs` 16/16. AGENTS.md e README aggiornati.
+
+## Pass grafico AAA (2026-12-26, non pushato)
+
+Obiettivo utente: "migliora la grafica e la resa di tutto il progetto a livello
+tripla aaa". Solo visual/UX: nessuna modifica a CFG di bilanciamento/ecologia,
+headless smoke 157/157 invariato.
+
+- **Architettura visuale splittata** (`scene.js` importa i sotto-moduli):
+  - `js/scene-sky.js` (nuovo): cupola shader con gradiente giorno/crepuscolo/notte,
+    sole HDR + alone, luna con texture crateri, stelle Points con twinkle, nuvole
+    procedurali (canvas fbm con vuoti di cielo + ombreggiatura volume).
+  - `js/scene-terrain.js` (nuovo): mesh heightmap SEG 256 con palette stagionale
+    (neve solo in quota: primavera 19 / estate 24 / autunno 17 / inverno 6, piu'
+    frastagliatura multi-scala), materiale PBR con dettaglio procedurale (roccia
+    su pendii, grana, luccichio neve hash, ombre nuvole), `meshHeightAt` esatto
+    sui triangoli per l'aggancio dei fiumi.
+  - `js/scene-water.js` (nuovo): oceano e fiumi con onde procedurali, Fresnel del
+    cielo, glint solare, profondita' reale da heightmap DataTexture (costa
+    turchese, schiuma battigia, trasparenza fondale), nebbia coerente; shader
+    fiume con alpha morbido sulle sponde e streak di corrente.
+  - `js/scene-veg.js`: vegetazione/rocce/ciuffi d'erba/reed/flowers riscritti
+    (conifere a strati, variazioni per istanza, vento shader).
+  - `js/scene-visuals.js`: pioggia in LineSegments con vento/fade, fuoco HDR
+    (fiamme billboard, braci, fumo, luce e alone a terra).
+  - `js/views.js`: nucleo/membrana/cibo/carcassa con geometrie organiche e
+    shader dedicati, flash additivo HDR; contratti instancing/picking invariati.
+  - `js/taa.js`: output pipeline unica (FXAA-lite, esposizione, ACES filmic,
+    linear->sRGB, saturazione/contrasto/split-tone, vignettatura, grana).
+- **Palette stagionali** in `js/config.js` rifinite (solo colori/snowLine, nessun
+  campo di bilanciamento toccato).
+- **UI**: `css/style.css` rifinito (glassmorphism con variabili, blur/saturazione,
+  ombre, tipografia/tabular-nums, bottoni e card con stati coerenti, pannelli
+  HUD/legenda/cell/evolve/cronaca/sfida); tutti gli ID/classi preservati.
+- **Verifica**: `node tests/smoke.test.mjs` 157/157; `node tests/balance.test.mjs`
+  non toccato (nessuna modifica CFG ecologica); `npm run build` e
+  `npm run build:single` ok; `node tests/browser-smoke.mjs` 16/16.
+- Screenshot di controllo in `temp/shots/*.png` (day/close/mountain/dusk/night/
+  storm/winter).

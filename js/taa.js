@@ -1,20 +1,78 @@
-// TAA-lite (issue #3): smoothing temporale della catena post.
+// TAA-lite (issue #3) + output pipeline: smoothing temporale della catena post.
 // A zoom max le cellule sono puntini sub-pixel: il loro MOTTO (interpolato dal
 // server a 10Hz) produce aliasing temporale = shimmer. FXAA/MSAA sono filtri
-// SPAZIALI: non risolvono lo shimmer temporale (consenso three.js/forum). Qui
-// si miscela il frame corrente con la storia (EMA) -> smoothing TEMPORALE senza
-// reproiezione. Il blend e' gated dalla distanza camera->target: 0 da vicino
-// (niente ghosting sul gameplay), pieno da lontano (dove lo shimmer vive).
-// Se la camera si muove (orbit/pan) il blend si azzera: l'output resta nitido
-// e la storia viene aggiornata ogni frame -> alla ripresa non c'e' ghost stantio.
-// Due RT HalfFloat (stesso type dei buffer del composer) in ping-pong:
-// mix(current, history) -> history[nxt], poi blit di history[nxt] -> output.
+// SPAZIALI: non risolvono lo shimmer temporale. Qui si miscela il frame
+// corrente con la storia (EMA) -> smoothing TEMPORALE senza reproiezione. Il
+// blend e' gated dalla distanza camera->target: 0 da vicino (niente ghosting
+// sul gameplay), pieno da lontano (dove lo shimmer vive). Se la camera si muove
+// il blend si azzera.
+// L'ultimo pass (copy) fa anche da output pipeline: FXAA-lite, ACES filmic,
+// color grade (saturazione/contrasto/split-tone), vignettatura e grana, poi
+// conversione linear -> sRGB. Tutto in un solo fullscreen pass.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { clamp } from './config.js';
 
 const VERT = 'varying vec2 vUv;' +
   'void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
+
+const COPY_FRAG = [
+  'uniform sampler2D tDiffuse;',
+  'uniform vec2 uTexel;',
+  'uniform float uTime;',
+  'uniform float uExposure;',
+  'uniform float uSaturation;',
+  'uniform float uContrast;',
+  'uniform float uVignette;',
+  'uniform float uGrain;',
+  'uniform float uFxaa;',
+  'varying vec2 vUv;',
+  'float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }',
+  'vec3 sampleSafe(vec2 uv){ return texture2D(tDiffuse, clamp(uv, vec2(0.0), vec2(1.0))).rgb; }',
+  // ACES filmic (Narkowicz): compressione HDR pulita con alte luci morbide
+  'vec3 aces(vec3 x){',
+  '  const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;',
+  '  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);',
+  '}',
+  'vec3 lin2srgb(vec3 c){',
+  '  c = max(c, vec3(0.0));',
+  '  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;',
+  '  return mix(hi, c * 12.92, step(c, vec3(0.0031308)));',
+  '}',
+  'void main(){',
+  '  vec3 col = sampleSafe(vUv);',
+  // FXAA-lite: se il contrasto locale e' alto (bordi di alberi/creste) mescola
+  // leggermente con la media dei 4 vicini; 5 tap totali, nessun pass extra.
+  '  if (uFxaa > 0.5) {',
+  '    vec2 px = uTexel;',
+  '    vec3 cN = sampleSafe(vUv + vec2(0.0, px.y));',
+  '    vec3 cS = sampleSafe(vUv - vec2(0.0, px.y));',
+  '    vec3 cE = sampleSafe(vUv + vec2(px.x, 0.0));',
+  '    vec3 cW = sampleSafe(vUv - vec2(px.x, 0.0));',
+  '    float lc = luma(col), lN = luma(cN), lS = luma(cS), lE = luma(cE), lW = luma(cW);',
+  '    float lMin = min(lc, min(min(lN, lS), min(lE, lW)));',
+  '    float lMax = max(lc, max(max(lN, lS), max(lE, lW)));',
+  '    float edge = smoothstep(0.035, 0.28, lMax - lMin);',
+  '    vec3 avg = (cN + cS + cE + cW) * 0.25;',
+  '    col = mix(col, avg, edge * 0.42);',
+  '  }',
+  // HDR -> LDR (esposizione + ACES) e linear -> sRGB
+  '  col = lin2srgb(aces(col * uExposure));',
+  // color grade in spazio display: saturazione, contrasto a S, split-tone
+  '  float l = luma(col);',
+  '  col = mix(vec3(l), col, uSaturation);',
+  '  col = mix(col, col * col * (3.0 - 2.0 * col), uContrast);',
+  '  col += vec3(-0.012, 0.004, 0.018) * (1.0 - l);',
+  '  col += vec3(0.016, 0.006, -0.014) * smoothstep(0.55, 1.0, l);',
+  // vignettatura cinematografica (piu' marcata ai bordi/angoli)
+  '  vec2 q = (vUv - 0.5) * vec2(1.25, 1.0);',
+  '  col *= clamp(1.0 - dot(q, q) * uVignette, 0.0, 1.0);',
+  // grana pellicola leggerissima (evita banding del cielo e da' "film look")
+  '  float n = fract(sin(dot(gl_FragCoord.xy + vec2(uTime * 61.7, uTime * 23.3), vec2(12.9898, 78.233))) * 43758.5453);',
+  '  col += (n - 0.5) * uGrain;',
+  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+  '}',
+].join('\n');
 
 export class TaaPass extends Pass {
   constructor(camera, controls) {
@@ -34,27 +92,26 @@ export class TaaPass extends Pass {
       depthTest: false, depthWrite: false,
     });
     this._copyMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null } },
+      uniforms: {
+        tDiffuse: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / 1440, 1 / 900) },
+        uTime: { value: 0 },
+        uExposure: { value: 1.0 },
+        uSaturation: { value: 1.05 },
+        uContrast: { value: 0.10 },
+        uVignette: { value: 0.42 },
+        uGrain: { value: 0.010 },
+        uFxaa: { value: 1 },
+      },
       vertexShader: VERT,
-      // OUTPUT: dal r152+ three NON applica la conversione sRGB quando si
-      // renderizza su un render target (il composer lavora in linearita':
-      // outputColorSpace -> workingColorSpace). Il blit finale verso lo schermo
-      // DEVE convertire linear->sRGB, altrimenti l'intera scena si stampa scura
-      // (mezzitoni schiacciati ~2x). Da quando TAA e' l'ultimo pass ha rubato
-      // renderToScreen a bloom (che prima blitta(va) l'input con un
-      // MeshBasicMaterial -> conversione applicata): senza questi chunk il sito
-      // live era buio. I chunk sono no-op quando la destinazione e' un RT
-      // (identita'): corretti in entrambi i casi, stesso effetto di OutputPass.
-      fragmentShader:
-        'uniform sampler2D tDiffuse; varying vec2 vUv;' +
-        'void main(){ gl_FragColor = texture2D( tDiffuse, vUv );\n' +
-        '#include <tonemapping_fragment>\n' +
-        '#include <colorspace_fragment>\n' +
-        ' }',
+      fragmentShader: COPY_FRAG,
       depthTest: false, depthWrite: false,
     });
     this._quad = new FullScreenQuad(this._mixMat);
   }
+
+  setExposure(v) { this._copyMat.uniforms.uExposure.value = v; }
+  setFxaa(on) { this._copyMat.uniforms.uFxaa.value = on ? 1 : 0; }
 
   /* RT al size reale del buffer del composer (include il pixelRatio): il
      resize happen ad ogni frame, la ricreazione solo al cambio di size. */
@@ -83,8 +140,11 @@ export class TaaPass extends Pass {
     this._quad.material = this._mixMat;
     renderer.setRenderTarget(this.rt[nxt]);
     this._quad.render(renderer);
-    // 2) blit dello storico misto -> screen (ultimo pass) o writeBuffer
-    this._copyMat.uniforms.tDiffuse.value = this.rt[nxt].texture;
+    // 2) blit con output pipeline (FXAA + ACES + grade + sRGB) -> screen/writeBuffer
+    const u = this._copyMat.uniforms;
+    u.tDiffuse.value = this.rt[nxt].texture;
+    u.uTexel.value.set(1 / readBuffer.width, 1 / readBuffer.height);
+    u.uTime.value = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
     this._quad.material = this._copyMat;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this._quad.render(renderer);
