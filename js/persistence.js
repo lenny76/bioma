@@ -1,12 +1,12 @@
 // Persistenza su localStorage: save/load dello stato della simulazione.
 // Questo modulo non importa three.js direttamente (solo le classi di entities).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
-import { Cell, Food, Carcass, clearWorld } from './entities.js';
-import { setSeed, getSeed, getRngState, setRngState, WATER_Y, clamp } from './config.js';
+import { Food, Carcass, clearWorld } from './entities.js';
+import { setSeed, getSeed, setRngState, WATER_Y } from './config.js';
 import { initTerrain, heightAt } from './terrain.js';
+import { SAVE_VERSION, encodeSave, num, arr, okCellRecord, okPointRecord, cellFromRecord } from './savefmt.js';
 
 const KEY = 'bioma3d.save.v1';
-const KINDS = ['prey', 'pred', 'dec', 'scav'];
 
 function hasStorage() { try { return typeof localStorage !== 'undefined' && localStorage; } catch { return null; } }
 
@@ -19,28 +19,9 @@ export function saveState() {
   const ls = hasStorage();
   if (!ls) return;
   try {
-    const data = {
-      v: 8,                       // issue #11: idratazione (sete thirst per cella + ST.thirsty) —
-                                  // i save v7 non hanno la sete: un restore le riporterebbe tutte
-                                  // a thirst=0 (onda di morti da disidratazione sincronizzata al
-                                  // primo seekAt): v<8 scartati → nuovo mondo
-      seed: getSeed(),
-      rngState: getRngState(),
-      st: {
-        simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
-        storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-        kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, speed: ST.speed,
-        storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
-        wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
-      },
-      prey: preyCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
-      pred: predCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
-      dec: decCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
-      scav: scavCells.map(c => ({ k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t })),
-      food: foodList.map(f => ({ x: f.x, z: f.z })),
-      carc: carcasses.map(k => ({ x: k.x, z: k.z, life: k.life, hue: k.hue })),
-      popHistory: popHistory.slice(),
-    };
+    // formato condiviso col server (js/savefmt.js); il client non persiste gli id
+    // (li rigenera) e include la storia del grafico popHistory
+    const data = encodeSave({ withIds: false, withPopHistory: true });
     ls.setItem(KEY, JSON.stringify(data));
   } catch { /* quota o storage non disponibile: ignora */ }
 }
@@ -61,11 +42,8 @@ export function loadState() {
   // issue #8/#8bis/#8ter/#10/#11: save di una versione precedente (senza v o v<8) —
   // le posizioni divergerebbero dal terreno E le celle non hanno età/sete (restore a
   // age=0/thirst=0 = onde di morti senili/disidratazione sincronizzate): stesso scarto del server (nuovo mondo)
-  if (d.v !== 8) return false;
-  const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
-  const arr = a => Array.isArray(a) ? a : [];
+  if (d.v !== SAVE_VERSION) return false;
   const st = d.st;
-  const okCell = c => c && typeof c === 'object' && isFinite(c.x) && isFinite(c.z) && KINDS.includes(c.k);
   const n = {
     seed: (num(d.seed, 0) >>> 0) || 0,
     rngState: (typeof d.rngState === 'number' && isFinite(d.rngState)) ? (d.rngState | 0) : null,
@@ -81,10 +59,10 @@ export function loadState() {
     // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
     // updateWeather riprogramma al tick successivo (nessun bump di versione del save)
     wxNext: (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null,
-    prey: arr(d.prey).filter(okCell), pred: arr(d.pred).filter(okCell), dec: arr(d.dec).filter(okCell),
-    scav: arr(d.scav).filter(okCell),
-    food: arr(d.food).filter(f => f && isFinite(f.x) && isFinite(f.z)),
-    carc: arr(d.carc).filter(k => k && isFinite(k.x) && isFinite(k.z)),   // carcass assente -> []
+    prey: arr(d.prey).filter(okCellRecord), pred: arr(d.pred).filter(okCellRecord), dec: arr(d.dec).filter(okCellRecord),
+    scav: arr(d.scav).filter(okCellRecord),
+    food: arr(d.food).filter(okPointRecord),
+    carc: arr(d.carc).filter(okPointRecord),   // carcass assente -> []
     popHistory: arr(d.popHistory).filter(v => typeof v === 'number' && isFinite(v)),
   };
   // --- da qui il save e' sano: si puo' toccare il mondo ---
@@ -98,16 +76,8 @@ export function loadState() {
     ST.wxNext = n.wxNext;
     const restore = (src, list) => {
       for (const c of src) {
-        const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
-        cell.energy = isFinite(c.e) ? c.e : cell.energy;
-        if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save senza `i` -> 0 = sano)
-        if (isFinite(c.h)) cell.heading = c.h;
-        if (isFinite(c.a)) cell.age = c.a;       // #10: età vissuta (save senza `a` -> 0 = neonato)
-        // #11: sete (save senza `th` -> 0 = idratata). Clamp difensivo: un th
-        // manomesso fuori [0,1] non deve dare morte istantanea (th=1) né sete
-        // eterna (th<0): clamp come per i trait.
-        if (isFinite(c.th)) cell.thirst = clamp(c.th, 0, 1);
-        list.push(cell);
+        // energy/inf/heading/age/thirst con default difensivi e clamp: js/savefmt.js
+        list.push(cellFromRecord(c));
       }
     };
     restore(n.prey, preyCells);

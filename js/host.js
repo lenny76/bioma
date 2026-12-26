@@ -49,8 +49,10 @@ export function applyCommand(m, ctx) {
         foodList.push(new Food(p.x, p.z));
       }
     } break;
-    case 'pred': { const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
-    case 'scav': { const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
+    // cap effettivi per specie (CFG.caps.*): coerenti con la divisione — il
+    // pulsante non deve poter superare il limite delle mesh né il cap di scenario
+    case 'pred': { if (predCells.length >= CFG.caps.pred) break; const p = spawnOnLand(); predCells.push(new Cell(p.x, p.z, 'pred')); } break;
+    case 'scav': { if (scavCells.length >= CFG.caps.scav) break; const p = spawnOnLand(); scavCells.push(new Cell(p.x, p.z, 'scav')); } break;
     // restart del mondo: seed richiesto (m.v, 1..0xffffffff) o casuale + save immediato.
     // initTerrain: il mondo procedurale (terreno/fiumi/biomi) segue il seed.
     case 'reset': {

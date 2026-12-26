@@ -373,4 +373,3 @@ export function urlSeed(href) {
 export const rand = (a, b) => a + rng() * (b - a);
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const $ = id => document.getElementById(id);

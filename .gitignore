@@ -8,6 +8,7 @@ temp/
 
 # local editor/tool settings
 .claude/settings.local.json
+.claude/settings.local.json.*
 .vscode/settings.local.json
 
 # logs

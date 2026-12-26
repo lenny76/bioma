@@ -8,14 +8,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { setSeed, getSeed, getRngState, setRngState, urlSeed, clamp, WATER_Y } from '../js/config.js';
+import { setSeed, getSeed, setRngState, urlSeed, WATER_Y } from '../js/config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from '../js/state.js';
-import { seed, clearWorld, Cell, Food, Carcass, setIdFloor } from '../js/entities.js';
+import { seed, clearWorld, Food, Carcass, setIdFloor } from '../js/entities.js';
 import { resetSim } from '../js/sim.js';
 import { applyCommand, runSimTicks } from '../js/host.js';
 import { initTerrain, heightAt } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
 import { chronAll, chronVersion } from '../js/chronicle.js';
+import { SAVE_VERSION, encodeSave, serializeCell, serializeFood, serializeCarcass, serializeSt,
+  num, arr, okCellRecord, okPointRecord, cellFromRecord } from '../js/savefmt.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
 const projRoot = path.dirname(here);                          // root del progetto
@@ -25,29 +27,12 @@ const saveFile = path.join(dataDir, 'world.json');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const TICK_MS = 100;          // 10 tick/s di simulazione
 const SAVE_EVERY_MS = 30000;  // autosave su disco
-const KINDS = ['prey', 'pred', 'dec', 'scav'];   // kind cella validi (specchio dell'okCell del client)
 
 fs.mkdirSync(dataDir, { recursive: true });
 
 /* ---------- persistenza su disco ---------- */
-function serialize() {
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t });
-  return {
-    v: 8,                       // v8: idratazione issue #11 (sete thirst per cella + ST.thirsty; save v7 e precedenti scartati -> nuovo mondo)
-    seed: getSeed(),
-    rngState: getRngState(),
-    st: {
-      simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
-      storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-      kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, speed: ST.speed,
-      storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
-      wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
-    },
-    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell), scav: scavCells.map(cell),
-    food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
-    carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
-  };
-}
+// formato/validazione dei record in js/savefmt.js (condiviso col client solo)
+const serialize = () => encodeSave({ withIds: true });
 // worldPersisted: in questo avvio un mondo valido è stato caricato dal disco o salvato.
 // Finché è false il mondo è "nuovo" e ?seed= dall'URL lo genera col seed scelto.
 let worldPersisted = false;
@@ -60,8 +45,7 @@ function loadDisk() {
   let d;
   try { d = JSON.parse(fs.readFileSync(saveFile, 'utf8')); } catch { return false; }
   if (!d || typeof d !== 'object' || !d.st) return false;
-  if (d.v !== 8) return false;                 // save di una versione precedente (pre-idratazione / pre-senescenza / mondo più piccolo / terreno pre-issue #8ter): lo scarta
-  const num = (v, def) => (typeof v === 'number' && isFinite(v)) ? v : def;
+  if (d.v !== SAVE_VERSION) return false;      // save di una versione precedente: lo scarta (nuovo mondo)
   const st = d.st;
   clearWorld();
   if (d.seed) { setSeed(d.seed >>> 0); ST.seed = getSeed(); initTerrain(getSeed()); }   // il mondo procedurale segue il seed del save
@@ -79,30 +63,23 @@ function loadDisk() {
   ST.wxNext = (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null;
   let maxId = 0;
   const restore = (src, list) => {
-    for (const c of (Array.isArray(src) ? src : [])) {
-      if (!c || !isFinite(c.x) || !isFinite(c.z) || !KINDS.includes(c.k)) continue;   // kind invalido (save corrotto): cella fantasma evitata, come l'okCell del client
-      const cell = new Cell(c.x, c.z, c.k, (c.t && typeof c.t === 'object') ? c.t : undefined);
-      cell.energy = isFinite(c.e) ? c.e : cell.energy;
-      if (isFinite(c.i)) cell.inf = c.i;       // infezione residua (save v3 senza `i` -> 0 = sano)
-      if (isFinite(c.h)) cell.heading = c.h;
-      if (isFinite(c.a)) cell.age = c.a;       // #10: età vissuta (save senza `a` -> 0 = neonato)
-      // #11: sete (save senza `th` -> 0 = idratata); clamp difensivo come i
-      // trait: un th manomesso fuori [0,1] non deve dare morte istantanea né sete eterna.
-      if (isFinite(c.th)) cell.thirst = clamp(c.th, 0, 1);
-      if (c.id) { cell.id = c.id; if (c.id > maxId) maxId = c.id; }
+    for (const c of arr(src)) {
+      if (!okCellRecord(c)) continue;   // kind invalido (save corrotto): cella fantasma evitata, come l'okCell del client
+      const cell = cellFromRecord(c, true);
+      if (c.id > maxId) maxId = c.id;
       list.push(cell);
     }
   };
   restore(d.prey, preyCells); restore(d.pred, predCells); restore(d.dec, decCells); restore(d.scav, scavCells);
-  for (const f of (Array.isArray(d.food) ? d.food : [])) {
-    if (!f || !isFinite(f.x) || !isFinite(f.z)) continue;
+  for (const f of arr(d.food)) {
+    if (!okPointRecord(f)) continue;
     if (heightAt(f.x, f.z) <= WATER_Y + 0.3) continue;   // cibo in acqua (save corrotto): irraggiungibile — si scarta come il client
     const food = new Food(f.x, f.z);
     if (f.id) { food.id = f.id; if (f.id > maxId) maxId = f.id; }
     foodList.push(food);
   }
-  for (const k of (Array.isArray(d.carc) ? d.carc : [])) {
-    if (!k || !isFinite(k.x) || !isFinite(k.z)) continue;
+  for (const k of arr(d.carc)) {
+    if (!okPointRecord(k)) continue;
     if (heightAt(k.x, k.z) <= WATER_Y + 0.3) continue;   // carcassa in acqua: si scarta come il client
     const carc = new Carcass(k.x, k.z, isFinite(k.hue) ? k.hue : 40);
     carc.life = num(k.life, 0);
@@ -120,25 +97,21 @@ function loadDisk() {
 let chronSentVer = -1;
 function snapshot(full = false) {
   const fx = fxQueue.splice(0, fxQueue.length);   // eventi visivi prodotti dall'ultimo tick
-  const cell = c => ({ id: c.id, k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf, h: c.heading, a: c.age, th: c.thirst, t: c.t });
   const withChron = full || chronVersion() !== chronSentVer;
   if (withChron) chronSentVer = chronVersion();
   return {
     st: {
-      simT: ST.simT, seasonIdx: ST.seasonIdx, seasonBlend: ST.seasonBlend,
-      paused: ST.paused, speed: ST.speed,
-      storms: ST.storms, fires: ST.fires, generation: ST.generation, mutations: ST.mutations,
-      kills: ST.kills, starved: ST.starved, aged: ST.aged, thirsty: ST.thirsty, seed: ST.seed,
-      storm: ST.storm ? { type: ST.storm.type, t: ST.storm.t, dur: ST.storm.dur, wind: ST.storm.wind } : null,
-      wxNext: ST.wxNext ? { at: ST.wxNext.at, type: ST.wxNext.type, soon: !!ST.wxNext.soon } : null,
+      ...serializeSt(ST),
+      paused: ST.paused, seed: ST.seed,
       // il fuoco è transiente (8-16s): si trasmette ma non si persiste su disco
       fire: ST.fire ? { x: ST.fire.x, z: ST.fire.z, r: ST.fire.r, t: ST.fire.t, dur: ST.fire.dur } : null,
       saved: fs.existsSync(saveFile),
     },
     avg: ST.avg,
-    prey: preyCells.map(cell), pred: predCells.map(cell), dec: decCells.map(cell), scav: scavCells.map(cell),
-    food: foodList.map(f => ({ id: f.id, x: f.x, z: f.z })),
-    carc: carcasses.map(k => ({ id: k.id, x: k.x, z: k.z, life: k.life, hue: k.hue })),
+    prey: preyCells.map(c => serializeCell(c, true)), pred: predCells.map(c => serializeCell(c, true)),
+    dec: decCells.map(c => serializeCell(c, true)), scav: scavCells.map(c => serializeCell(c, true)),
+    food: foodList.map(f => serializeFood(f, true)),
+    carc: carcasses.map(k => serializeCarcass(k, true)),
     fx,
     ...(withChron ? { chron: chronAll() } : {}),
   };
@@ -190,10 +163,15 @@ function staticBase() {
   return fs.existsSync(path.join(projRoot, 'dist', 'index.html')) ? path.join(projRoot, 'dist') : projRoot;
 }
 function serveStatic(req, res) {
-  const url = (req.url || '/').split('?')[0];
-  let p = url === '/' ? '/index.html' : url;
-  const file = path.join(staticBase(), path.normalize(p));
-  if (!file.startsWith(staticBase())) { res.writeHead(403); return res.end('forbidden'); }
+  let url;
+  try { url = decodeURIComponent((req.url || '/').split('?')[0]); }
+  catch { res.writeHead(400); return res.end('bad request'); }
+  const base = staticBase();
+  const file = path.resolve(base, '.' + (url === '/' ? '/index.html' : url));
+  // path traversal: il file risolto deve stare DENTRO base (path.relative non
+  // basta startsWith: "/baseevil" inizia con "/base" senza essere nella cartella)
+  const rel = path.relative(base, file);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) { res.writeHead(403); return res.end('forbidden'); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });

@@ -1,4 +1,8 @@
-// Stato mutabile condiviso tra i moduli (un solo oggetto + array esportati)
+// Stato mutabile condiviso tra i moduli (un solo oggetto + array esportati).
+// Contratto: è un singleton di processo per scelta (hot path a zero allocazioni
+// e stesso oggetto letto da model/view). Ogni mondo nuovo passa da resetSim()
+// (js/sim.js), che azzera contatori, array e RNG; i test di isolamento vivono
+// in tests/smoke/11-state.mjs. Non mutare ST fuori da sim.js/host.js/net.js.
 import { DAY_LEN, getSeed } from './config.js';
 
 export const ST = {
