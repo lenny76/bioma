@@ -16,3 +16,13 @@ jobs:
 
       - name: Smoke tests
         run: node tests/smoke.test.mjs
+
+      - name: Balance gate (3 seeds)
+        run: node tests/balance.test.mjs
+
+      - name: Browser smoke test (headless Chrome)
+        # ubuntu-latest include Google Chrome stabile; CHROME_PATH lo forza se serve
+        run: |
+          npm run build
+          npm run build:single
+          node tests/browser-smoke.mjs

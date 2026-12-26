@@ -10,12 +10,16 @@
     "build": "node scripts/set-version.mjs && vite build",
     "build:single": "npm run build && node tools/make-single.mjs",
     "start": "node server/index.js",
-    "test": "node tests/smoke.test.mjs && node temp/check-balance.mjs"
+    "test": "node tests/smoke.test.mjs && node tests/balance.test.mjs",
+    "test:smoke": "node tests/smoke.test.mjs",
+    "test:balance": "node tests/balance.test.mjs",
+    "test:browser": "node tests/browser-smoke.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "puppeteer-core": "^26.1.0",
     "vite": "^5.4.0"
   }
 }
