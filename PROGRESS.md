@@ -2193,3 +2193,42 @@ headless smoke 157/157 invariato.
 - Verifiche: smoke 159/159, build + build:single ok, browser-smoke 16/16;
   screenshot di controllo in `temp/shots/mount-cell.png` (cella a ~31u su
   neve, appoggiata al suolo; script `temp/mount.mjs`).
+
+## Audio procedurale + meteo visivo (fulmini, neve) + fix levetta (2026-12-27)
+
+Sviluppo delegato a due subagenti in parallelo (file disgiunti) + integrazione.
+
+- **Audio procedurale** (`js/audio.js`, nuovo, browser-only; Web Audio API, zero
+  asset/dipendenze): vento (bandpass + LFO, rinforzato da meteo/tempesta), pioggia
+  (livello da `CFG.weather.types[type].rain` × stormPower), fiume (volume per
+  prossimità a `controls.target` via `nearestRiverDist`, ~4Hz cache), fuoco
+  (roar + crepitio a burst, distanza da ST.fire), ambiente (grilli notte, uccelli
+  diurni tenui, inverno più silenzioso), click UI soft. AudioContext creato solo
+  al primo gesto (mai al load), resume/suspend su visibilitychange, mute
+  persistente (`bioma3d.audio.v1`), toggle con `#btn-sound` e tasto `M`; tutto in
+  try/catch (zero console.error). Wiring in `main.js` (`initAudio`/`updateAudio`).
+- **Fulmini** (`js/scene-visuals.js`, `scene-sky.js`, `scene.js`): rate Poisson
+  (storm ~0.30–0.45/s, rain 0.05/s, 0 per siccità/caldo) con stormPower > 0.25;
+  saetta LineSegments HDR rigenerata a ogni colpo (10–18 segmenti + ramo, dal
+  cielo a `meshHeightAt`), 2–3 impulsi flicker con picco nel frame dello scatto
+  (robusto a bassi fps), flash 0..1 letto da `applyDayNight` → schiarita cielo
+  (uniform `uFlash`), nuvole, nebbia, sole/hemi/luna, bloom ed esposizione TAA.
+  RNG visivo locale (Math.random) per non consumare l'RNG di simulazione.
+- **Neve invernale** (`js/scene-visuals.js`): Points shader-driven (750 desktop /
+  300 mobile), scatola 190×150u attorno alla camera, caduta/deriva/vento/wrap in
+  shader, fade bordi/suolo/lontananza, tinta giorno/notte; peso stagionale
+  coerente con `seasonBlend`; d'inverno riduce le gocce di pioggia del 45%.
+- **Fix levetta touch** (`js/touch.js`): dopo un drag di rotazione l'inerzia di
+  OrbitControls (`_sphericalDelta`/`_panOffset`) continuava a ruotare la camera
+  mentre la levetta traslava → "su" deviava. Ora levetta/zoom/reset azzerano
+  l'inerzia (senza applicarla) e uccidono i delta residui a ogni frame di
+  traslazione: il movimento segue sempre la direzione della vista (verificato con
+  drag touch reale: dotRight=0, dotFwd/dotUp pieni dopo rotazione).
+- **UI/docs**: bottone 🔊 nell'HUD comandi, tasto M nel tip guida, guida meteo
+  aggiornata (fulmini/neve), README struttura/feature/test count 159, AGENTS
+  browser-only list.
+- **Verifiche**: smoke 159/159, balance non toccato (nessuna modifica CFG/sim),
+  build + build:single OK, browser-smoke 16/16, check mirati audio/meteo in
+  `temp/check-aw*.mjs` / `temp/boltcap.mjs` (mute/tasto M/localStorage ok,
+  saetta visibile, neve 750 punti visibile, zero errori), screenshot
+  `temp/shots/fx-bolt.png`, `fx-snow.png`.

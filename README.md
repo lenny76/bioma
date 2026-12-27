@@ -63,7 +63,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 157 tests
+node tests/smoke.test.mjs   # headless model, 159 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -90,9 +90,15 @@ js/grid.js          uniform spatial grid (proximity queries, zero dependencies)
 js/evolve.js        evolution dashboard: pure trait stats (R-7 quantiles,
                      histograms, Δp50 trends) + ephemeral history — headless
 js/dom.js           browser-only $ helpers (getElementById)
-js/scene.js         renderer, lights, sky, 3D terrain, water, day/night/season palettes
+js/scene.js         renderer, lights, day/night/season, scene wiring
+js/scene-sky.js     sky dome shader, sun/moon, stars, procedural clouds
+js/scene-terrain.js terrain mesh + PBR shader (season palette, snow, rock, cloud shadows)
+js/scene-water.js   ocean + river shaders (depth from heightmap, foam, Fresnel)
 js/scene-veg.js     instanced vegetation meshes + grazing vitality (three.js)
-js/scene-visuals.js  rain particles + fire visuals (three.js)
+js/scene-visuals.js  rain, lightning, winter snow, fire visuals (three.js)
+js/audio.js         procedural Web Audio soundscape (wind, rain, river, fire, night)
+js/touch.js         mobile touch controls: virtual joystick, zoom, reset view
+js/taa.js           output pipeline: TAA-lite, ACES, FXAA-lite, grade, vignette, grain
 js/entities.js      Food, Carcass, Cell (prey/predators/decomposers) classes, update, seed — pure MODEL
 js/entity-rules.js  pure rules/placement: weather fx, infection, prey choice, slope/water steering, spawns
 js/fx.js            visual event queue (flash burst): pushFx()/fxQueue
@@ -107,6 +113,7 @@ js/ui-panels.js     cell/zone inspection panels
 js/ui-evolve.js     evolution dashboard panel
 js/ui-grid.js       inspection-grid legend/toggle
 js/ui-toast.js      single feedback toast
+js/ui-panel-sync.js mobile: one panel at a time, closes panels on modal open
 js/host.js          shared engine (tick + commands) — server and solo client use the same code
 js/net.js           WebSocket client + solo fallback
 js/sfida.js         Sfida controller (browser)
@@ -125,6 +132,12 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
 
 ## Features
 
+- **Procedural audio** (Web Audio API, zero assets; `M` or 🔊 button to mute):
+  wind, rain, river proximity, fire crackle, night crickets/day birds, UI clicks
+- **Advanced weather visuals**: jagged lightning bolts with sky/light bloom flash
+  during storms, shader-driven winter snow, procedural rain streaks
+- **Mobile touch controls**: virtual joystick (view-relative movement, stops orbit
+  inertia), hold-to-zoom buttons, reset view; compact collapsible panels
 - Procedural terrain with 3 carved rivers, sea and vegetation across 9 categories
   (pines, boulders, shrubs, grass, flowers, stumps, outcrops, reeds, willows —
   js/veg.js: same seed = same landscape, seasonal tints)

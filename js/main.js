@@ -14,6 +14,7 @@ import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './ve
 import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 import { wireSfida, sfidaTick } from './sfida.js';
 import { initTouchControls, updateTouchControls } from './touch.js';
+import { initAudio, updateAudio } from './audio.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
@@ -22,6 +23,7 @@ window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, pre
 connect();
 wireUI();
 initTouchControls();
+initAudio();
 wireSfida();
 updateHUD();
 drawMinimap();
@@ -53,6 +55,7 @@ function loop(now) {
   sfidaTick();                            // Sfida (issue #14): campiona la run ~1Hz e la termina a durata
   updateRain(dt);
   updateFireVis(dt);
+  updateAudio(dt);                   // audio procedurale: aggiorna i gain (zero alloc)
   gridInspectUpdate(dt);              // modalità griglia: riconta il cibo se attiva
   updateTouchControls(dt);   // levetta/zoom touch: prima di follow e controls.update
   updateFollow(dt);

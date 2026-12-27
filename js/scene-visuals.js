@@ -1,9 +1,10 @@
-// Effetti visivi meteo: pioggia (scie in LineSegments con alpha sfumata) e fuoco
-// (fiamme procedurali billboard + braci + fumo + luce pulsante + bagliore a terra).
+// Effetti visivi meteo: pioggia (scie in LineSegments con alpha sfumata), fulmini
+// (saetta LineSegments + flash cielo/luci), neve invernale (Points shader-driven)
+// e fuoco (fiamme procedurali billboard + braci + fumo + luce pulsante + bagliore).
 // Creati una volta e aggiunti alla scena; le funzioni di update sono restituite
 // e ri-esportate da scene.js (unica API verso main.js).
 import * as THREE from 'three';
-import { CFG, rand, clamp } from './config.js';
+import { CFG, WORLD, rand, clamp } from './config.js';
 import { ST } from './state.js';
 import { heightAt } from './terrain.js';
 
@@ -12,6 +13,8 @@ const FRACT = v => v - Math.floor(v);
 /* stormPower/wxNow sono funzioni della scena (di stato ST): iniettate dal
    chiamante per evitare import circolari scene.js <- scene-visuals.js. */
 export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH = heightAt }) {
+  // RNG visivo locale per fulmini/neve: NON consuma l'RNG di simulazione (config.rand)
+  const vr = (a, b) => a + Math.random() * (b - a);
   /* ---------- pioggia: scie (2 vertici per goccia) che seguono la camera ---------- */
   const RAIN_N = 2600;
   const RAIN_R = 220;
@@ -239,6 +242,254 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
   smoke.renderOrder = 7;
   scene.add(smoke);
 
+  /* ---------- fulmini: saetta LineSegments + flash cielo/luci ---------- */
+  const BOLT_CAP = 64;                          // coppie di vertici (segmenti)
+  const boltPos = new Float32Array(BOLT_CAP * 2 * 3);
+  const boltGeo = new THREE.BufferGeometry();
+  const boltAttr = new THREE.BufferAttribute(boltPos, 3);
+  boltAttr.setUsage(THREE.DynamicDrawUsage);
+  boltGeo.setAttribute('position', boltAttr);
+  boltGeo.setDrawRange(0, 0);
+  const boltMat = new THREE.LineBasicMaterial({
+    color: new THREE.Color(2.6, 3.3, 4.8),       // HDR: supera la soglia bloom
+    transparent: true, opacity: 0, fog: false,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const bolt = new THREE.LineSegments(boltGeo, boltMat);
+  bolt.frustumCulled = false;
+  bolt.visible = false;
+  bolt.renderOrder = 12;
+  scene.add(bolt);
+
+  /* stato fulmini: accumulatore Poisson, impulsi del flash (doppio/triplo lampo) */
+  let boltAcc = 0;
+  let flashClock = 0, flashCur = 0, pulseN = 0;
+  const pulseAt = [0, 0, 0], pulseAmp = [0, 0, 0], pulseDur = [0, 0, 0];
+  const _fwd = new THREE.Vector3();
+
+  function pushBoltSeg(ax, ay, az, bx, by, bz, w) {
+    if (w >= BOLT_CAP) return w;
+    const o = w * 6;
+    boltPos[o] = ax; boltPos[o + 1] = ay; boltPos[o + 2] = az;
+    boltPos[o + 3] = bx; boltPos[o + 4] = by; boltPos[o + 5] = bz;
+    return w + 1;
+  }
+
+  /* rigenera la saetta davanti alla camera, dal cielo (y ~130-190) a terra */
+  function triggerStrike() {
+    const cx = camera.position.x, cz = camera.position.z;
+    camera.getWorldDirection(_fwd);
+    _fwd.y = 0;
+    let fl = Math.hypot(_fwd.x, _fwd.z);
+    if (fl < 1e-4) { _fwd.set(0, 0, -1); fl = 1; }
+    _fwd.x /= fl; _fwd.z /= fl;
+    const dist = vr(140, 380);
+    const side = vr(-190, 190);
+    const lim = WORLD * 0.92;
+    const bx = clamp(cx + _fwd.x * dist - _fwd.z * side, -lim, lim);
+    const bz = clamp(cz + _fwd.z * dist + _fwd.x * side, -lim, lim);
+    const topY = vr(130, 190);
+    const gx = clamp(bx + vr(-35, 35), -lim, lim);
+    const gz = clamp(bz + vr(-35, 35), -lim, lim);
+    const gy = groundH(gx, gz);
+    const nSeg = Math.round(vr(10, 18));
+    const spread = vr(10, 24);
+    let w = 0;
+    let px = bx, py = topY, pz = bz;
+    const branchAt = 3 + Math.floor(vr(0, Math.max(1, nSeg - 6)));
+    let brX = 0, brY = 0, brZ = 0, hasBranch = false;
+    for (let i = 1; i <= nSeg; i++) {
+      const f = i / nSeg;
+      let nx, ny, nz;
+      if (i === nSeg) { nx = gx; ny = gy; nz = gz; }
+      else {
+        const amp = spread * (0.35 + 0.65 * (1 - f * 0.55));
+        nx = bx + (gx - bx) * f + vr(-1, 1) * amp;
+        nz = bz + (gz - bz) * f + vr(-1, 1) * amp;
+        ny = topY + (gy - topY) * f + vr(-5, 5);
+      }
+      w = pushBoltSeg(px, py, pz, nx, ny, nz, w);
+      px = nx; py = ny; pz = nz;
+      if (i === branchAt) { brX = nx; brY = ny; brZ = nz; hasBranch = true; }
+    }
+    // ramo secondario: si stacca a metà e scende di lato
+    if (hasBranch) {
+      const bSeg = Math.round(vr(4, 8));
+      const ang = vr(0, Math.PI * 2);
+      const reach = vr(35, 90), drop = vr(40, 90);
+      const ex = brX + Math.cos(ang) * reach, ez = brZ + Math.sin(ang) * reach;
+      const b0y = brY;
+      let px2 = brX, py2 = brY, pz2 = brZ;
+      for (let j = 1; j <= bSeg; j++) {
+        const f = j / bSeg;
+        const nx = brX + (ex - brX) * f + vr(-1, 1) * 7;
+        const nz = brZ + (ez - brZ) * f + vr(-1, 1) * 7;
+        let ny = b0y - drop * f + vr(-4, 4);
+        ny = Math.max(ny, groundH(nx, nz));
+        w = pushBoltSeg(px2, py2, pz2, nx, ny, nz, w);
+        px2 = nx; py2 = ny; pz2 = nz;
+      }
+    }
+    boltGeo.setDrawRange(0, w * 2);
+    boltAttr.needsUpdate = true;
+    bolt.visible = w > 0;
+    // impulsi del lampo: 2-3 flicker ravvicinati, decadimento rapido
+    flashClock = 0;
+    pulseN = vr(0, 1) < 0.55 ? 3 : 2;
+    let tc = 0;
+    for (let k = 0; k < pulseN; k++) {
+      pulseAt[k] = tc;
+      pulseAmp[k] = k === 0 ? 1 : vr(0.45, 0.9);
+      pulseDur[k] = vr(0.06, 0.09);
+      tc += vr(0.065, 0.10);
+    }
+  }
+
+  /* rate Poisson per tipo di evento: solo temporale/tempesta (stormPower > 0.25) */
+  function updateLightning(dt) {
+    const s = ST.storm;
+    const sp = stormPower();
+    let rate = 0;
+    if (s && sp > 0.25) {
+      if (s.type === 'storm') rate = 0.30 + 0.15 * sp;   // ~0.30-0.45 colpi/s
+      else if (s.type === 'rain') rate = 0.05;
+    }
+    if (rate > 0) {
+      boltAcc += rate * dt;
+      if (boltAcc >= 1) { boltAcc -= 1; triggerStrike(); }
+    } else {
+      boltAcc = 0;
+    }
+    // envelope del lampo: max dei 2-3 impulsi attivi, decade da solo fino a 0.
+    // Calcolata PRIMA di avanzare flashClock: cosi' il colpo ha il picco (1.0)
+    // nel frame stesso dello scatto anche a fps bassi (dt clampato a 0.05).
+    let fl = 0;
+    for (let k = 0; k < pulseN; k++) {
+      const age = flashClock - pulseAt[k];
+      if (age >= 0 && age < pulseDur[k]) {
+        const x = 1 - age / pulseDur[k];
+        const v = pulseAmp[k] * x * x;
+        if (v > fl) fl = v;
+      }
+    }
+    flashCur = fl;
+    if (fl > 0.02) {
+      bolt.visible = true;
+      boltMat.opacity = clamp(fl * 1.35, 0, 1);
+    } else {
+      bolt.visible = false;
+      boltMat.opacity = 0;
+    }
+    flashClock += dt;
+  }
+
+  /* ---------- neve d'inverno: particelle shader-driven attorno alla camera ---------- */
+  const snowMobile = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    || Math.min(globalThis.innerWidth || 1280, globalThis.innerHeight || 720) < 700;
+  const SNOW_N = snowMobile ? 300 : 750;
+  const SNOW_R = 95, SNOW_H = 150;
+  const snowGeo = new THREE.BufferGeometry();
+  {
+    const pos = new Float32Array(SNOW_N * 3);
+    const seed = new Float32Array(SNOW_N * 3);
+    for (let i = 0; i < SNOW_N; i++) {
+      pos[i * 3] = vr(-SNOW_R, SNOW_R);
+      pos[i * 3 + 1] = vr(0, SNOW_H);
+      pos[i * 3 + 2] = vr(-SNOW_R, SNOW_R);
+      seed[i * 3] = vr(0.6, 1.4);       // velocità di caduta
+      seed[i * 3 + 1] = vr(0, 1);       // fase deriva
+      seed[i * 3 + 2] = vr(0.55, 1.25); // dimensione
+    }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+  }
+  const snowMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uK: { value: 0 }, uFall: { value: 14 },
+      uWind: { value: new THREE.Vector2(0, 0) },
+      uBoxR: { value: SNOW_R }, uBoxH: { value: SNOW_H },
+      uDpr: { value: 1 }, uColor: { value: new THREE.Color(0.92, 0.96, 1.0) },
+    },
+    vertexShader: [
+      'attribute vec3 aSeed;',
+      'uniform float uTime; uniform float uK; uniform float uFall;',
+      'uniform vec2 uWind; uniform float uBoxR; uniform float uBoxH; uniform float uDpr;',
+      'varying float vA;',
+      'void main(){',
+      '  vec3 p = position;',
+      '  float t = uTime;',
+      '  float fall = uFall * (0.65 + aSeed.x * 0.55);',
+      '  p.y = mod(position.y - t * fall, uBoxH);',
+      '  float wx = uWind.x + sin(t * 0.7 + aSeed.y * 6.28318) * 1.8;',
+      '  float wz = uWind.y + cos(t * 0.55 + aSeed.y * 6.28318) * 1.8;',
+      '  p.x = mod(position.x + t * wx + uBoxR, 2.0 * uBoxR) - uBoxR;',
+      '  p.z = mod(position.z + t * wz + uBoxR, 2.0 * uBoxR) - uBoxR;',
+      '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
+      '  gl_Position = projectionMatrix * mv;',
+      '  float dist = max(-mv.z, 2.0);',
+      '  gl_PointSize = clamp((1.1 + aSeed.z * 1.5) * uDpr * (520.0 / dist), 1.0, 26.0);',
+      '  float edge = 1.0 - smoothstep(uBoxR * 0.72, uBoxR, max(abs(p.x), abs(p.z)));',
+      '  float low = smoothstep(0.0, 5.0, p.y);',
+      '  float far = 1.0 - smoothstep(180.0, 320.0, dist);',
+      '  vA = uK * edge * low * far;',
+      '}',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uColor; varying float vA;',
+      'void main(){',
+      '  vec2 c = gl_PointCoord - 0.5; float d = length(c);',
+      '  float a = smoothstep(0.5, 0.12, d);',
+      '  if (a * vA < 0.004) discard;',
+      '  gl_FragColor = vec4(uColor * (0.85 + 0.25 * a), a * vA);',
+      '}',
+    ].join('\n'),
+    transparent: true, depthWrite: false, depthTest: true, blending: THREE.NormalBlending,
+  });
+  const snow = new THREE.Points(snowGeo, snowMat);
+  snow.visible = false;
+  snow.frustumCulled = false;
+  snow.renderOrder = 4;
+  scene.add(snow);
+  let snowTime = 0, snowKCur = 0;
+  const snowDayC = new THREE.Color(0.92, 0.96, 1.0);
+  const snowNightC = new THREE.Color(0.36, 0.44, 0.6);
+  const snowCol = new THREE.Color();
+
+  /* peso neve: inverno pieno, fade dolce nella parte finale di autunno/inverno
+     (stessa semantica di ST.seasonBlend usata da applySeasons in scene.js) */
+  function winterSnowWeight() {
+    const b = ST.seasonBlend < 1 ? ST.seasonBlend : 0;
+    if (ST.seasonIdx === 3) return 1 - b;
+    if (ST.seasonIdx === 2) return b;
+    return 0;
+  }
+
+  function updateSnow(dt) {
+    snowTime += dt;
+    const wk = winterSnowWeight();
+    if (wk <= 0.01) {
+      snowKCur = 0;
+      snow.visible = false;
+      return;
+    }
+    const sp = stormPower();
+    const we = wxNow();
+    const wmul = we ? we.wind / 0.6 : 0;
+    // più fitta col maltempo/inverno, caduta e deriva col vento
+    snowKCur = wk * (0.5 + 0.4 * clamp(sp * 0.8 + wmul * 0.35, 0, 1));
+    const wAng = ST.storm ? ST.storm.wind : 0;
+    const wSpd = 3.0 + sp * 24 * (0.6 + wmul * 0.4);
+    snowMat.uniforms.uTime.value = snowTime;
+    snowMat.uniforms.uK.value = snowKCur;
+    snowMat.uniforms.uFall.value = 12 + sp * 9 * (0.6 + wmul * 0.4);
+    snowMat.uniforms.uWind.value.set(Math.cos(wAng) * wSpd, Math.sin(wAng) * wSpd);
+    snowMat.uniforms.uDpr.value = Math.min(globalThis.devicePixelRatio || 1, 2);
+    snowCol.copy(snowNightC).lerp(snowDayC, clamp(1 - (ST.night || 0) * 0.72, 0, 1));
+    snowMat.uniforms.uColor.value.copy(snowCol);
+    snow.position.set(camera.position.x, 0, camera.position.z);
+    snow.visible = true;
+  }
+
   /* aggiorna il fuoco: ramp-in/out di 2s, fiamme billboard, braci, luce.
      Niente fire (ST.fire null) -> tutto nascosto (il reset estingue). */
   function updateFireVis(dt) {
@@ -289,10 +540,14 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
   }
 
   function updateRain(dt) {
+    // fulmini e neve girano sempre, anche senza pioggia visibile
+    updateLightning(dt);
+    updateSnow(dt);
     const sp = stormPower();
     const we = wxNow();
     const rainK = we ? we.rain : 0;                 // siccità/caldo: niente particelle
-    const op = sp * 0.62 * rainK;
+    // d'inverno la neve prende parte del volume: meno gocce per non eccedere
+    const op = sp * 0.62 * rainK * (1 - snowKCur * 0.45);
     rainMat.uniforms.uOpacity.value = op;
     rainLines.material.uniforms.uOpacity.value = op;
     rainLines.visible = op > 0.012;
@@ -327,5 +582,5 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
     attr.needsUpdate = true;
   }
 
-  return { updateFireVis, updateRain };
+  return { updateFireVis, updateRain, flashLevel: () => flashCur };
 }

@@ -192,6 +192,8 @@ const sunDayC = new THREE.Color(0xfff0d4), sunDuskC = new THREE.Color(0xff9a58);
 const hemiNightC = new THREE.Color(0x2c4268), hemiDayC = new THREE.Color(0xa8c8ec);
 const hemiGroundNight = new THREE.Color(0x121c28), hemiGroundDay = new THREE.Color(0x33452e);
 const stormGray = new THREE.Color(0x4a5868);
+const flashLightC = new THREE.Color(0xd6e4ff);   // tinta del lampo su nebbia/luci
+let weatherVis = null;                           // inizializzato in fondo al modulo
 const leafA = new THREE.Color(), leafB = new THREE.Color();
 let lastTerrainKey = '';
 
@@ -236,6 +238,7 @@ export function applyDayNight() {
   const dim = we ? we.sky : 0;                    // 0 sereno -> 0.65 tempesta
   const pre = wxTelegraph();
   const stormType = ST.storm ? ST.storm.type : 'storm';
+  const flash = weatherVis ? weatherVis.flashLevel() : 0;   // 0..1, decade da solo
 
   // direzione del sole (luce direzionale) e luna opposta
   sun.position.set(Math.cos(th) * 0.9 * 1600, a * 1600, 0.35 * 1600);
@@ -250,9 +253,15 @@ export function applyDayNight() {
     simT: ST.simT,
     wind: ST.storm ? ST.storm.wind : 0,
     cloudK: 0.45 + night * 0.05,
+    flash,
   });
   scene.fog.color.copy(sky.horizon);
   scene.background.copy(sky.horizon);
+  if (flash > 0.001) {
+    // nebbia/sfondo seguono il lampo come la cupola
+    scene.fog.color.lerp(flashLightC, flash * 0.55);
+    scene.background.lerp(flashLightC, flash * 0.55);
+  }
 
   // luci: sole caldo di giorno, arancio al crepuscolo, luna blu di notte
   const dayK = clamp((a + 0.12) / 0.38, 0, 1);
@@ -263,12 +272,19 @@ export function applyDayNight() {
   hemi.color.copy(hemiNightC).lerp(hemiDayC, dayK).lerp(stormGray, sp * 0.35 * (1 - night * 0.5));
   hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayK);
   moonLight.intensity = night * 0.65 * (1 - sp * 0.45);
+  if (flash > 0.001) {
+    // il lampo alza temporaneamente luci ambientali/direzionali e raffredda la tinta
+    sun.intensity += flash * 1.4;
+    hemi.intensity += flash * 1.05;
+    hemi.color.lerp(flashLightC, flash * 0.6);
+    moonLight.intensity += flash * 0.8;
+  }
 
-  // bloom/finestra: di notte il bloom sale per la bioluminescenza
-  bloomPass.strength = 0.34 + night * 0.3;
+  // bloom/finestra: di notte il bloom sale per la bioluminescenza, col lampo schizza
+  bloomPass.strength = 0.34 + night * 0.3 + flash * 0.6;
 
   // esposizione e grade del pass finale (piu' luminoso di giorno, piu' cupo di notte)
-  if (taaPass.setExposure) taaPass.setExposure((1.0 + night * 0.1) * (1 - sp * dim * 0.12));
+  if (taaPass.setExposure) taaPass.setExposure((1.0 + night * 0.1 + flash * 0.22) * (1 - sp * dim * 0.12));
 
   // uniform temporali/ambiente per terreno, vegetazione, acqua
   terrainView.setTime(ST.simT);
@@ -318,6 +334,7 @@ export function applySeasons() {
   if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = SEASONS[ST.seasonIdx].name; }
 }
 
-/* ---------- pioggia e fuoco (js/scene-visuals.js) ---------- */
-const { updateFireVis, updateRain } = createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH: meshHeightAt });
+/* ---------- pioggia, fulmini, neve e fuoco (js/scene-visuals.js) ---------- */
+weatherVis = createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH: meshHeightAt });
+const { updateFireVis, updateRain } = weatherVis;
 export { updateFireVis, updateRain };

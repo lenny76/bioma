@@ -14,7 +14,7 @@ const SKY_VERT =
 const SKY_FRAG = [
   'uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround;',
   'uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform vec3 uSunColor;',
-  'uniform float uSunVis; uniform float uMoonVis; uniform float uAtmo;',
+  'uniform float uSunVis; uniform float uMoonVis; uniform float uAtmo; uniform float uFlash;',
   'varying vec3 vDir;',
   'void main(){',
   '  vec3 d = normalize(vDir);',
@@ -35,6 +35,8 @@ const SKY_FRAG = [
   // luna: alone freddo + disco luminoso (il mesh della luna aggiunge i crateri)
   '  float md = max(dot(d, normalize(uMoonDir)), 0.0);',
   '  col += vec3(0.42, 0.60, 0.95) * (pow(md, 16.0) * 0.16 + pow(md, 120.0) * 0.42) * uMoonVis;',
+  // lampo: schiarita bianco-azzurra del cielo (più intensa verso lo zenit)
+  '  col += vec3(0.72, 0.84, 1.0) * uFlash * (0.55 + 0.45 * smoothstep(-0.05, 0.5, d.y));',
   // dithering leggero per evitare banding del gradiente
   '  col += (fract(sin(dot(d.xz, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.004;',
   '  gl_FragColor = vec4(col, 1.0);',
@@ -187,6 +189,7 @@ export function createSky({ scene, camera }) {
     uSunVis: { value: 1 },
     uMoonVis: { value: 0 },
     uAtmo: { value: 1 },
+    uFlash: { value: 0 },
   };
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
@@ -234,6 +237,7 @@ export function createSky({ scene, camera }) {
   const cStorm = new THREE.Color(0x3b4655), cRain = new THREE.Color(0x5a6a7d);
   const cDrought = new THREE.Color(0x9a8558), cHeat = new THREE.Color(0xa8703c);
   const cWx = new THREE.Color(), cTmp = new THREE.Color();
+  const cFlash = new THREE.Color(1.35, 1.5, 1.85);   // HDR: nuvole illuminate dal lampo
   const WX_SKY = { storm: cStorm, rain: cRain, drought: cDrought, heat: cHeat };
 
   const horizon = new THREE.Color();
@@ -241,9 +245,10 @@ export function createSky({ scene, camera }) {
   const sunDir = new THREE.Vector3();
   const moonDir = new THREE.Vector3();
 
-  /* payload: { a, night, sp, we, stormType, pre, wxNextType, dt, simT, wind, cloudK } */
+  /* payload: { a, night, sp, we, stormType, pre, wxNextType, dt, simT, wind, cloudK, flash } */
   function updateSky(p) {
-    const { a, night, sp = 0, we = null, stormType = 'storm', pre = 0, wxNextType = 'storm', simT = 0, wind = 0 } = p;
+    const { a, night, sp = 0, we = null, stormType = 'storm', pre = 0, wxNextType = 'storm', simT = 0, wind = 0, flash = 0 } = p;
+    const fl = clamp01(flash);
     // fase del giorno: notte -> crepuscolo -> giorno (palette separate)
     const dayK = clamp01((a + 0.12) / 0.38);
     const duskK = Math.max(0, 1 - Math.abs(a) * 4.2) * (a > -0.2 ? 1 : 0.45);
@@ -278,13 +283,15 @@ export function createSky({ scene, camera }) {
     skyUniforms.uAtmo.value = 1 + duskK * 0.5;
     skyUniforms.uSunDir.value.copy(sunDir).normalize();
     skyUniforms.uMoonDir.value.copy(moonDir).normalize();
+    skyUniforms.uFlash.value = fl;
     // nuvole: piu dense con pioggia/tempesta, bianche di giorno (controluce
     // caldo al crepuscolo), grigie col maltempo, blu scuro di notte
     const cover = clamp01((p.cloudK ?? 0.55) + sp * 0.45 + pre * 0.15);
     cTmp.copy(cCloudNight).lerp(cCloudDay, dayK).lerp(cSunDusk, duskK * 0.32);
     if (sp > 0 && we) cTmp.lerp(WX_SKY[stormType] || cStorm, Math.min(0.82, sp * 0.85));
     cloudMat.color.copy(cTmp);
-    cloudMat.opacity = (0.58 + cover * 0.30) * (1 - night * 0.42);
+    if (fl > 0) cloudMat.color.lerp(cFlash, Math.min(1, fl * 0.85));
+    cloudMat.opacity = Math.min(1, (0.58 + cover * 0.30) * (1 - night * 0.42) + fl * 0.3);
     cloudMesh.position.copy(camera.position);
     cloudMesh.rotation.y = simT * 0.006 + 0.4;
     cloudMesh.rotation.z = Math.sin(simT * 0.002) * 0.03;
