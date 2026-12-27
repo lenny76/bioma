@@ -214,8 +214,15 @@ export const CFG = {
   // carcasse (entities.js)
   maxCarcasses: 30, carcassLife: 25, carcassToFoodChance: 0.5,
   // movimento / fuga (entities.js move)
-  fleeSenseBonus: 24,             // senso extra con cui le prede notano i predatori (MAJOR-5: 6->12; ×2 mondo ×10)
-  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.7, // forza fuga e panic max = 1 + fleePanic (MAJOR-5 iter: 0.5->0.7)
+  // Predazione: con fleeSenseBonus 24 e fleePanic 0.7 le prede scattavano prima
+  // dei predatori (senso extra 24u oltre il loro) con panic fino a ×1.7, più
+  // veloci di un predatore medio: in prova controllata (temp/probe-chase.mjs)
+  // solo il 20% degli inseguimenti riusciva e i predatori dipendevano dalla
+  // valvola d'immigrazione. Ora notano i predatori 12u oltre il proprio senso e
+  // scattano fino a ×1.25: catture ~30% in prova e +40-50% di kill/min in sim
+  // (temp/probe-hunt.mjs), con prede e predatori più in salute. Gate 840s verificato.
+  fleeSenseBonus: 12,             // senso extra con cui le prede notano i predatori
+  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.25, // forza fuga e panic max = 1 + fleePanic
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
   worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza

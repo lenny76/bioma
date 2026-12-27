@@ -2363,3 +2363,26 @@ tra subagenti su file disgiunti + integrazione main; nessun bump di
   temporale). Balance gate verdi: seed 1 (prede min 359, pred min 15, scav min 2),
   seed 7 (prede min 379, pred min 15, scav min 2), seed 42 (prede min 387, pred
   min 16, scav min 2); nessuna estinzione (prede<10: 0).
+
+## Predazione: inseguimenti piu' riusciti (2026-12-27)
+
+- **Sintomo**: i predatori faticavano a catturare le prede. Misurato con
+  `temp/probe-hunt.mjs` (300s): seed 1 solo 45.6 kill/min, 2.4 kill/pred/min
+  (soglia di sostenibilita' ~3.1 con `decayPred` 2.6 e `preyEnergy` 50),
+  energia media predatori 87.7, 64 morti vs 50 nascite; in prova controllata
+  (`temp/probe-chase.mjs`, 120 coppie su terreno aperto) solo il 20% degli
+  inseguimenti riusciva.
+- **Causa**: `fleeSenseBonus` 24 (eredita' del ×2 mondo ×10) faceva scattare le
+  prede 24u oltre il proprio senso, spesso PRIMA che il predatore le vedesse;
+  `fleePanic` 0.7 portava la velocita' di fuga fino a ×1.7 (prede ~47.6 vs
+  predatori ~38), quindi in campo aperto sfuggivano sempre tranne che contro
+  ostacoli/versanti.
+- **Fix** (`js/config.js`, solo CFG): `fleeSenseBonus` 24 -> 12, `fleePanic`
+  0.7 -> 0.25 (fuga max ×1.25). In prova controllata catture 20% -> 30%; in
+  sim 300s seed 1 kill/min 45.6 -> 67.6, kill/pred/min 2.4 -> 3.5, energia
+  media predatori 87.7 -> 111; seed 7 kill/min 63.8 -> 65.0, energia 94.8 ->
+  108.5; prede minime stabili (369/368) e nessuna estinzione.
+- **Verifiche**: smoke 159/159; balance gate (840s) **6/6 seed verdi**
+  (default 1/7/42: prede min 369/368/376, pred min 16/15/16, scav min 2;
+  robustezza 5/99/256: prede min 428/378/371, pred min 16/10/15, scav min 2;
+  prede<10: 0 ovunque, predatori mai al cap).
