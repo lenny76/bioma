@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test (headless model): `node tests/smoke.test.mjs`
-  (currently 157 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
+  (currently 159 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
 - `npm test` = smoke + tracked balance gate. Balance gate - run before committing
   any balance/ecology change: `node tests/balance.test.mjs [seed...]`
   (default seeds 1 7 42; robustness set 1 5 7 42 99 256; slow ~2+ min/seed).

@@ -5,7 +5,7 @@
 // nessuna round-trip al server, funziona anche in solo mode e nel single-file.
 import { WATER_Y, SEASONS, WORLD, clamp } from './config.js';
 import { ST, foodList } from './state.js';
-import { heightAt, moistureAt, nearRiver, riverDistAt } from './terrain.js';
+import { heightAt, moistureAt, nearRiver, nearestRiverDist } from './terrain.js';
 import { wxFx } from './entities.js';
 
 // Raggio della query cibo: lo stesso della logica gap-filling di spawnFoodOnLand
@@ -73,7 +73,7 @@ export function zoneInfo(x, z) {
     heightClass: heightClass(h),
     moisture: m,                              // [0,1]
     biome: biomeLabel(m),
-    riverDist: riverDistAt(x, z),             // Infinity = fuori dalla zona d'influenza
+    riverDist: nearestRiverDist(x, z),        // distanza esatta dal fiume più vicino (Infinity solo senza fiumi)
     riparian: nearRiver(x, z),                // dentro la banda riparia (letto ±RIVER_W*0.9)
     food,                                     // cibo non mangiato nel raggio INSPECT_FOOD_R
     foodR: INSPECT_FOOD_R,

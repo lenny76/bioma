@@ -2149,3 +2149,26 @@ headless smoke 157/157 invariato.
   l'HUD (650px) traboccava dal viewport da 390px e i comandi si sovrapponevano.
 - Toast della dashboard evolativa adattato al touch ("✕ per chiudere").
 - Screenshot landscape in `temp/shots/land-*.png`, `temp/mobland.mjs`.
+
+## Sete/fiumi: distanza reale + sensing esteso; versione nel modale (2026-12-27)
+
+- **Bug segnalato**: "assetata · nessun fiume vicino" anche con il fiume
+  visibile. Causa: il campo `RIVER_DIST` copriva solo il letto (±RIVER_W+2
+  ≈ 9u); oltre quel raggio `riverDistAt` tornava Infinity, quindi il pannello
+  diceva "nessun fiume" e `waterSeekDir` non guidava le celle assetate.
+- **Fix** (`js/terrain.js`): sensing `RIVER_SENSE_R = 90u` — entro 90u
+  `riverDistAt` restituisce la distanza reale (steering della sete funziona
+  anche lontano dalla sponda, dentro 90u); oltre resta Infinity. Sculpt del
+  letto invariato (solo d < RIVER_W). Nuova `nearestRiverDist(x, z)`: distanza
+  euclidea esatta dalla polilinea, sempre finita (solo UI, bassa frequenza).
+- **UI** (`js/ui-panels.js`, `js/inspect.js`): pannello cella e scheda zona
+  usano `nearestRiverDist` e mostrano sempre "fiume a Xu" (o "banda riparia").
+- **Test**: 2 nuovi in `tests/smoke/04k-hydration.mjs` (sensing esteso +
+  nearestRiverDist) → smoke 159/159; balance gate seed 1/7/42 OK (i patrol
+  restano stabili; spawn/veg ora rispettano davvero i pad vicino ai fiumi).
+- **Versione nel modale istruzioni**: badge `#overlay-ver` in cima a
+  `#overlay-inner` ("Bioma 3D · v..."), popolato da `ui.js`; su mobile il
+  sottotitolo HUD (con #stat-version) è nascosto, così la versione resta
+  visibile nel modale. Tip aggiornato.
+- Verifiche: `npm run build`, `npm run build:single`, `browser-smoke` 16/16,
+  `temp/mobtest.mjs` ok, screenshot `temp/shots/mob-05-help.png`.

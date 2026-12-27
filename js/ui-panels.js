@@ -4,7 +4,7 @@
 import { CFG, WATER_Y } from './config.js';
 import { $ } from './dom.js';
 import { ST } from './state.js';
-import { riverDistAt } from './terrain.js';
+import { nearestRiverDist } from './terrain.js';
 import { vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds } from './scene.js';
 import { infectChanceFor } from './entities.js';
 import { WX_NAME } from './ui-wx.js';
@@ -40,7 +40,7 @@ function renderCellPanel() {
   const pct = Math.max(0, Math.min(100, (c.energy / maxE) * 100));
   title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',85%,60%)"></span>' + (KIND_LABEL[c.kind] || 'Cellula');
   const a = ST.avg || {};
-  const riverD = riverDistAt(c.x, c.z);          // #11: distanza dal fiume più vicino (Infinity = fuori zona)
+  const riverD = nearestRiverDist(c.x, c.z);     // #11: distanza esatta dal fiume più vicino
   body.innerHTML =
     '<div class="ebar" title="energia"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
     '<div class="row"><span>energia</span><b>' + c.energy.toFixed(0) + ' / ' + maxE + '</b></div>' +
@@ -56,9 +56,9 @@ function renderCellPanel() {
     (c.t.maxAge > 0 ? '<div class="row"><span>⏳ età</span><b style="color:' +
     (c.age >= 0.75 * c.t.maxAge ? '#e8a33a' : 'inherit') + '">' + c.age.toFixed(0) + 's / ' +
     c.t.maxAge.toFixed(0) + 's' + (c.age >= 0.75 * c.t.maxAge ? ' · senile' : '') + '</b></div>' : '') +
-    // #11: sete — riga sopra seekAt: "assetata" + distanza dal fiume più vicino
+    // #11: sete — riga sopra seekAt: "assetata" + distanza reale dal fiume più vicino
     (c.thirst > CFG.water.seekAt ? '<div class="row"><span>💧 sete</span><b style="color:#e8a33a">assetata' +
-    (isFinite(riverD) ? ' · fiume a ' + Math.round(riverD) + 'u' : ' · nessun fiume vicino') + '</b></div>' : '') +
+    (isFinite(riverD) ? ' · fiume a ' + Math.round(riverD) + 'u' : ' · nessun fiume') + '</b></div>' : '') +
     '<div class="note">media bioma: vel prede ' + (a.preySpeed || 0).toFixed(1) + ' · eff prede ' +
     (a.preyEff || 0).toFixed(2) + ' · eff pred ' + (a.predEff || 0).toFixed(2) + '<br>' +
     '✕ o ESC per chiudere</div>';
@@ -102,7 +102,7 @@ function renderZonePanel() {
   const title = $('cellpanel-title'), body = $('cellpanel-body');
   const x = Math.round(info.x), z = Math.round(info.z);
   const riverTxt = info.riparian ? 'banda riparia'
-    : isFinite(info.riverDist) ? 'a ' + Math.round(info.riverDist) + 'u' : '—';
+    : isFinite(info.riverDist) ? 'a ' + Math.round(info.riverDist) + 'u' : 'nessun fiume';
   const wxTxt = info.wxType ? (WX_NAME[info.wxType] || info.wxType) : 'sereno';
   if (info.water) {
     // scheda acqua: profondità relativa al pelo d'acqua (WATER_Y)

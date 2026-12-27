@@ -176,8 +176,11 @@ export function togglePause() {
   send({ cmd: 'pause', v: ST.paused });
 }
 export function wireUI() {
-  /* versione build (statica: scripts/set-version.mjs la rigenera a ogni dev/build) */
+  /* versione build (statica: scripts/set-version.mjs la rigenera a ogni dev/build)
+     in HUD e in cima al modale istruzioni (su mobile il sottotitolo HUD è nascosto) */
   $('stat-version').textContent = 'v' + VERSION;
+  const ovVer = $('overlay-ver');
+  if (ovVer) ovVer.textContent = 'Bioma 3D · v' + VERSION;
   $('btn-pause').onclick = togglePause;
   $('speed').oninput = e => setSpeed(parseFloat(e.target.value));
   document.querySelectorAll('#controls .preset').forEach(b => {

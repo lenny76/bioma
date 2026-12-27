@@ -269,6 +269,14 @@ function genRivers(rnd) {
    cellula/tick: precalcoliamo una griglia bilineare a cell = 6u e un campo
    di distanza minima ai fiumi che nearRiver consulta in O(1). L'umidità viaggia
    sulla stessa griglia (stessa lookup bilineare). */
+/* Raggio del campo distanza dai fiumi (RIVER_DIST): entro questo raggio
+   riverDistAt restituisce la distanza reale dal fiume (usata dallo steering
+   della sete e dalla UI), oltre resta Infinity ("fuori dalla zona d'influenza").
+   Prima il campo copriva solo il letto (± RIVER_W+2 ≈ 9u): le celle assetate
+   fuori da quella fascia non trovavano mai il fiume e il pannello diceva
+   "nessun fiume vicino" anche con un fiume a poche decine di unità.
+   Costo: bbox per segmento (2·RIVER_SENSE_R/6)² ≈ 1000 celle, init ~1M op. */
+const RIVER_SENSE_R = 90;
 const HM_HALF = WORLD * 1.2;          // copertura oltre il bordo del mondo
 const HM_CELL = 6.0;
 const HM_N = Math.ceil((HM_HALF * 2) / HM_CELL) + 1;
@@ -281,11 +289,11 @@ const SLOPE_T = new Float32Array(HM_N * HM_N);   // buffer per il blur 3×3
    A) terreno base + umidità: fbm puro per ogni cella (nessun fiume coinvolto).
    B) contributo fiumi — loop INVERTITO: invece di scansionare tutti i segmenti
       per ogni cella (O(celle×segmenti), ~10^8 bbox check), si scorrono i
-      segmenti e si aggiornano solo le celle nel loro raggio (RIVER_W+2).
-      Risultato identico al vecchio loop per-cella: l'ordine di scansione
-      (fiumi in ordine, segmenti in ordine) è lo stesso, quindi lo sculpt
-      sequenziale del letto fiume coincide; fuori dal raggio RIVER_DIST resta
-      Infinity (come prima: nearRiver -> false).
+      segmenti e si aggiornano solo le celle nel loro raggio (RIVER_DIST entro
+      RIVER_SENSE_R = 90u; sculpt del letto solo entro RIVER_W).
+      L'ordine di scansione (fiumi in ordine, segmenti in ordine) è lo stesso,
+      quindi lo sculpt sequenziale del letto fiume coincide; fuori dal raggio
+      RIVER_DIST resta Infinity (nearRiver -> false, steering sete -> null).
    C) campo pendenza da HMAP (dopo lo sculpt dei fiumi) + blur 3×3. */
 function buildPrecomputed() {
   for (let iz = 0; iz < HM_N; iz++) {
@@ -302,11 +310,13 @@ function buildPrecomputed() {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
       const bed = Math.min(baseHeight(a.x, a.z), baseHeight(b.x, b.z)) - 1.2;
-      // bbox delle celle entro RIVER_W+2 dal segmento (raggio max dei due campi)
-      const ix0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - RIVER_W - 2 + HM_HALF) / HM_CELL));
-      const ix1 = Math.min(HM_N - 1, Math.floor((Math.max(a.x, b.x) + RIVER_W + 2 + HM_HALF) / HM_CELL));
-      const iz0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - RIVER_W - 2 + HM_HALF) / HM_CELL));
-      const iz1 = Math.min(HM_N - 1, Math.floor((Math.max(a.z, b.z) + RIVER_W + 2 + HM_HALF) / HM_CELL));
+      // bbox delle celle entro RIVER_SENSE_R dal segmento (campo distanza):
+      // lo sculpt del letto tocca solo d < RIVER_W, ma la distanza serve anche
+      // più lontano per lo steering della sete e per la UI.
+      const ix0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - RIVER_SENSE_R + HM_HALF) / HM_CELL));
+      const ix1 = Math.min(HM_N - 1, Math.floor((Math.max(a.x, b.x) + RIVER_SENSE_R + HM_HALF) / HM_CELL));
+      const iz0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - RIVER_SENSE_R + HM_HALF) / HM_CELL));
+      const iz1 = Math.min(HM_N - 1, Math.floor((Math.max(a.z, b.z) + RIVER_SENSE_R + HM_HALF) / HM_CELL));
       for (let iz = iz0; iz <= iz1; iz++) {
         const z = -HM_HALF + iz * HM_CELL;
         for (let ix = ix0; ix <= ix1; ix++) {
@@ -383,10 +393,27 @@ export function nearRiver(x, z, pad = 0) {
   return bilinear(RIVER_DIST, x, z) < RIVER_W * 0.9 + pad;
 }
 /* riverDistAt: distanza approssimata dal fiume più vicino (stesso campo
-   bilineare di nearRiver; Infinity fuori dalla zona d'influenza). Funzione pura
-   del seed, headless — usata dalla scheda di ispezione del terreno (inspect.js). */
+   bilineare di nearRiver; Infinity fuori dal raggio RIVER_SENSE_R). Funzione
+   pura del seed, headless — usata dallo steering della sete (entity-rules.js)
+   e dalla scheda di ispezione del terreno (inspect.js). */
 export function riverDistAt(x, z) {
   return bilinear(RIVER_DIST, x, z);
+}
+/* nearestRiverDist: distanza euclidea ESATTA dalla polilinea fluviale più
+   vicina (nessun raggio massimo, Infinity solo se non ci sono fiumi). Pensata
+   per la UI (pannello cellula/zona): risponde sempre col numero vero, anche
+   oltre il campo RIVER_DIST usato dallo steering. O(segmenti) → chiamata a
+   bassa frequenza, mai nel loop di simulazione. */
+export function nearestRiverDist(x, z) {
+  let best = Infinity;
+  for (const pts of rivers) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const d = segDist(x, z, a.x, a.z, b.x, b.z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
 }
 
 /* heightAt: interpolazione bilineare sull'heightmap precalcolato */

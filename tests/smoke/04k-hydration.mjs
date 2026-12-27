@@ -138,6 +138,32 @@ ok('#11: waterSeekDir — banda fluviale: direzione unitaria, passo 2u verso il 
   }
 });
 
+ok('#11: zona d\'influenza estesa (~90u) — il campo distanza e lo steering agiscono anche lontano dalla sponda', () => {
+  // regressione: prima il campo copriva solo il letto (±~9u), quindi una cella
+  // assetata a 30-60u dal fiume non aveva steering e la UI diceva "nessun fiume".
+  let p = null;
+  for (let x = -800; x <= 800 && !p; x += 13)
+    for (let z = -800; z <= 800 && !p; z += 13) {
+      const d = terrain.riverDistAt(x, z);
+      if (d >= 30 && d <= 70 && waterSeekDir(x, z, cfg.CFG.water.seekE)) p = { x, z, d };
+    }
+  assert.ok(p, 'punto lontano dalla sponda ma dentro il raggio di senso');
+  const dir = waterSeekDir(p.x, p.z, cfg.CFG.water.seekE);
+  assert.ok(Math.abs(Math.hypot(dir.x, dir.z) - 1) < 1e-9, 'direzione unitaria');
+  const d0 = terrain.nearestRiverDist(p.x, p.z);
+  const d1 = terrain.nearestRiverDist(p.x + dir.x * 5, p.z + dir.z * 5);
+  assert.ok(Math.abs(d0 - p.d) < 4, 'campo bilineare coerente con la distanza esatta');
+  assert.ok(d1 < d0 - 1, 'passo verso il fiume avvicina: ' + d0.toFixed(1) + ' → ' + d1.toFixed(1));
+});
+
+ok('nearestRiverDist — distanza esatta sempre finita, anche oltre il raggio di senso', () => {
+  const p = terrain.rivers[0][0];
+  assert.ok(terrain.nearestRiverDist(p.x, p.z) < 1e-6, 'sul punto del fiume = 0');
+  const far = terrain.nearestRiverDist(1000, 1000);
+  assert.ok(Number.isFinite(far) && far > 90, 'lontano: distanza reale finita, non Infinity');
+  assert.strictEqual(terrain.riverDistAt(1000, 1000), Infinity, 'il campo di steering resta Infinity fuori raggio');
+});
+
 ok('#11: round-trip di persistenza di thirst/ST.thirsty + clamp difensivo', () => {
   clearWorld();
   const s = spawnOnLand();
