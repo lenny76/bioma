@@ -2140,3 +2140,12 @@ headless smoke 157/157 invariato.
 - **Verifica**: `node tests/smoke.test.mjs` 157/157, `npm run build`,
   `npm run build:single`, `node tests/browser-smoke.mjs` 16/16; screenshot e
   test funzionale mobile in `temp/mobshot.mjs` / `temp/mobtest.mjs` (gitignored).
+
+### Mobile landscape (2026-12-27)
+
+- Il layout compatto mobile ora vale anche in landscape su touch
+  (`(max-width: 700px), (pointer: coarse) and (max-height: 520px)`): HUD 232px
+  a griglia, pannelli in basso, menu ☰, modali a foglio — prima in orizzontale
+  l'HUD (650px) traboccava dal viewport da 390px e i comandi si sovrapponevano.
+- Toast della dashboard evolativa adattato al touch ("✕ per chiudere").
+- Screenshot landscape in `temp/shots/land-*.png`, `temp/mobland.mjs`.

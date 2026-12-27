@@ -28,7 +28,9 @@ export function openEvolve() {
   $('evolvepanel').classList.add('show');
   renderEvolveTabs();
   drawEvolve();
-  toast('📈 Dashboard evolativa — E per chiudere');
+  toast(matchMedia('(pointer: coarse)').matches
+    ? '📈 Dashboard evolativa — ✕ per chiudere'
+    : '📈 Dashboard evolativa — E per chiudere');
 }
 export function closeEvolve() {
   if (!evolveOpen) return;

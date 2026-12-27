@@ -294,7 +294,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
 @media (max-width: 900px) { #overlay .grid { grid-template-columns: 1fr; } #legend { display: none; } #gridlegend, #gridlegend.show { display: none; } }
 /* --- mobile: HUD compatto a griglia, pannelli richiudibili tra i comandi,
        modali a foglio parziale, target tattili più grandi --- */
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
   .m-hide { display: none !important; }
   /* HUD: griglia 2 colonne (stagione e meteo a tutta riga), niente sottotitolo */
   #hud {
@@ -545,7 +545,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-bestline { display: block; color: #ffd88a; font-size: 11px; margin: -2px 0 8px; }
 .sf-hints { margin: 4px 0 10px; padding-left: 18px; }
 .sf-hints li { margin: 5px 0; line-height: 1.4; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
   #sfidahud { top: 8px; font-size: 11px; width: 360px; max-width: 96vw; padding: 7px 10px 8px; }
   #sfida-hud-pause { width: 32px; height: 32px; font-size: 13px; }
   .sfh-score { width: 62px; }
