@@ -14,6 +14,17 @@ let zoomDir = 0;                  // +1 zoom avanti, -1 indietro (tenuto premuto
 
 const _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0), _delta = new THREE.Vector3();
+// azzera i delta residui di OrbitControls (inerzia del damping) SENZA applicarli:
+// altrimenti dopo un drag la camera continua a ruotare attorno al target mentre
+// la levetta trasla, curvando il movimento ("su" non segue piu' la direzione
+// della vista). I campi _sphericalDelta/_panOffset sono interni di OrbitControls
+// (vendor three r187); in versioni future il try/catch evita crash.
+function flushOrbitInertia() {
+  try {
+    if (controls._sphericalDelta) controls._sphericalDelta.set(0, 0, 0);
+    if (controls._panOffset) controls._panOffset.set(0, 0, 0);
+  } catch { /* best effort */ }
+}
 
 function setKnob(dx, dy) {
   const k = $('joy-knob');
@@ -22,6 +33,7 @@ function setKnob(dx, dy) {
 
 function resetView() {
   stopFollow();
+  flushOrbitInertia();
   camera.position.set(200, 250, 600);
   controls.target.set(0, 4, 0);
   controls.update();
@@ -51,6 +63,7 @@ export function initTouchControls() {
   joy.addEventListener('pointerdown', e => {
     e.preventDefault();
     joyActive = true; joyId = e.pointerId;
+    flushOrbitInertia();              // ferma subito l'eventuale inerzia di rotazione
     joy.classList.add('active');
     try { joy.setPointerCapture(e.pointerId); } catch { /* best effort */ }
     move(e);
@@ -71,6 +84,7 @@ export function initTouchControls() {
       b.classList.add('active');
       try { b.setPointerCapture(e.pointerId); } catch { /* best effort */ }
       stopFollow();
+      flushOrbitInertia();        // niente rotazione residua mentre si zooma
     };
     const off = () => {
       if (zoomDir === dir) zoomDir = 0;
@@ -97,6 +111,7 @@ export function updateTouchControls(dt) {
   const mag = Math.hypot(joyX, joyY);
   if (mag > 0.12) {
     stopFollow();
+    flushOrbitInertia();   // niente inerzia di rotazione mentre si trasla
     // avanti = direzione orizzontale camera -> target; destra = avanti × su
     _fwd.subVectors(controls.target, camera.position);
     _fwd.y = 0;
