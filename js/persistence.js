@@ -4,7 +4,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, pop
 import { Food, Carcass, clearWorld } from './entities.js';
 import { setSeed, getSeed, setRngState, WATER_Y } from './config.js';
 import { initTerrain, heightAt } from './terrain.js';
-import { SAVE_VERSION, encodeSave, num, arr, okCellRecord, okPointRecord, cellFromRecord } from './savefmt.js';
+import { SAVE_VERSION, encodeSave, num, arr, okCellRecord, okPointRecord, cellFromRecord, stormCellFields } from './savefmt.js';
 
 const KEY = 'bioma3d.save.v1';
 
@@ -54,8 +54,13 @@ export function loadState() {
     mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
     aged: num(st.aged, 0) | 0, thirsty: num(st.thirsty, 0) | 0,
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
-    // compat: save vecchi senza `type` -> tempesta
-    storm: (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0) } : null,
+    // compat: save vecchi senza `type` -> tempesta; #22: x,z,r solo se validi
+    // (save vecchi senza cella -> evento globale, nessun bump di versione)
+    storm: (st.storm && isFinite(st.storm.t)) ? {
+      type: typeof st.storm.type === 'string' ? st.storm.type : 'storm',
+      t: +st.storm.t, dur: num(st.storm.dur, 20) || 20, wind: num(st.storm.wind, 0),
+      ...(stormCellFields(st.storm) || {}),
+    } : null,
     // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
     // updateWeather riprogramma al tick successivo (nessun bump di versione del save)
     wxNext: (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null,

@@ -6,11 +6,13 @@ import { $ } from './dom.js';
 import { ST } from './state.js';
 import { chronAll, chronVersion, chronArrived } from './chronicle.js';
 import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
+import { focusEvent } from './ui-events.js';
 
 let chronOpen = false;
 let chronSeenVer = -1;     // ridisegno la lista solo quando l'anello cambia
 let chronLastId = 0;       // ultima voce "vista": i toast sono solo per le più nuove
 let chronInit = false;     // primo payload di rete = storia, nessun toast
+let chronJumpsWired = false; // delega click/tastiera su #chron-list (una volta sola)
 
 export function isChronOpen() { return chronOpen; }
 export function toggleChron() {
@@ -43,6 +45,31 @@ function chronToast(e) {
   requestAnimationFrame(() => d.classList.add('show'));
   setTimeout(() => { d.classList.remove('show'); setTimeout(() => d.remove(), 300); }, 4200);
 }
+/* le voci con coordinate finiti (.ce-jump) portano la camera sulla zona */
+function wireChronJumps() {
+  if (chronJumpsWired) return;
+  const list = $('chron-list');
+  if (!list) return;
+  chronJumpsWired = true;
+  const jump = el => {
+    if (!el || !list.contains(el)) return;
+    const x = parseFloat(el.dataset.x), z = parseFloat(el.dataset.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) focusEvent(x, z);
+  };
+  list.addEventListener('click', e => {
+    const el = e.target && e.target.closest ? e.target.closest('.ce-jump') : null;
+    if (!el || !list.contains(el)) return;
+    e.preventDefault();
+    jump(el);
+  });
+  list.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const el = e.target && e.target.closest ? e.target.closest('.ce-jump') : null;
+    if (!el || !list.contains(el)) return;
+    e.preventDefault();
+    jump(el);
+  });
+}
 export function updateChron() {
   const ring = chronAll();
   // toast: primo payload di rete adottato in silenzio (storia); in solo il
@@ -50,6 +77,7 @@ export function updateChron() {
   if (!chronInit && chronArrived()) { chronInit = true; chronLastId = ring.length ? ring[ring.length - 1].id : 0; }
   for (const e of ring) if (e.id > chronLastId) { chronLastId = e.id; if (e.major) chronToast(e); }
   if (!chronOpen) return;
+  wireChronJumps();
   const v = chronVersion();
   if (v === chronSeenVer) return;
   chronSeenVer = v;
@@ -58,7 +86,13 @@ export function updateChron() {
   let html = '';
   for (let i = ring.length - 1; i >= 0; i--) {
     const e = ring[i];
-    html += '<div class="ce' + (e.major ? ' major' : '') + '"><b>' + chronStamp(e.t) + '</b><span>' + e.icon + ' ' + e.text + '</span></div>';
+    const jump = Number.isFinite(e.x) && Number.isFinite(e.z);
+    const cls = 'ce' + (e.major ? ' major' : '') + (jump ? ' ce-jump' : '');
+    const attrs = jump
+      ? ' role="button" tabindex="0" data-x="' + e.x + '" data-z="' + e.z + '" title="Vai alla zona"'
+      : '';
+    const go = jump ? '<span class="ce-go" aria-hidden="true">➜</span>' : '';
+    html += '<div class="' + cls + '"' + attrs + '><b>' + chronStamp(e.t) + '</b><span>' + e.icon + ' ' + e.text + '</span>' + go + '</div>';
   }
   $('chron-list').innerHTML = html || '<div class="ce"><b>—</b><span>niente di registrato ancora</span></div>';
 }

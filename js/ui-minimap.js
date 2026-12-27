@@ -1,15 +1,21 @@
 // Mini-mappa (heightmap + fiumi + popolazioni) e camera-follow
 import * as THREE from 'three';
-import { WORLD } from './config.js';
+import { WORLD, CFG } from './config.js';
 import { $ } from './dom.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { rivers, heightAt, onTerrainChanged } from './terrain.js';
 import { camera, controls } from './scene.js';
+import { chronAll } from './chronicle.js';
 
 /* ---------- mini-mappa ---------- */
 const mm = $('minimap'), mctx = mm.getContext('2d');
 const MMW = 140;
 let mmBg = null;
+// eventi localizzati attivi: seed corrente e floor id al cambio mondo
+let mmSeed = null;
+let mmChronFloor = 0;
+const mmX = x => (x / (WORLD * 2) + 0.5) * MMW;
+const mmY = z => (z / (WORLD * 2) + 0.5) * MMW;
 // cambio seed: il background della mini-mappa (heightmap + fiumi) va ridisegnato
 onTerrainChanged(() => { mmBg = null; });
 function buildMinimapBg() {
@@ -49,6 +55,73 @@ export function drawMinimap() {
   mctx.fillStyle = '#8aff4a';
   for (const c of preyCells) if (c.inf > 0) { const [mx, my] = w2m(c); mctx.fillRect(mx - 2, my - 2, 4, 4); }
   for (const c of predCells) if (c.inf > 0) { const [mx, my] = w2m(c); mctx.fillRect(mx - 2, my - 2, 4, 4); }
+
+  /* ---- eventi attivi localizzati (sopra le popolazioni, sotto la linea camera) ---- */
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs / 160);
+  // temporale localizzato (cella con x/z/r): cerchio azzurro del raggio + alone
+  const st = ST.storm;
+  if (st && Number.isFinite(st.x) && Number.isFinite(st.z) && Number.isFinite(st.r) && st.r > 0) {
+    const sx = mmX(st.x), sy = mmY(st.z);
+    const sr = st.r / (WORLD * 2) * MMW;
+    mctx.save();
+    mctx.fillStyle = 'rgba(110,195,255,.14)';
+    mctx.strokeStyle = 'rgba(140,215,255,.9)';
+    mctx.lineWidth = 1.4;
+    mctx.beginPath(); mctx.arc(sx, sy, Math.max(1.5, sr), 0, Math.PI * 2); mctx.fill(); mctx.stroke();
+    mctx.strokeStyle = 'rgba(120,200,255,.38)';
+    mctx.lineWidth = 2;
+    mctx.beginPath(); mctx.arc(sx, sy, Math.max(1.5, sr) + 2.5 + 1.5 * pulse, 0, Math.PI * 2); mctx.stroke();
+    mctx.restore();
+  }
+  // fuoco attivo: anello arancione pulsante
+  const fire = ST.fire;
+  if (fire && Number.isFinite(fire.x) && Number.isFinite(fire.z)) {
+    const fx = mmX(fire.x), fy = mmY(fire.z);
+    mctx.save();
+    mctx.strokeStyle = 'rgba(255,146,66,.95)';
+    mctx.lineWidth = 1.6;
+    mctx.shadowColor = 'rgba(255,110,40,.9)';
+    mctx.shadowBlur = 6;
+    mctx.beginPath(); mctx.arc(fx, fy, 4.5 + 1.8 * pulse, 0, Math.PI * 2); mctx.stroke();
+    mctx.fillStyle = '#ff8a3c';
+    mctx.beginPath(); mctx.arc(fx, fy, 1.5, 0, Math.PI * 2); mctx.fill();
+    mctx.restore();
+  }
+  // cronaca recente con coordinate (escluso 🔥): anello verde-lime con TTL
+  const ring = chronAll();
+  if (ST.seed !== mmSeed) {
+    if (mmSeed !== null) {
+      let maxId = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const id = ring[i].id;
+        if (Number.isFinite(id) && id > maxId) maxId = id;
+      }
+      mmChronFloor = maxId;        // cambio mondo: ignora le voci del mondo precedente
+    }
+    mmSeed = ST.seed;
+  }
+  const tt = ST.simT;
+  if (Number.isFinite(tt)) {
+    mctx.save();
+    mctx.strokeStyle = 'rgba(160,255,96,.92)';
+    mctx.fillStyle = 'rgba(160,255,96,.85)';
+    mctx.lineWidth = 1.3;
+    for (let i = 0; i < ring.length; i++) {
+      const e = ring[i];
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
+      if (e.icon === '🔥') continue;                 // gestito da ST.fire
+      if (Number.isFinite(e.id) && e.id <= mmChronFloor) continue;
+      const born = Number.isFinite(e.t) ? e.t : tt;
+      const ttl = e.icon === '🦠' ? CFG.disease.durMax + 4 : 20;
+      if (!Number.isFinite(born) || tt < born || tt - born > ttl) continue;
+      const ex = mmX(e.x), ey = mmY(e.z);
+      mctx.beginPath(); mctx.arc(ex, ey, 3.2 + 1.2 * pulse, 0, Math.PI * 2); mctx.stroke();
+      mctx.beginPath(); mctx.arc(ex, ey, 1.3, 0, Math.PI * 2); mctx.fill();
+    }
+    mctx.restore();
+  }
+
   const [cx, cy] = w2m(camera.position);
   mctx.strokeStyle = '#ffffff'; mctx.lineWidth = 1.5;
   mctx.beginPath();

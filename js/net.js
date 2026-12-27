@@ -4,7 +4,8 @@
 // interpolate localmente. Senza server (o con ?solo) parte la modalità solo: la
 // simulazione gira nel browser con lo stesso motore del server (js/host.js).
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
-import { fxQueue } from './fx.js';
+import { fxQueue, FX_CAP } from './fx.js';
+import { stormCellFields } from './savefmt.js';
 import { heightAt, initTerrain } from './terrain.js';
 import { applyCommand, runSimTicks } from './host.js';
 import { hasSaved, loadState, saveState } from './persistence.js';
@@ -144,7 +145,15 @@ function applySnapshot(d) {
     initTerrain(getSeed());
   }
   ST.seed = st.seed ?? ST.seed;
-  ST.storm = st.storm ? { ...st.storm, type: st.storm.type || 'storm' } : null;   // compat: server vecchio senza type
+  // #22: cella temporalesca x,z,r validata difensivamente; campi non validi
+  // rimossi -> evento globale (compat server/snapshot vecchi senza x/z/r)
+  if (st.storm) {
+    const s = { ...st.storm, type: st.storm.type || 'storm' };   // compat: server vecchio senza type
+    const cell = stormCellFields(s);
+    if (cell) { s.x = cell.x; s.z = cell.z; s.r = cell.r; }
+    else { delete s.x; delete s.z; delete s.r; }
+    ST.storm = s;
+  } else ST.storm = null;
   // meteo programmato (telegraph): compat — server vecchio senza wxNext -> null (nessun calendario)
   ST.wxNext = (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null;
   // compat: server vecchio senza fire -> null (nessun evento attivo)
@@ -162,6 +171,7 @@ function applySnapshot(d) {
   reconcileStatic(d.carc || [], carcasses, maps.carc, makeCarc);
 
   for (const ev of (d.fx || [])) fxQueue.push(ev);
+  while (fxQueue.length > FX_CAP) fxQueue.shift();   // #28: cap difensivo anche lato snapshot
 }
 
 /* interpolazione delle posizioni (motion smooth a 60fps).

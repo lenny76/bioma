@@ -1,5 +1,5 @@
 // Logica di simulazione: tempo, tempeste, cellule, migrazioni, statistiche tratti
-import { CFG, rand, rng, TAU, DAY_LEN, SEASON_LEN, clamp, getSeed, setSeed } from './config.js';
+import { WORLD, CFG, rand, rng, TAU, DAY_LEN, SEASON_LEN, clamp, getSeed, setSeed } from './config.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { spawnFoodIfNeeded, updateCarcasses, dropCarcass, seed, spawnOnLand, spawnNearFood, Cell } from './entities.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
@@ -13,11 +13,23 @@ import { chronLog, chronSeason, chronSpecies, chronWeatherStart, chronWeatherEnd
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
    ST.storm resta il campo "evento attivo" — compat save: un save vecchio senza
    `type` viene interpretato come 'storm' (vedi loadDisk/persistence).
+   #22: i tipi con rain > 0 (storm/rain) sono LOCALIZZATI su una cella
+   temporalesca {x,z,r} (cfr. CFG.weather.cellRadius): centro e raggio derivano
+   in modo deterministico da seed/tempo/vento SENZA consumare RNG di
+   simulazione; siccità/ondata (rain = 0) restano eventi globali (niente x/z/r).
    Il prossimo evento è PROGRAMMATO (telegraph): da sereni ST.wxNext = { at,
    type, soon } porta in calendario tipo + istante (gap estratto una volta,
    media ≈ la vecchia Bernoulli 0.024/s); `soon` marca il preannunzio in
    cronaca (una volta per evento). La vecchia Bernoulli per tick è eliminata:
    il mondo "preannuncia" il meteo invece di sorteggiarlo a ogni tick. */
+/* #22: hash intero deterministico (zero RNG): mappa un intero in [0,1). */
+function hash01(a) {
+  a = a >>> 0;
+  a ^= a >>> 16; a = Math.imul(a, 0x85EBCA6B);
+  a ^= a >>> 13; a = Math.imul(a, 0xC2B2AE35);
+  a ^= a >>> 16;
+  return (a >>> 0) / 4294967296;
+}
 function pickWeatherType() {
   const w = CFG.weather.weights[ST.seasonIdx] || CFG.weather.weights[0];
   let total = 0;
@@ -33,6 +45,19 @@ export function startStorm(type) {
   if (ST.storm) return;
   const t = type || pickWeatherType();
   ST.storm = { type: t, t: 0, dur: rand(CFG.weather.min, CFG.weather.max), wind: rand(0, TAU) };
+  // #22: localizzazione per i tipi con pioggia. NIENTE rng()/rand() qui: il
+  // flusso deterministico della simulazione deve restare identico. Centro in
+  // [-WORLD*0.65, WORLD*0.65] da hash di seed/simT/vento/contatore eventi.
+  const wt = CFG.weather.types[t] || CFG.weather.types.storm;
+  if (wt.rain > 0) {
+    const s = ST.storm;
+    const span = WORLD * 0.65;
+    const key = ((ST.seed >>> 0) ^ Math.imul(ST.storms + 1, 0x9E3779B1) ^
+      (Math.round(ST.simT * 1000) | 0) ^ Math.imul(Math.round(s.wind * 1000) | 0, 0x27D4EB2D)) | 0;
+    s.x = (hash01(key ^ 0x1B873593) * 2 - 1) * span;
+    s.z = (hash01(key ^ 0x7F4A7C15) * 2 - 1) * span;
+    s.r = CFG.weather.cellRadius;
+  }
   ST.storms++;
   ST.wxNext = null;                  // l'evento (manuale o programmato) consuma il calendario
   chronWeatherStart(t);              // cronaca: evento degno di nota
@@ -126,7 +151,7 @@ export function startOutbreak() {
       if (n >= CFG.disease.seedCount) return;
       c.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
       n++;
-      pushFx('flash', { x: c.x, z: c.z, hue: 95 });
+      pushFx('flash', { x: c.x, z: c.z, hue: 95, kind: 'infect' });
     }
   };
   infectNear(preyCells);

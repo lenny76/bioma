@@ -25,12 +25,23 @@ export function serializeCarcass(k, withId = true) {
   const r = { x: k.x, z: k.z, life: k.life, hue: k.hue };
   return withId ? { id: k.id, ...r } : r;
 }
+/* #22: campi opzionali della cella temporalesca (x,z,r). Ritorna l'oggetto solo
+   se tutti finiti e raggio > 0; altrimenti null -> evento globale (siccità,
+   ondata, save vecchi). Unica validazione condivisa tra save/load server e client. */
+export function stormCellFields(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (!Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.r) || s.r <= 0) return null;
+  return { x: +s.x, z: +s.z, r: +s.r };
+}
 export function serializeSt(STATE) {
   return {
     simT: STATE.simT, seasonIdx: STATE.seasonIdx, seasonBlend: STATE.seasonBlend,
     storms: STATE.storms, fires: STATE.fires, generation: STATE.generation, mutations: STATE.mutations,
     kills: STATE.kills, starved: STATE.starved, aged: STATE.aged, thirsty: STATE.thirsty, speed: STATE.speed,
-    storm: STATE.storm ? { type: STATE.storm.type, t: STATE.storm.t, dur: STATE.storm.dur, wind: STATE.storm.wind } : null,
+    storm: STATE.storm ? {
+      type: STATE.storm.type, t: STATE.storm.t, dur: STATE.storm.dur, wind: STATE.storm.wind,
+      ...(stormCellFields(STATE.storm) || {}),
+    } : null,
     wxNext: STATE.wxNext ? { at: STATE.wxNext.at, type: STATE.wxNext.type, soon: !!STATE.wxNext.soon } : null,
   };
 }

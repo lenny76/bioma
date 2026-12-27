@@ -2291,3 +2291,75 @@ Sviluppo delegato a due subagenti in parallelo (file disgiunti) + integrazione.
   159/159 verdi; `npm run build` e `npm run build:single` ok; `node
   tests/browser-smoke.mjs` 16/16 ok (zero errori JS). Balance non toccato (nessuna
   modifica a CFG/RNG). `js/version.js` aggiornato dalla build.
+
+## Punti 1/2/5: eventi vivi, mobile, mondo e grafica (2026-12-27)
+
+Implementazione dei punti 1 (Eventi ancora piu' vivi), 2 (Prestazioni e qualita'
+su mobile) e 5 (Mondo e grafica), una issue per punto (#19-#30). Lavoro diviso
+tra subagenti su file disgiunti + integrazione main; nessun bump di
+`SAVE_VERSION` e nessuna modifica ai numeri di bilanciamento (solo aggiunto
+`CFG.weather.cellRadius = 560` per il meteo localizzato).
+
+- **#19 Audio direzionale** (`js/audio.js`): panner stereo sul fuoco e campanella
+  a due toni one-shot quando la cronaca registra un evento localizzato (fuoco/
+  epidemia), con attenuazione per distanza e pan dalla posizione camera; muto
+  o sospeso non accumula arretrati; reset mondo azzera il tracking.
+- **#29 Audio stagionale** (`js/audio.js`): layer dedicati estate (insetti/cicale
+  diurni, grilli notte pieni), autunno (fruscio/raffiche), primavera (uccelli
+  piu' vivaci), inverno (vento marcato, niente uccelli/insetti); transizioni
+  morbide via `approach`, attenuati da notte/tempesta.
+- **#20 Cronaca cliccabile + minimappa** (`js/ui-chron.js`, `js/ui-minimap.js`):
+  le voci con coordinate sono `role=button` (click/Invio/Spazio) e portano la
+  camera sulla zona; la minimappa evidenzia cella temporalesca, fuoco attivo e
+  eventi recenti localizzati con TTL, reset su cambio seed.
+- **#21 Bussola eventi fuori vista** (`js/ui-events.js`): marker fuori schermo con
+  freccia ruotata verso l'evento e distanza in unita'; anche il temporale
+  localizzato ha il suo marker `⛈`.
+- **#22 Meteo localizzato** (modello + UI + grafica): `startStorm` assegna
+  deterministicamente `x/z/r` (hash di seed/tempo/vento/contatore, nessuna
+  chiamata RNG extra) per i tipi con pioggia; `wxFx(x,z)`/`inStormCell` applicano
+  gli effetti solo dentro la cella (fuori `WX_CALM`), spawn cibo resta globale;
+  `savefmt`/`persistence`/`server`/`net` propagano i campi senza bump di versione;
+  terreno bagnato con isteresi + pozze/roughness in `scene-terrain.js`, velo
+  localizzato + pioggia/fulmini attenuati in `scene-visuals.js`, nuvole animate
+  da vento/tempo e copertura meteo in `scene-sky.js`.
+- **#27 Clima/terreno bagnato/pozze** e **#28 effetti ciclo vitale**: vedi sopra
+  per il terreno; `views.js` con pool per nascita/caccia/morte/drop/infezione
+  (cap `MAX_FX=24`, tipi sconosciuti ignorati), `fxQueue` con cap 160 e push di
+  nascite/drop periodici senza RNG.
+- **#23 Preset grafici** (`js/quality.js`, nuovo): Bassa (DPR 1, ombre/bloom/TAA
+  temporale off, FX bassi), Media (DPR <=1.5, ombre 1024, bloom 0.86), Alta
+  (DPR <=2, ombre 2048, bloom 1); persistiti in `bioma3d.quality.v1`; select
+  `#quality-select` nella barra inferiore; default Bassa su pointer coarse.
+- **#24 Degrado automatico FPS** (`js/quality.js`): EMA con alpha 0.05, grazia
+  3s, degrado di un livello se EMA < 30 FPS per 5s consecutivi, cooldown 8s,
+  mai risalita automatica, toast e `dataset.auto`; checkbox `#quality-auto`
+  (persistita in `bioma3d.quality.auto.v1`) per disattivare l'automatismo e
+  tenere fisso il preset scelto.
+- **#25 PWA** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/*`,
+  `tools/gen-icons.mjs`, `js/pwa.js`): manifest standalone + 4 icone PNG
+  (192/512 any + maskable, generate proceduralmente con solo `zlib`); service
+  worker registrato solo in produzione http/https (`?nosw` e dev esclusi),
+  precache di shell, icone e asset con hash scoperti da `index.html`, navigation
+  network-first con fallback cache e asset stale-while-revalidate; `isStandalone()`
+  e hook `beforeinstallprompt`.
+- **#26 Bundle single-file + caricamento progressivo** (`tools/make-single.mjs`,
+  `js/boot.js`): CSS inline minificato, bundle JS minificato e compresso gzip
+  (base64) scompattato al volo via `DecompressionStream`, link PWA/importmap
+  rimossi e controllo anti-asset residui; `dist/bioma.html` ~407 kB (prima
+  ~1016 kB, -60%). Splash `#boot` e `deferHeavy()` per i lavori differiti.
+- **#30 Modalita' foto** (`js/photo.js`, nuovo; `index.html`, `css/style.css`,
+  `js/ui.js`, `js/scene.js`): tasto P o pulsante Foto, nasconde HUD/comandi/
+  marker, camera libera (stop follow), `#photo-shot` scarica PNG renderizzato
+  dal composer (bloom/TAA inclusi) e `Esc`/`#photo-exit` ripristina la UI; flash
+  visivo e pulsante disabilitato al tocco ripetuto.
+- **Verifiche**: `node --check` su tutti i file; `node tests/smoke.test.mjs`
+  159/159; `node tests/browser-smoke.mjs` 16/16 (solo, fallback, single-file
+  `file://`, server); `temp/check-events.mjs` 13/13; `temp/check-new.mjs` 25/25
+  (PWA/manifest/icone/SW offline, preset, auto-FPS on/off, foto, meteo
+  localizzato+marker, bussola, cronaca, minimappa, fx ciclo vitale, 4x, zero
+  errori); `temp/check-mobile-server.mjs` 11/11 (mobile 390px, splash, default
+  Bassa, persistenza preset, modalita' foto, snapshot server con cella
+  temporale). Balance gate verdi: seed 1 (prede min 359, pred min 15, scav min 2),
+  seed 7 (prede min 379, pred min 15, scav min 2), seed 42 (prede min 387, pred
+  min 16, scav min 2); nessuna estinzione (prede<10: 0).

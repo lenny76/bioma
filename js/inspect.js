@@ -6,7 +6,7 @@
 import { WATER_Y, SEASONS, WORLD, clamp } from './config.js';
 import { ST, foodList } from './state.js';
 import { heightAt, moistureAt, nearRiver, nearestRiverDist } from './terrain.js';
-import { wxFx } from './entities.js';
+import { wxFx, inStormCell } from './entities.js';
 
 // Raggio della query cibo: lo stesso della logica gap-filling di spawnFoodOnLand
 // (entities.js) — la scheda racconta il cibo "come lo vede" l'ecosistema.
@@ -63,7 +63,11 @@ export function zoneInfo(x, z) {
   const h = heightAt(x, z);
   const m = moistureAt(x, z);
   const season = SEASONS[ST.seasonIdx] || SEASONS[0];
-  const wx = wxFx();
+  // #22: effetti meteo localizzati nel punto; senza x/z/r (save vecchi) o per
+  // siccità/ondata wxFx torna la tabella globale come prima (test 03b).
+  const wx = wxFx(x, z);
+  const storm = ST.storm;
+  const wxLocal = !!(storm && Number.isFinite(storm.x) && Number.isFinite(storm.z) && Number.isFinite(storm.r));
   const food = foodNear(x, z);
   return {
     x, z,
@@ -80,9 +84,11 @@ export function zoneInfo(x, z) {
     foodLabel: foodLabel(food),
     season: season.name,
     seasonFoodMul: season.foodMul,            // moltiplicatore stagionale
-    wxFoodMul: wx.food,                       // moltiplicatore meteo attivo (1 se sereno)
+    wxFoodMul: wx.food,                       // moltiplicatore meteo locale (1 se sereno/fuori cella)
     foodMul: season.foodMul * wx.food,        // crescita cibo qui e ora
-    wxType: ST.storm ? (ST.storm.type || 'storm') : null,
+    wxType: storm ? (storm.type || 'storm') : null,
+    wxLocal,                                  // #22: evento localizzato su cella {x,z,r}
+    wxInCell: storm ? inStormCell(x, z) : false,  // il punto riceve gli effetti meteo attivi
   };
 }
 

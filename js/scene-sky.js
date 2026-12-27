@@ -96,7 +96,9 @@ function makeCloudTexture() {
   const tx = new THREE.CanvasTexture(cv);
   tx.colorSpace = THREE.SRGBColorSpace;
   tx.wrapS = THREE.RepeatWrapping;
-  tx.wrapT = THREE.ClampToEdgeWrapping;
+  // anche in verticale: ai poli la maschera di latitudine porta l'alpha a 0,
+  // quindi lo scroll di offset.y resta senza cuciture
+  tx.wrapT = THREE.RepeatWrapping;
   tx.anisotropy = 2;
   return tx;
 }
@@ -244,6 +246,9 @@ export function createSky({ scene, camera }) {
   const zenith = new THREE.Color();
   const sunDir = new THREE.Vector3();
   const moonDir = new THREE.Vector3();
+  // stato scroll nuvole: accumulato in dt di simT, così un cambio di vento
+  // non provoca salti di fase (reset se simT torna indietro)
+  let cloudLastT = 0, cloudOffX = 0, cloudOffY = 0, cloudRotY = 0.4;
 
   /* payload: { a, night, sp, we, stormType, pre, wxNextType, dt, simT, wind, cloudK, flash } */
   function updateSky(p) {
@@ -284,16 +289,34 @@ export function createSky({ scene, camera }) {
     skyUniforms.uSunDir.value.copy(sunDir).normalize();
     skyUniforms.uMoonDir.value.copy(moonDir).normalize();
     skyUniforms.uFlash.value = fl;
-    // nuvole: piu dense con pioggia/tempesta, bianche di giorno (controluce
-    // caldo al crepuscolo), grigie col maltempo, blu scuro di notte
-    const cover = clamp01((p.cloudK ?? 0.55) + sp * 0.45 + pre * 0.15);
+    // nuvole: piu dense con pioggia/tempesta e vento, bianche di giorno
+    // (controluce caldo al crepuscolo), grigie col maltempo, blu scuro di notte
+    const windK = clamp01((we ? we.wind : 0) / 0.6);   // 0 calmo -> 1 tempesta
+    const cover = clamp01((p.cloudK ?? 0.55) + sp * (0.45 + windK * 0.18)
+      + pre * 0.15 + windK * 0.12);
     cTmp.copy(cCloudNight).lerp(cCloudDay, dayK).lerp(cSunDusk, duskK * 0.32);
-    if (sp > 0 && we) cTmp.lerp(WX_SKY[stormType] || cStorm, Math.min(0.82, sp * 0.85));
+    if (sp > 0 && we) cTmp.lerp(WX_SKY[stormType] || cStorm, Math.min(0.86, sp * (0.85 + windK * 0.08)));
+    else if (windK > 0) cTmp.lerp(WX_SKY.rain, windK * 0.12 * (1 - night * 0.7));
     cloudMat.color.copy(cTmp);
     if (fl > 0) cloudMat.color.lerp(cFlash, Math.min(1, fl * 0.85));
-    cloudMat.opacity = Math.min(1, (0.58 + cover * 0.30) * (1 - night * 0.42) + fl * 0.3);
+    cloudMat.opacity = Math.min(1, (0.52 + cover * 0.38) * (1 - night * 0.40) + fl * 0.3);
     cloudMesh.position.copy(camera.position);
-    cloudMesh.rotation.y = simT * 0.006 + 0.4;
+    // scorrimento texture coerente col vento (direzione ST.storm.wind) +
+    // rotazione lenta accumulata: la copertura si muove in modo percepibile
+    let dtS = simT - cloudLastT;
+    if (dtS < -1e-3) { cloudOffX = 0; cloudOffY = 0; cloudRotY = 0.4; }
+    else if (dtS < 0) dtS = 0;
+    if (dtS > 1) dtS = 1;                              // clamp dopo pausa/tab
+    cloudLastT = simT;
+    const wa = wind || 0;
+    const drift = 0.006 + windK * 0.018 + sp * 0.010;  // unità UV / secondo
+    cloudOffX -= dtS * drift * Math.cos(wa) * 0.55;
+    cloudOffY -= dtS * drift * Math.sin(wa) * 0.22;
+    cloudOffX -= Math.floor(cloudOffX);
+    cloudOffY -= Math.floor(cloudOffY);
+    if (cloudMat.map) cloudMat.map.offset.set(cloudOffX, cloudOffY);
+    cloudMesh.rotation.y = cloudRotY;
+    cloudRotY += dtS * (0.004 + windK * 0.016 + sp * 0.008);
     cloudMesh.rotation.z = Math.sin(simT * 0.002) * 0.03;
     skyMesh.position.copy(camera.position);
 

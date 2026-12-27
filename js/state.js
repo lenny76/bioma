@@ -10,6 +10,9 @@ export const ST = {
   seasonIdx: 0, seasonBlend: 1,
   paused: false, speed: 1,
   followMode: false, followCell: null, followOffset: null,
+  // #22: storm = { type, t, dur, wind, x?, z?, r? }. x/z/r esistono solo per i
+  // tipi localizzati (rain > 0): centro e raggio della cella temporalesca;
+  // siccità/ondata (e save vecchi senza x/z/r) restano eventi globali.
   storm: null, storms: 0,
   wxNext: null,                        // meteo programmato (telegraph): { at, type, soon }
   fire: null, fires: 0,            // evento di fuoco (dinamica ambientale spaziale)

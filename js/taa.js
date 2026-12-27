@@ -80,6 +80,7 @@ export class TaaPass extends Pass {
     this.camera = camera;
     this.controls = controls;
     this.blend = 0;          // blend effettivo dell'ultimo frame (per debug)
+    this.temporalEnabled = true; // false = TAA temporale spento (qualita' bassa); il pass resta per ACES/grade/FXAA
     this.cur = 0;            // indice dello storico valido
     this.rt = [null, null];  // ping-pong (lazily, da readBuffer in render)
     this._prev = new THREE.Vector3(NaN, NaN, NaN); // NaN: primo frame, no moto
@@ -112,6 +113,9 @@ export class TaaPass extends Pass {
 
   setExposure(v) { this._copyMat.uniforms.uExposure.value = v; }
   setFxaa(on) { this._copyMat.uniforms.uFxaa.value = on ? 1 : 0; }
+  // issue #23: il preset grafico basso spegne solo la miscela temporale;
+  // l'output pipeline (ACES/sRGB/grade/FXAA) continua a girare.
+  setTemporal(on) { this.temporalEnabled = !!on; }
 
   /* RT al size reale del buffer del composer (include il pixelRatio): il
      resize happen ad ogni frame, la ricreazione solo al cambio di size. */
@@ -130,6 +134,8 @@ export class TaaPass extends Pass {
     let b = clamp((d - 950) / 400, 0, 1) * 0.8;
     // gate moto: camera spostata di >0.5u/frame -> output nitido, history = corrente
     if (this._prev.distanceToSquared(this.camera.position) > 0.25) b = 0;
+    // temporal disabilitato dal preset grafico (bassa): niente miscela con la storia
+    if (!this.temporalEnabled) b = 0;
     this._prev.copy(this.camera.position);
     this.blend = b;
     const nxt = 1 - this.cur;

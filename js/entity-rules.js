@@ -17,9 +17,36 @@ import { vegVAt } from './veg.js';
    allocare un oggetto per chiamata con meteo sereno sarebbe pura pressione
    GC (~90k/s); il freeze rende impossibile una mutazione accidentale. */
 const WX_CALM = Object.freeze({ food: 1, decay: 1, speed: 1, wind: 0 });
-export function wxFx() {
+const wxTable = s => CFG.weather.types[s.type] || CFG.weather.types.storm;
+/* #22: cella temporalesca localizzata — x,z,r tutti finiti e raggio > 0.
+   Senza questi campi (siccità/ondata o save vecchi) l'evento è globale. */
+function wxCell(s) {
+  return !!s && Number.isFinite(s.x) && Number.isFinite(s.z) && Number.isFinite(s.r) && s.r > 0;
+}
+/* wxFx(x?, z?): effetti meteo nel punto — SOLO-LETTURA, zero allocazioni.
+   - sereno -> WX_CALM;
+   - evento globale o senza coordinate -> tabella piena del tipo (compat: lo
+     spawn cibo globale e i chiamanti non spaziali restano come prima);
+   - cella localizzata con coordinate -> tabella piena dentro il raggio,
+     WX_CALM fuori (nessun effetto meteo). */
+export function wxFx(x, z) {
   const s = ST.storm;
-  return s ? (CFG.weather.types[s.type] || CFG.weather.types.storm) : WX_CALM;
+  if (!s) return WX_CALM;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return wxTable(s);
+  if (wxCell(s)) {
+    const dx = x - s.x, dz = z - s.z;
+    if (dx * dx + dz * dz > s.r * s.r) return WX_CALM;
+  }
+  return wxTable(s);
+}
+/* #22: true se il punto riceve gli effetti del meteo attivo (dentro la cella
+   localizzata, oppure ovunque per eventi globali / senza coordinate). */
+export function inStormCell(x, z) {
+  const s = ST.storm;
+  if (!s) return false;
+  if (!wxCell(s) || !Number.isFinite(x) || !Number.isFinite(z)) return true;
+  const dx = x - s.x, dz = z - s.z;
+  return dx * dx + dz * dz <= s.r * s.r;
 }
 
 /* Probabilità per-tick di infettare un vicino sano con resistenza res (issue #6):

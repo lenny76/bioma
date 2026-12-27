@@ -8,8 +8,8 @@ import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
 import { grazeVeg, enrichVeg } from './veg.js';
-import { wxFx, infectChanceFor, pickPredTarget, slopeSpeedMul, waterSeekDir, spawnOnLand, spawnFoodOnLand } from './entity-rules.js';
-export { wxFx, infectChanceFor, pickPredTarget, slopeSpeedMul, waterSeekDir, spawnOnLand, spawnNearFood, spawnNearCell, foodSpotInfo, spawnFoodOnLand } from './entity-rules.js';
+import { wxFx, inStormCell, infectChanceFor, pickPredTarget, slopeSpeedMul, waterSeekDir, spawnOnLand, spawnFoodOnLand } from './entity-rules.js';
+export { wxFx, inStormCell, infectChanceFor, pickPredTarget, slopeSpeedMul, waterSeekDir, spawnOnLand, spawnNearFood, spawnNearCell, foodSpotInfo, spawnFoodOnLand } from './entity-rules.js';
 
 /* ---------- id entità (stabili per la sincronizzazione server->client) ---------- */
 let _id = 0;
@@ -113,6 +113,7 @@ export class Cell {
     this.handle = 0;                        // #9: secondi di elaborazione del pasto (handling time, transiente)
     this.age = 0;                           // #10: secondi vissuti (persistito; il child di divide() nasce fresh)
     this.thirst = 0;                        // #11: sete ∈ [0,1] (0 idratata, 1 letale; persistita, nasce idratata)
+    this.dropT = 0;                         // #28: accumulatore deiezioni (transiente, deterministica, non persistita)
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
                                             // 1 finché la prima mossa non è avvenuta
@@ -243,7 +244,9 @@ export class Cell {
       const dir = waterSeekDir(this.x, this.z, CFG.water.seekE);
       if (dir) { ax += dir.x * CFG.water.seekW; az += dir.z * CFG.water.seekW; }
     }
-    const wx = wxFx();
+    // #22: effetti meteo localizzati alla posizione della cella (fuori dalla
+    // cella temporalesca -> WX_CALM, zero allocazioni; eventi globali invariati)
+    const wx = wxFx(this.x, this.z);
     if (wx.wind && ST.storm) { ax += Math.cos(ST.storm.wind) * wx.wind; az += Math.sin(ST.storm.wind) * wx.wind; }
     if (Math.abs(ax) + Math.abs(az) > 0.001) this.heading = Math.atan2(az, ax) + rand(-CFG.headingJitter, CFG.headingJitter);
     const season = SEASONS[ST.seasonIdx];
@@ -301,7 +304,7 @@ export class Cell {
     const resMul = this.inf > 0
       ? 1 + (CFG.disease.decayMul - 1) * (1 - this.t.res * CFG.disease.resSymptom)
       : 1;
-    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx().decay * resMul * (1 + this.t.res * CFG.disease.resCost) * crowd * dt;
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx(this.x, this.z).decay * resMul * (1 + this.t.res * CFG.disease.resCost) * crowd * dt;
     // Malattie (fase 4 — dinamica ambientale): contagio tra celle dello stesso tipo
     // entro il senso (le griglie separano già prey/pred: dec/scav non si infettano).
     // A fine infezione: guarigione se l'energia basta, altrimenti morte (carcassa
@@ -314,12 +317,12 @@ export class Cell {
         // issue #6: il rischio conta la resistenza di chi RICEVE il contagio
         if (rng() < infectChanceFor(n.t.res) * dt) {
           n.inf = rand(CFG.disease.durMin, CFG.disease.durMax);
-          pushFx('flash', { x: n.x, z: n.z, hue: 95 });
+          pushFx('flash', { x: n.x, z: n.z, hue: 95, kind: 'infect' });
         }
       });
       if (this.inf <= 0) {
         this.inf = 0;
-        if (this.energy < CFG.disease.recoverE) { this.dead = true; pushFx('flash', { x: this.x, z: this.z, hue: 95 }); }
+        if (this.energy < CFG.disease.recoverE) { this.dead = true; pushFx('flash', { x: this.x, z: this.z, hue: 95, kind: 'death' }); }
       }
     }
     if (this.isScav) {
@@ -389,7 +392,7 @@ export class Cell {
           this.energy += CFG.preyEnergy * this.t.eff;
           this.handle = CFG.predHandling;      // #9: pasto da elaborare prima di cacciare di nuovo
           ST.kills++;
-          pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue });
+          pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue, kind: 'hunt' });
         }
       }
     }
@@ -411,8 +414,10 @@ export class Cell {
     // (siccità/ondata accelerano, pioggia rallenta); entro drinkPad dalla
     // sponda beve e si azzera (le celle non possono entrare in acqua —
     // bevono dalla sponda, dove il rimbalzo le fa scorrere).
-    this.thirst += dt * CFG.water.rate * CFG.water.season[ST.seasonIdx] *
-      (ST.storm ? (CFG.water.wx[ST.storm.type] ?? 1) : 1);
+    // #22: il moltiplicatore meteo della sete vale solo dentro la cella
+    // temporalesca (per siccità/ondata o save vecchi senza x/z/r = globale).
+    const wxWater = (ST.storm && inStormCell(this.x, this.z)) ? (CFG.water.wx[ST.storm.type] ?? 1) : 1;
+    this.thirst += dt * CFG.water.rate * CFG.water.season[ST.seasonIdx] * wxWater;
     if (nearRiver(this.x, this.z, CFG.water.drinkPad)) this.thirst = 0;
     // #10: senescenza — l'età accumula a ogni tick; a maxAge morte naturale
     // (la carcassa la deposita il loop di cleanup di sim.js, come le altre
@@ -420,9 +425,20 @@ export class Cell {
     // fame: la morte più "specificata" è quella che conta per il turnover
     // (ST.aged / ST.thirsty / ST.starved).
     this.age += dt;
-    if (this.age >= this.t.maxAge) { this.dead = true; ST.aged++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
-    else if (this.thirst >= 1) { this.dead = true; ST.thirsty++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
-    else if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue }); }
+    if (this.age >= this.t.maxAge) { this.dead = true; ST.aged++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue, kind: 'death' }); }
+    else if (this.thirst >= 1) { this.dead = true; ST.thirsty++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue, kind: 'death' }); }
+    else if (this.energy <= 0) { this.dead = true; ST.starved++; pushFx('flash', { x: this.x, z: this.z, hue: this.t.hue, kind: 'death' }); }
+    // #28: deiezioni — evento visivo leggero a bassa frequenza deterministica
+    // (6-12s per cella, sfasato dall'id: nessun rng()); solo animali vivi,
+    // niente decompositori. Il cap in fx.js protegge comunque la coda.
+    if (!this.isDec && !this.dead) {
+      this.dropT += dt;
+      const period = 6 + (this.id % 7);
+      if (this.dropT >= period) {
+        this.dropT -= period;
+        pushFx('drop', { x: this.x, z: this.z, hue: this.t.hue });
+      }
+    }
   }
   divide() {
     // Ciclo di vita: i juvenile non sono ancora riproduttivamente maturi — non
@@ -450,6 +466,8 @@ export class Cell {
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
     list.push(child);
+    // #28: evento di nascita nella coda fx (leggero, nessuna RNG extra)
+    pushFx('birth', { x: child.x, z: child.z, hue: this.t.hue });
     ST.mutations++;
     ST.generation++;
   }

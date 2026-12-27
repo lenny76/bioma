@@ -2,8 +2,16 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0a1420">
+<meta name="description" content="Bioma 3D: ecosistema procedurale vivo con stagioni, tempeste, fuochi, epidemie ed evoluzione.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bioma 3D">
 <title>Bioma 3D — vita su un terreno: stagioni, tempeste, decompositori</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:,">
 <script type="importmap">
@@ -17,6 +25,14 @@
 </head>
 <body>
 <div id="app"></div>
+
+<!-- splash di avvio: copre il primo caricamento della scena procedurale -->
+<div id="boot" role="status" aria-live="polite" aria-label="Caricamento del bioma">
+  <div class="boot-logo" aria-hidden="true"></div>
+  <div class="boot-title">BIOMA 3D</div>
+  <div class="boot-sub">risveglio del bioma…</div>
+  <div class="boot-bar" aria-hidden="true"><i></i></div>
+</div>
 
 <div id="hud">
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
@@ -156,12 +172,25 @@
   <button id="btn-load">📂 Carica</button>
   <button id="btn-reset" class="sandbox-only" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-sound" title="Audio (M)" aria-label="Audio attivo (M)" aria-pressed="true">🔊</button>
+  <button id="btn-photo" title="Modalità foto (P): nasconde l'interfaccia e libera la camera" aria-label="Modalità foto (P)" aria-pressed="false">📷 Foto</button>
   <button id="btn-help">?</button>
   </div>
   <div id="bottomrow">
     <div id="mode-toggle" role="group" aria-label="Modalità di gioco">
       <button id="mode-osserva" class="mode-btn active" title="🔭 Osserva: sandbox libera, il bioma evolve da solo">🔭 Osserva</button>
       <button id="mode-calibra" class="mode-btn" title="🎯 Calibra: taratura + valvole, gioco Sfida">🎯 Calibra</button>
+    </div>
+    <div class="quality-wrap" title="Qualità grafica: il preset Alta/Media/Bassa cambia pixel ratio, ombre, bloom, TAA e particelle">
+      <span class="quality-label">Qualità</span>
+      <select id="quality-select" class="quality-select" aria-label="Qualità grafica">
+        <option value="low">Bassa</option>
+        <option value="medium">Media</option>
+        <option value="high">Alta</option>
+      </select>
+      <label class="quality-auto-wrap" title="Degrado automatico se gli FPS restano sotto ~30">
+        <input type="checkbox" id="quality-auto" checked aria-label="Degrado automatico qualità sotto 30 FPS">
+        <span>Auto</span>
+      </label>
     </div>
     <button id="btn-menu" title="Apri i comandi (mobile)">☰<span class="menu-lbl"> Comandi</span></button>
   </div>
@@ -178,6 +207,13 @@
 </div>
 
 <div id="event-layer" aria-label="Eventi nel mondo"></div>
+
+<!-- controlli discreti della modalità foto (visibili solo in body.photo-mode) -->
+<div id="photo-actions" aria-hidden="true">
+  <button id="photo-shot" type="button" title="Salva uno screenshot PNG">📷 Scatta</button>
+  <button id="photo-exit" type="button" title="Esci dalla modalità foto (P / ESC)">✕ Esci</button>
+</div>
+<div id="photo-flash" aria-hidden="true"></div>
 
 <div id="overlay">
   <div id="overlay-inner">

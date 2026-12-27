@@ -52,6 +52,110 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
   rainLines.renderOrder = 5;
   scene.add(rainLines);
 
+  /* ---------- cella temporalesca localizzata (issue #22) ----------
+     Se ST.storm espone x,z,r finiti è una cella localizzata: velo di pioggia
+     cilindrico translucido + cappello nuvoloso scuro, con fade legato a
+     stormPower*rainK. Senza x,z,r resta il comportamento globale. */
+  function stormCell() {
+    const s = ST.storm;
+    if (!s) return null;
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.r)) return null;
+    if (!(s.r > 0)) return null;
+    return s;
+  }
+  function cellHeight(r) { return clamp(r * 0.85, 90, 220); }
+
+  const cellGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
+  const cellMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0xa9c0d8) },
+      uK: { value: 0 }, uTime: { value: 0 },
+    },
+    vertexShader:
+      'varying vec2 vUv;' +
+      'void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform vec3 uColor; uniform float uK; uniform float uTime; varying vec2 vUv;',
+      'void main(){',
+      // striature verticali di pioggia che scendono (scorrimento in v)
+      '  float a = vUv.x * 6.28318;',
+      '  float w1 = 0.5 + 0.5 * sin(a * 5.0 + sin(vUv.y * 6.0 - uTime * 1.4) * 1.8);',
+      '  float w2 = 0.5 + 0.5 * sin(a * 11.0 + vUv.y * 18.0 - uTime * 3.4);',
+      '  float streak = 0.42 + 0.36 * w1 + 0.22 * w2;',
+      '  float vf = smoothstep(0.0, 0.10, vUv.y) * (1.0 - 0.55 * smoothstep(0.70, 1.0, vUv.y));',
+      '  float alpha = uK * streak * vf * 0.30;',
+      '  if (alpha < 0.004) discard;',
+      '  gl_FragColor = vec4(uColor * (0.78 + 0.22 * w1), alpha);',
+      '}',
+    ].join('\n'),
+    transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+  });
+  const cellVeil = new THREE.Mesh(cellGeo, cellMat);
+  cellVeil.visible = false;
+  cellVeil.frustumCulled = false;
+  cellVeil.renderOrder = 2;
+  scene.add(cellVeil);
+
+  const capGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const capMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0x35404f) }, uK: { value: 0 } },
+    vertexShader:
+      'varying float vNy;' +
+      'void main(){ vNy = normalize(normal).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform vec3 uColor; uniform float uK; varying float vNy;',
+      'void main(){',
+      // bordo morbido verso il basso: il cappello sfuma nel velo
+      '  float alpha = smoothstep(0.0, 0.8, vNy) * uK * 0.55;',
+      '  if (alpha < 0.004) discard;',
+      '  gl_FragColor = vec4(uColor, alpha);',
+      '}',
+    ].join('\n'),
+    transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+  });
+  const cellCap = new THREE.Mesh(capGeo, capMat);
+  cellCap.visible = false;
+  cellCap.frustumCulled = false;
+  cellCap.renderOrder = 3;
+  scene.add(cellCap);
+
+  const cellDayC = new THREE.Color(0xa9c0d8), cellNightC = new THREE.Color(0x3a4c66);
+  const capDayC = new THREE.Color(0x35404f), capNightC = new THREE.Color(0x131a26);
+  const cellCol = new THREE.Color(), capCol = new THREE.Color();
+  let cellKCur = 0;
+  let rainCx = camera.position.x, rainCz = camera.position.z;
+
+  function updateCell(dt, cell, sp, rainK) {
+    let target = 0;
+    if (cell) {
+      // solo pioggia/temporale: siccità/ondata hanno rainK = 0 -> cella spenta
+      target = clamp(sp * rainK * 1.15, 0, 1);
+      const gy = groundH(cell.x, cell.z);
+      const r = Math.max(8, cell.r);
+      const h = cellHeight(r);
+      cellVeil.position.set(cell.x, gy + h * 0.5, cell.z);
+      cellVeil.scale.set(r, h, r);
+      cellCap.position.set(cell.x, gy + h, cell.z);
+      cellCap.scale.set(r * 1.08, Math.max(10, r * 0.24), r * 1.08);
+    }
+    // fade morbido in/out anche se ST.storm sparisce di colpo
+    cellKCur += (target - cellKCur) * Math.min(1, dt * 3.0);
+    if (cellKCur < 0.012 && target <= 0) {
+      cellKCur = 0;
+      cellVeil.visible = cellCap.visible = false;
+      return;
+    }
+    cellVeil.visible = cellCap.visible = true;
+    const night = clamp(ST.night || 0, 0, 1);
+    cellCol.copy(cellDayC).lerp(cellNightC, night);
+    cellMat.uniforms.uColor.value.copy(cellCol);
+    cellMat.uniforms.uK.value = cellKCur;
+    cellMat.uniforms.uTime.value = ST.simT || 0;
+    capCol.copy(capDayC).lerp(capNightC, night);
+    capMat.uniforms.uColor.value.copy(capCol);
+    capMat.uniforms.uK.value = cellKCur;
+  }
+
   /* ---------- fuoco ---------- */
   const flameGeo = new THREE.PlaneGeometry(1, 1);
   const flameUniforms = (phase) => ({
@@ -263,7 +367,7 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
 
   /* stato fulmini: accumulatore Poisson, impulsi del flash (doppio/triplo lampo) */
   let boltAcc = 0;
-  let flashClock = 0, flashCur = 0, pulseN = 0;
+  let flashClock = 0, flashCur = 0, flashAtten = 1, pulseN = 0;
   const pulseAt = [0, 0, 0], pulseAmp = [0, 0, 0], pulseDur = [0, 0, 0];
   const _fwd = new THREE.Vector3();
 
@@ -275,22 +379,39 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
     return w + 1;
   }
 
-  /* rigenera la saetta davanti alla camera, dal cielo (y ~130-190) a terra */
+  /* rigenera la saetta davanti alla camera (o dentro la cella localizzata),
+     dal cielo a terra */
   function triggerStrike() {
-    const cx = camera.position.x, cz = camera.position.z;
-    camera.getWorldDirection(_fwd);
-    _fwd.y = 0;
-    let fl = Math.hypot(_fwd.x, _fwd.z);
-    if (fl < 1e-4) { _fwd.set(0, 0, -1); fl = 1; }
-    _fwd.x /= fl; _fwd.z /= fl;
-    const dist = vr(140, 380);
-    const side = vr(-190, 190);
     const lim = WORLD * 0.92;
-    const bx = clamp(cx + _fwd.x * dist - _fwd.z * side, -lim, lim);
-    const bz = clamp(cz + _fwd.z * dist + _fwd.x * side, -lim, lim);
-    const topY = vr(130, 190);
-    const gx = clamp(bx + vr(-35, 35), -lim, lim);
-    const gz = clamp(bz + vr(-35, 35), -lim, lim);
+    const cell = stormCell();
+    let bx, bz, topY, gx, gz;
+    if (cell) {
+      // temporale localizzato: la saetta cade dentro la cella (x,z ± r)
+      const cr = Math.max(10, cell.r);
+      bx = clamp(cell.x + vr(-1, 1) * cr * 0.85, -lim, lim);
+      bz = clamp(cell.z + vr(-1, 1) * cr * 0.85, -lim, lim);
+      topY = groundH(cell.x, cell.z) + cellHeight(cr) * vr(0.72, 0.98);
+      gx = clamp(bx + vr(-1, 1) * cr * 0.22, -lim, lim);
+      gz = clamp(bz + vr(-1, 1) * cr * 0.22, -lim, lim);
+      // il flash globale resta ma si attenua con la distanza camera-cella
+      const dc = Math.hypot(camera.position.x - cell.x, camera.position.z - cell.z);
+      flashAtten = clamp(1 - Math.max(0, dc - cr) / 1200, 0.35, 1);
+    } else {
+      flashAtten = 1;
+      const cx = camera.position.x, cz = camera.position.z;
+      camera.getWorldDirection(_fwd);
+      _fwd.y = 0;
+      let fl = Math.hypot(_fwd.x, _fwd.z);
+      if (fl < 1e-4) { _fwd.set(0, 0, -1); fl = 1; }
+      _fwd.x /= fl; _fwd.z /= fl;
+      const dist = vr(140, 380);
+      const side = vr(-190, 190);
+      bx = clamp(cx + _fwd.x * dist - _fwd.z * side, -lim, lim);
+      bz = clamp(cz + _fwd.z * dist + _fwd.x * side, -lim, lim);
+      topY = vr(130, 190);
+      gx = clamp(bx + vr(-35, 35), -lim, lim);
+      gz = clamp(bz + vr(-35, 35), -lim, lim);
+    }
     const gy = groundH(gx, gz);
     const nSeg = Math.round(vr(10, 18));
     const spread = vr(10, 24);
@@ -546,20 +667,36 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
     const sp = stormPower();
     const we = wxNow();
     const rainK = we ? we.rain : 0;                 // siccità/caldo: niente particelle
+    const cell = stormCell();
+    updateCell(dt, cell, sp, rainK);
     // d'inverno la neve prende parte del volume: meno gocce per non eccedere
     const op = sp * 0.62 * rainK * (1 - snowKCur * 0.45);
     rainMat.uniforms.uOpacity.value = op;
     rainLines.material.uniforms.uOpacity.value = op;
     rainLines.visible = op > 0.012;
     if (!rainLines.visible) return;
-    const w = ST.storm.wind;
-    const windK = we.wind / 0.6;                    // tempesta = riferimento (invariata)
+    const w = ST.storm ? ST.storm.wind : 0;
+    const windK = we ? we.wind / 0.6 : 0;          // tempesta = riferimento (invariata)
     const wx = Math.cos(w) * 16 * sp * windK, wz = Math.sin(w) * 16 * sp * windK;
-    const cx = camera.position.x, cz = camera.position.z;
+    let cx = camera.position.x, cz = camera.position.z;
+    if (cell) {
+      // localizzato: gocce attorno alla camera solo se dentro/entro ~r+RAIN_R;
+      // se la camera è lontana il volume segue la cella (centro inseguito in
+      // modo morbido: nessun salto di wrap)
+      const dcx = camera.position.x - cell.x, dcz = camera.position.z - cell.z;
+      if (Math.hypot(dcx, dcz) > cell.r + RAIN_R) {
+        const k = Math.min(1, dt * 1.8);
+        rainCx += (cell.x - rainCx) * k;
+        rainCz += (cell.z - rainCz) * k;
+        cx = rainCx; cz = rainCz;
+      } else {
+        rainCx = camera.position.x; rainCz = camera.position.z;
+      }
+    }
     const attr = rainGeo.attributes.position;
     const arr = attr.array;
     const fallMul = 0.55 + sp * 0.55;
-    for (let i = 0; i < RAIN_N; i++) {
+    for (let i = 0; i < rainActiveN; i++) {
       const o = i * 3;
       let x = rainBase[o] + wx * dt;
       let y = rainBase[o + 1] - rainVel[i] * fallMul * dt;
@@ -582,5 +719,25 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH
     attr.needsUpdate = true;
   }
 
-  return { updateFireVis, updateRain, flashLevel: () => flashCur };
+  /* qualità effetti (0 bassa, 1 media, 2 alta): riduce solo il drawRange
+     di pioggia/neve/braci/fumo, senza ricreare materiali o buffer */
+  const FX_FRAC = [0.35, 0.65, 1];
+  let rainActiveN = RAIN_N;
+  function setFxQuality(level) {
+    const lv = level | 0;
+    const cl = lv < 0 ? 0 : lv > 2 ? 2 : lv;
+    const f = FX_FRAC[cl];
+    rainActiveN = Math.max(120, Math.floor(RAIN_N * f));
+    rainGeo.setDrawRange(0, rainActiveN * 2);
+    snowGeo.setDrawRange(0, Math.max(40, Math.floor(SNOW_N * f)));
+    moteGeo.setDrawRange(0, Math.max(12, Math.floor(MOTE_N * f)));
+    smokeGeo.setDrawRange(0, Math.max(6, Math.floor(SMOKE_N * f)));
+  }
+  setFxQuality(2);
+
+  return {
+    updateFireVis, updateRain,
+    flashLevel: () => flashCur * flashAtten,
+    setFxQuality,
+  };
 }

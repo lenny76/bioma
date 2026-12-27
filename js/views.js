@@ -74,6 +74,9 @@ const carcassGeo = mergeBlobs([
   { r: 0.22, detail: 0, amp: 0.16, seed: 8.2, x: 0.05, y: 0.34, z: 0.22 },
 ]);
 const flashGeo = new THREE.SphereGeometry(0.28, 7, 7);
+const shardGeo = new THREE.TetrahedronGeometry(0.24);      // schegge hunt
+const ringGeo = new THREE.RingGeometry(0.46, 0.62, 20);    // anello birth
+const MAX_FX = 24;                                         // cap effetti attivi
 const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff5d8f, emissive: 0xb02a4c, emissiveIntensity: 0.9, roughness: 0.45 });
 // emissive tenue: col bloom threshold 0.75 il cibo deve restare "verde-leggibile"
 // e non un puntino glow (1.4 lo portava sopra soglia → aloni da lontano)
@@ -214,8 +217,8 @@ let rotT = 0;                              // clock di rotazione: avanza a veloc
 
 /* ---------- stati interni ---------- */
 const viewMap = new Map();      // entità -> handle view (ora solo carcasse)
-let flashes = [];               // gruppi flash attivi
-const flashPool = [];           // gruppi flash riciclati
+let flashes = [];               // gruppi effetti attivi
+const fxPools = { flash: [], hunt: [], death: [], birth: [], drop: [] };
 
 function ensureCarcassView(k) {
   let h = viewMap.get(k);
@@ -250,43 +253,140 @@ export function pickCellAt(hit) {
   return o ? o.userData.cell : null;
 }
 
-/* ---------- eventi visivi (flash burst) ---------- */
-function createFlash(hue) {
-  let g = flashPool.pop();
-  if (!g) {
-    g = new THREE.Group();
-    g.userData.mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1, 1, 1), transparent: true, opacity: 1,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    for (let i = 0; i < 6; i++) {
-      const s = new THREE.Mesh(flashGeo, g.userData.mat);
-      s.userData.v = new THREE.Vector3();
-      g.add(s);
-    }
-  }
-  const mat = g.userData.mat;
-  // HDR: il burst supera la soglia del bloom -> lampo di luce soffuso
-  mat.color.setHSL(hue / 360, 0.9, 0.62).multiplyScalar(2.4);
-  mat.opacity = 1;
-  g.userData.life = 0;
-  for (let i = 0; i < 6; i++) {
-    const s = g.children[i];
-    const a = (i / 6) * TAU;
-    s.position.set(0, 0, 0);
-    s.userData.v.set(Math.cos(a) * 3, 2 + rand(0, 2), Math.sin(a) * 3);
+/* ---------- eventi visivi (ciclo vitale + flash burst) ----------
+   Un Group pooled per tipo con geometrie condivise e un solo materiale per
+   gruppo (colore/opacità animati). Cap MAX_FX attivi per mobile/4x; nel loop
+   di update nessuna allocazione per-frame. */
+function makeFx(kind) {
+  const g = new THREE.Group();
+  g.userData.kind = kind;
+  const mat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(1, 1, 1), transparent: true, opacity: 1,
+    blending: (kind === 'death' || kind === 'drop') ? THREE.NormalBlending : THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  g.userData.mat = mat;
+  const add = geo => {
+    const s = new THREE.Mesh(geo, mat);
+    s.userData.v = new THREE.Vector3();
+    s.userData.spin = new THREE.Vector3();
+    g.add(s);
+    return s;
+  };
+  if (kind === 'flash') {
+    for (let i = 0; i < 6; i++) add(flashGeo);
+  } else if (kind === 'hunt') {
+    for (let i = 0; i < 6; i++) add(shardGeo);
+  } else if (kind === 'death') {
+    for (let i = 0; i < 5; i++) add(flashGeo);
+  } else if (kind === 'birth') {
+    const ring = add(ringGeo);
+    ring.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 3; i++) add(flashGeo);
+  } else { // drop
+    for (let i = 0; i < 3; i++) add(flashGeo);
   }
   return g;
 }
 
+function spawnFx(kind, x, z, hue) {
+  if (flashes.length >= MAX_FX) return;           // cap: evento scartato
+  let g = fxPools[kind].pop();
+  if (!g) g = makeFx(kind);
+  const u = g.userData;
+  const mat = u.mat;
+  const h = Number.isFinite(hue) ? hue : 50;
+  const n = g.children.length;
+  u.life = 0;
+  if (kind === 'flash') {
+    // comportamento storico (infect/assente): burst HDR bianco-tinto
+    u.dur = 1.2;
+    mat.color.setHSL(h / 360, 0.9, 0.62).multiplyScalar(2.4);
+    mat.opacity = 1;
+    for (let i = 0; i < n; i++) {
+      const s = g.children[i];
+      const a = (i / n) * TAU;
+      s.position.set(0, 0, 0);
+      s.scale.setScalar(1);
+      s.userData.v.set(Math.cos(a) * 3, 2 + rand(0, 2), Math.sin(a) * 3);
+    }
+    g.position.set(x, meshHeightAt(x, z) + 1.2, z);
+  } else if (kind === 'hunt') {
+    // precisione: burst più vivo con schegge nel colore della preda
+    u.dur = 0.62;
+    mat.color.setHSL(h / 360, 0.85, 0.60).multiplyScalar(1.6);
+    mat.opacity = 1;
+    for (let i = 0; i < n; i++) {
+      const s = g.children[i];
+      const a = (i / n) * TAU + rand(0, 0.5);
+      s.position.set(0, 0, 0);
+      s.scale.setScalar(rand(0.6, 1.15));
+      s.userData.v.set(Math.cos(a) * rand(4, 7), 2.5 + rand(0, 3), Math.sin(a) * rand(4, 7));
+      s.userData.spin.set(rand(-6, 6), rand(-6, 6), rand(-6, 6));
+    }
+    g.position.set(x, meshHeightAt(x, z) + 1.3, z);
+  } else if (kind === 'death') {
+    // morte: particelle scure/mute che salgono appena e ricadono
+    u.dur = 0.9;
+    mat.color.setHSL(h / 360, 0.18, 0.17);
+    mat.opacity = 0.85;
+    for (let i = 0; i < n; i++) {
+      const s = g.children[i];
+      const a = (i / n) * TAU + rand(0, 0.6);
+      s.position.set(rand(-0.2, 0.2), rand(-0.1, 0.2), rand(-0.2, 0.2));
+      s.scale.setScalar(rand(0.55, 1.0));
+      s.userData.v.set(Math.cos(a) * rand(0.8, 2.2), 1.0 + rand(0, 1.6), Math.sin(a) * rand(0.8, 2.2));
+    }
+    g.position.set(x, meshHeightAt(x, z) + 1.5, z);
+  } else if (kind === 'birth') {
+    // nascita: anello + pulviscolo luminoso verde-ciano tenue che sale
+    u.dur = 0.72;
+    mat.color.setHSL(0.46, 0.62, 0.58).multiplyScalar(0.95);
+    mat.opacity = 0.85;
+    const ring = g.children[0];
+    ring.position.set(0, 0.15, 0);
+    ring.scale.setScalar(0.55);
+    ring.userData.v.set(0, 0, 0);
+    for (let i = 1; i < n; i++) {
+      const s = g.children[i];
+      const a = ((i - 1) / 3) * TAU + 0.4;
+      s.position.set(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35);
+      s.scale.setScalar(rand(0.35, 0.55));
+      s.userData.v.set(Math.cos(a) * 0.5, 1.4 + rand(0, 0.6), Math.sin(a) * 0.5);
+    }
+    g.position.set(x, meshHeightAt(x, z) + 0.7, z);
+  } else { // drop
+    // seme caduto: minuscolo sbuffo verde-terroso che cade a terra
+    u.dur = 0.5;
+    mat.color.setHSL(0.24, 0.34, 0.34);
+    mat.opacity = 0.8;
+    for (let i = 0; i < n; i++) {
+      const s = g.children[i];
+      s.position.set(rand(-0.25, 0.25), rand(0, 0.4), rand(-0.25, 0.25));
+      s.scale.setScalar(rand(0.4, 0.65));
+      s.userData.v.set(rand(-0.7, 0.7), -1.2 - rand(0, 0.6), rand(-0.7, 0.7));
+    }
+    g.position.set(x, meshHeightAt(x, z) + 1.7, z);
+  }
+  worldGroup.add(g);
+  flashes.push(g);
+}
+
 function drainFx() {
   for (const ev of fxQueue) {
+    if (!ev || typeof ev !== 'object') continue;
     if (ev.type === 'flash') {
-      const g = createFlash(ev.hue);
-      g.position.set(ev.x, meshHeightAt(ev.x, ev.z) + 1.2, ev.z);
-      worldGroup.add(g);
-      flashes.push(g);
+      // solo hunt/death hanno un effetto dedicato; infect o assente = storico
+      const kind = ev.kind === 'hunt' ? 'hunt' : ev.kind === 'death' ? 'death' : 'flash';
+      const x = Number.isFinite(ev.x) ? ev.x : 0;
+      const z = Number.isFinite(ev.z) ? ev.z : 0;
+      spawnFx(kind, x, z, ev.hue);
+    } else if (ev.type === 'birth' || ev.type === 'drop') {
+      const x = Number.isFinite(ev.x) ? ev.x : 0;
+      const z = Number.isFinite(ev.z) ? ev.z : 0;
+      spawnFx(ev.type, x, z, ev.hue);
     }
+    // tipi sconosciuti ignorati senza errori
   }
   fxQueue.length = 0;
 }
@@ -294,17 +394,64 @@ function drainFx() {
 function updateFlashes(dt) {
   for (let i = flashes.length - 1; i >= 0; i--) {
     const g = flashes[i];
-    g.userData.life += dt;
-    const t = g.userData.life / 1.2;
-    for (const s of g.children) {
-      s.position.addScaledVector(s.userData.v, dt);
-      s.userData.v.y -= 6 * dt;
-      s.material.opacity = Math.max(0, 1 - t);
-    }
+    const u = g.userData;
+    u.life += dt;
+    const t = u.life / u.dur;
     if (t >= 1) {
       worldGroup.remove(g);
-      flashPool.push(g);      // ricicla il gruppo (geometrie/materiali condivisi)
+      fxPools[u.kind].push(g);      // ricicla il gruppo (geometrie/materiali condivisi)
       flashes.splice(i, 1);
+      continue;
+    }
+    const kind = u.kind;
+    const mat = u.mat;
+    const n = g.children.length;
+    if (kind === 'flash') {
+      for (let j = 0; j < n; j++) {
+        const s = g.children[j];
+        s.position.addScaledVector(s.userData.v, dt);
+        s.userData.v.y -= 6 * dt;
+      }
+      mat.opacity = Math.max(0, 1 - t);
+    } else if (kind === 'hunt') {
+      for (let j = 0; j < n; j++) {
+        const s = g.children[j];
+        s.position.addScaledVector(s.userData.v, dt);
+        s.userData.v.y -= 8 * dt;
+        s.rotation.x += s.userData.spin.x * dt;
+        s.rotation.y += s.userData.spin.y * dt;
+        s.rotation.z += s.userData.spin.z * dt;
+      }
+      mat.opacity = Math.max(0, 1 - t * t);
+    } else if (kind === 'death') {
+      for (let j = 0; j < n; j++) {
+        const s = g.children[j];
+        s.position.addScaledVector(s.userData.v, dt);
+        s.userData.v.y -= 7 * dt;
+        s.userData.v.x *= 0.98; s.userData.v.z *= 0.98;
+      }
+      const f = 1 - t;
+      mat.opacity = 0.85 * f * f;
+    } else if (kind === 'birth') {
+      const ring = g.children[0];
+      const rs = 0.55 + t * 2.5;
+      ring.scale.set(rs, rs, rs);
+      ring.position.y = 0.15 + t * 0.85;
+      for (let j = 1; j < n; j++) {
+        const s = g.children[j];
+        s.position.addScaledVector(s.userData.v, dt);
+        s.userData.v.y *= 0.98;
+      }
+      const f = 1 - t;
+      mat.opacity = 0.85 * f * f;
+    } else { // drop
+      for (let j = 0; j < n; j++) {
+        const s = g.children[j];
+        s.position.addScaledVector(s.userData.v, dt);
+        s.userData.v.y -= 6.5 * dt;
+      }
+      const f = 1 - t;
+      mat.opacity = 0.8 * f;
     }
   }
 }
@@ -463,7 +610,9 @@ export function purgeViews() {
   nucleusInst.count = membraneInst.count = spikeInst.count = 0;
   foodInst.count = 0;           // azzera le istanze (niente residui)
   pickArr.length = 0;
-  for (const g of flashes) worldGroup.remove(g);
-  flashPool.push(...flashes);   // flash riciclati via pool
+  for (const g of flashes) {
+    worldGroup.remove(g);
+    fxPools[g.userData.kind].push(g);   // effetti riciclati via pool
+  }
   flashes = [];
 }

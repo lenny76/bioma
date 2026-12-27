@@ -84,6 +84,9 @@ export const CFG = {
     gapMin: 20, gapMax: 65,       // intervallo tra eventi (s), estratto alla fine di ciascuno
     telegraph: 12,                // secondi di preannunzio (cielo + cronaca) prima dell'evento
     min: 15, max: 30,             // durata in secondi
+    // #22: i tipi con rain > 0 (storm/rain) sono localizzati su una cella di questo
+    // raggio (centro in ST.storm.x/z); siccità/ondata (rain=0) restano globali.
+    cellRadius: 560,
     // tipi: food/decay/speed = moltiplicatori; wind = spinta; rain/sky = intensità visiva
     types: {
       storm:   { food: 0.40, decay: 1.00, speed: 0.60, wind: 0.6, rain: 1.00, sky: 0.65 },

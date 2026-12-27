@@ -20,6 +20,7 @@ import { openCellPanel, closeCellPanel, openZonePanel, closeZonePanel,
 import { closeEvolve, toggleEvolve, isEvolveOpen, tickEvolvePanel, wireEvolveUI } from './ui-evolve.js';
 import { cycleGrid } from './ui-grid.js';
 import { closePanelsOnMobile } from './ui-panel-sync.js';
+import { togglePhoto, isPhotoMode } from './photo.js';
 
 // API pubblica storica di ui.js (main.js e i check usano questi nomi)
 export { toast };
@@ -298,6 +299,19 @@ export function wireUI() {
   /* tastiera */
   addEventListener('keydown', e => {
     if (e.repeat) return;  // tiene premuto un tasto: nessuna ripetizione (es. Space che lampeggia la pausa)
+    // modalità foto: P entra/esce, ESC esce; gli altri tasti mondo restano muti
+    if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tag = e.target && e.target.tagName;
+      if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        togglePhoto();
+        return;
+      }
+    }
+    if (isPhotoMode()) {
+      if (e.code === 'Escape') { e.preventDefault(); togglePhoto(false); }
+      return;
+    }
     if (e.ctrlKey && e.code === 'KeyS') { e.preventDefault(); doSave(); return; }  // salva, non il save del browser
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.code === 'Escape') {

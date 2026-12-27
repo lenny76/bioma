@@ -194,6 +194,7 @@ const hemiGroundNight = new THREE.Color(0x121c28), hemiGroundDay = new THREE.Col
 const stormGray = new THREE.Color(0x4a5868);
 const flashLightC = new THREE.Color(0xd6e4ff);   // tinta del lampo su nebbia/luci
 let weatherVis = null;                           // inizializzato in fondo al modulo
+let bloomScale = 1;                              // moltiplicatore bloom dal preset qualità
 const leafA = new THREE.Color(), leafB = new THREE.Color();
 let lastTerrainKey = '';
 
@@ -281,7 +282,7 @@ export function applyDayNight() {
   }
 
   // bloom/finestra: di notte il bloom sale per la bioluminescenza, col lampo schizza
-  bloomPass.strength = 0.34 + night * 0.3 + flash * 0.6;
+  bloomPass.strength = (0.34 + night * 0.3 + flash * 0.6) * bloomScale;
 
   // esposizione e grade del pass finale (piu' luminoso di giorno, piu' cupo di notte)
   if (taaPass.setExposure) taaPass.setExposure((1.0 + night * 0.1 + flash * 0.22) * (1 - sp * dim * 0.12));
@@ -338,3 +339,17 @@ export function applySeasons() {
 weatherVis = createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH: meshHeightAt });
 const { updateFireVis, updateRain } = weatherVis;
 export { updateFireVis, updateRain };
+
+/* Qualità degli effetti meteo/particelle (0=bassa, 1=media, 2=alta):
+   bridge verso scene-visuals.js, chiamato da js/quality.js. */
+export function setFxQuality(level) {
+  if (weatherVis && typeof weatherVis.setFxQuality === 'function') {
+    weatherVis.setFxQuality(level);
+  }
+}
+
+/* Scala del bloom impostata dal preset qualità (0=bassa, 0.86=media, 1=alta):
+   applyDayNight() la applica a ogni frame. */
+export function setBloomScale(v) {
+  bloomScale = clamp(Number(v) || 0, 0, 1);
+}

@@ -16,10 +16,15 @@ import { wireSfida, sfidaTick } from './sfida.js';
 import { initTouchControls, updateTouchControls } from './touch.js';
 import { initAudio, updateAudio } from './audio.js';
 import { initEventMarkers, updateEventMarkers } from './ui-events.js';
+import { initQuality, updateQuality, getQuality } from './quality.js';
+import { initPWA } from './pwa.js';
+import { initBootSplash } from './boot.js';
+import { initPhoto } from './photo.js';
+import { fxQueue } from './fx.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, getQuality, fxQueue, CFG };
 
 connect();
 wireUI();
@@ -27,8 +32,12 @@ initTouchControls();
 initAudio();
 wireSfida();
 initEventMarkers();
+initPhoto();
+initQuality();
+initPWA();
 updateHUD();
 drawMinimap();
+initBootSplash();
 
 let last = performance.now();
 let mmAcc = 0;
@@ -40,6 +49,7 @@ function loop(now) {
   const dt = Math.min(0.05, raw);          // dt clampato per l'animazione; raw per l'FPS
   last = now;
   updateFPS(raw);
+  updateQuality(raw);                       // preset qualità + degrado automatico bassi FPS
   interpolate(dt);                          // posizioni verso il target del server
   syncViews(dt);
   // feedback ecosistema (specchio client): in modalità server il campo di

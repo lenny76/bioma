@@ -17,7 +17,7 @@ import { initTerrain, heightAt } from '../js/terrain.js';
 import { fxQueue } from '../js/fx.js';
 import { chronAll, chronVersion } from '../js/chronicle.js';
 import { SAVE_VERSION, encodeSave, serializeCell, serializeFood, serializeCarcass, serializeSt,
-  num, arr, okCellRecord, okPointRecord, cellFromRecord } from '../js/savefmt.js';
+  num, arr, okCellRecord, okPointRecord, cellFromRecord, stormCellFields } from '../js/savefmt.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));   // server/
 const projRoot = path.dirname(here);                          // root del progetto
@@ -57,7 +57,12 @@ function loadDisk() {
   ST.aged = num(st.aged, 0) | 0;
   ST.thirsty = num(st.thirsty, 0) | 0;         // #11: morti per disidratazione
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
-  ST.storm = (st.storm && isFinite(st.storm.t)) ? { type: typeof st.storm.type === 'string' ? st.storm.type : 'storm', t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0) } : null;
+  // #22: x,z,r della cella temporalesca solo se finiti/validi (save vecchi -> globale)
+  ST.storm = (st.storm && isFinite(st.storm.t)) ? {
+    type: typeof st.storm.type === 'string' ? st.storm.type : 'storm',
+    t: +st.storm.t, dur: num(st.storm.dur, 20), wind: num(st.storm.wind, 0),
+    ...(stormCellFields(st.storm) || {}),
+  } : null;
   // meteo programmato (telegraph): compat di default — save senza wxNext -> null,
   // updateWeather riprogramma al tick successivo (nessun bump di versione del save)
   ST.wxNext = (st.wxNext && isFinite(st.wxNext.at)) ? { at: +st.wxNext.at, type: typeof st.wxNext.type === 'string' ? st.wxNext.type : 'storm', soon: !!st.wxNext.soon } : null;

@@ -8,6 +8,16 @@ serves `main` (pushing deploys the live site).
 
 - Smoke test (headless model): `node tests/smoke.test.mjs`
   (currently 159 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
+- Browser-only checks (temp/, gitignored): `temp/check-new.mjs` covers quality
+  presets/auto-FPS, photo mode, PWA/SW offline, localized weather, markers/compass,
+  chronicle/minimap and life-cycle FX; `temp/check-mobile-server.mjs` covers mobile
+  layout/splash and server snapshot propagation; `temp/check-events.mjs` covers
+  event markers. Run `npm run build && npm run build:single` first.
+- PWA assets live in `public/` (manifest, `sw.js`, `icons/`). The service worker is
+  registered only in production http/https (`js/pwa.js`) and skips `?nosw`/`file://`;
+  `public/sw.js` precaches shell/icons plus hashed JS/CSS discovered from `index.html`.
+  Single-file `dist/bioma.html` inlines minified CSS and the minified JS bundle
+  gzip-compressed + base64 (~407 kB, decoded at runtime with `DecompressionStream`).
 - `npm test` = smoke + tracked balance gate. Balance gate - run before committing
   any balance/ecology change: `node tests/balance.test.mjs [seed...]`
   (default seeds 1 7 42; robustness set 1 5 7 42 99 256; slow ~2+ min/seed).
@@ -30,7 +40,8 @@ serves `main` (pushing deploys the live site).
   zero DOM) and run under Node too. `dom.js`, `views.js`, `scene.js` (+ `scene-sky.js`,
   `scene-terrain.js`, `scene-water.js`, `scene-veg.js`, `scene-visuals.js`), `ui.js`
   (+ `ui-*.js`, `ui-panel-sync.js`), `main.js`, `touch.js`, `audio.js`, `net.js`, `taa.js`, `fx.js`,
-  `sfida.js` (+ `sfida-*.js`), `gridinspect.js` are browser-only - smoke doesn't cover them;
+  `sfida.js` (+ `sfida-*.js`), `gridinspect.js`, `quality.js`, `pwa.js`, `boot.js`, `photo.js`
+  are browser-only - smoke doesn't cover them;
   verify with `node tests/browser-smoke.mjs` (tracked) and the `temp/check-*.mjs` scripts.
 - `tests/smoke.test.mjs` is the entry point importing `tests/smoke/*.mjs` in order in one
   process; `env.mjs` (localStorage stub, seed 4242), `model.mjs` (shared imports) and

@@ -23,7 +23,7 @@ const OBSTACLE_IDS = ['hud', 'legend', 'bottombar', 'joy', 'zoomctl', 'sfidahud'
   'gridlegend', 'cellpanel', 'evolvepanel', 'chronpanel'];
 
 let layer = null;
-let markers = new Map();               // key -> { key, kind, icon, label, x, z, bornSim, ttl, el, px, py, clamped }
+let markers = new Map();               // key -> { key, kind, icon, label, x, z, bornSim, ttl, el, arrow, distEl, px, py, off, angle, distVal }
 let lastChronId = null;
 let chronInit = false;                 // primo payload di rete = storia, non evento live
 let prevSeed = null;
@@ -57,8 +57,9 @@ function markerTitle(label) { return label + ' — clicca per andare nella zona'
 function createMarker(key, kind, icon, label, x, z, bornSim, ttl) {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = 'event-marker ' + (kind === 'fire' ? 'is-fire' : (icon === '🦠' ? 'is-disease' : 'is-chron'));
-  el.dataset.event = kind === 'fire' ? 'fire' : ('chron-' + key.slice(6));
+  const cls = kind === 'fire' ? 'is-fire' : kind === 'storm' ? 'is-storm' : (icon === '🦠' ? 'is-disease' : 'is-chron');
+  el.className = 'event-marker ' + cls;
+  el.dataset.event = kind === 'fire' ? 'fire' : kind === 'storm' ? 'storm' : ('chron-' + key.slice(6));
   el.dataset.x = String(x);
   el.dataset.z = String(z);
   const title = markerTitle(label);
@@ -69,8 +70,17 @@ function createMarker(key, kind, icon, label, x, z, bornSim, ttl) {
   const ic = document.createElement('span');
   ic.className = 'event-marker-icon';
   ic.textContent = icon;
+  // freccia direzionale + distanza: visibili solo con .is-offscreen (CSS)
+  const arrow = document.createElement('span');
+  arrow.className = 'event-marker-arrow';
+  arrow.setAttribute('aria-hidden', 'true');
+  arrow.textContent = '➤';
+  const dist = document.createElement('span');
+  dist.className = 'event-marker-dist';
   el.appendChild(ring);
   el.appendChild(ic);
+  el.appendChild(arrow);
+  el.appendChild(dist);
   // niente rotazione/pan del canvas quando si preme il marker
   el.addEventListener('pointerdown', e => e.stopPropagation());
   el.addEventListener('click', e => {
@@ -80,7 +90,10 @@ function createMarker(key, kind, icon, label, x, z, bornSim, ttl) {
     if (Number.isFinite(tx) && Number.isFinite(tz)) focusEvent(tx, tz);
   });
   layer.appendChild(el);
-  const m = { key, kind, icon, label, x, z, bornSim, ttl, el, px: null, py: null, clamped: false };
+  const m = {
+    key, kind, icon, label, x, z, bornSim, ttl, el, arrow, distEl: dist,
+    px: null, py: null, off: false, angle: null, distVal: null,
+  };
   markers.set(key, m);
   return m;
 }
@@ -103,7 +116,7 @@ function setAnchor(m, x, z) {
 }
 
 /* ---------- camera focus: tween smoothstep verso la zona dell'evento ---------- */
-function focusEvent(x, z) {
+export function focusEvent(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return;
   stopFollow();
   flushOrbitInertia();
@@ -197,7 +210,8 @@ function projectAnchor(x, z) {
   _v.set(x, meshHeightAt(x, z) + 10, z);
   _camSpace.copy(_v).applyMatrix4(camera.matrixWorldInverse);
   let sx, sy;
-  if (_camSpace.z <= -0.001) {
+  const behind = _camSpace.z > -0.001;
+  if (!behind) {
     _v.project(camera);
     sx = (_v.x * 0.5 + 0.5) * w;
     sy = (-_v.y * 0.5 + 0.5) * h;
@@ -211,22 +225,54 @@ function projectAnchor(x, z) {
       sy = h * 0.5 + (ly / l) * h * 0.75;
     }
   }
-  return { x: sx, y: sy };
+  return { x: sx, y: sy, behind };
 }
 
 function placeMarker(m, taken) {
+  const w = innerWidth, h = innerHeight;
   const raw = projectAnchor(m.x, m.z);
-  const p = avoidObstacles(raw.x, raw.y, taken, innerWidth, innerHeight);
+  // fuori viewport o dietro la camera: il marker resta clampato al bordo e
+  // mostra freccia direzionale + distanza
+  const off = raw.behind || raw.x < 0 || raw.x > w || raw.y < 0 || raw.y > h;
+  const p = avoidObstacles(raw.x, raw.y, taken, w, h);
   taken.push({ x: p.x, y: p.y });
   if (m.px === null || m.py === null || Math.abs(p.x - m.px) > 0.05 || Math.abs(p.y - m.py) > 0.05) {
     m.px = p.x; m.py = p.y;
     m.el.style.left = p.x.toFixed(1) + 'px';
     m.el.style.top = p.y.toFixed(1) + 'px';
   }
-  const clamped = Math.abs(p.x - raw.x) > 0.5 || Math.abs(p.y - raw.y) > 0.5;
-  if (clamped !== m.clamped) {
-    m.clamped = clamped;
-    m.el.classList.toggle('is-offscreen', clamped);
+  if (off !== m.off) {
+    m.off = off;
+    m.el.classList.toggle('is-offscreen', off);
+    if (!off) {
+      // in vista: nascondi freccia/distanza (via CSS) e ripristina il titolo base
+      m.angle = null;
+      m.arrow.style.transform = '';
+      if (m.distVal !== null) {
+        m.distVal = null;
+        m.distEl.textContent = '';
+        const title = markerTitle(m.label);
+        m.el.title = title;
+        m.el.setAttribute('aria-label', title);
+      }
+    }
+  }
+  if (!off) return;
+  // direzione dal centro schermo verso l'ancora proiettata (➤ punta a destra a 0°)
+  const ang = Math.atan2(raw.y - h * 0.5, raw.x - w * 0.5) * 180 / Math.PI;
+  if (m.angle === null || Math.abs(ang - m.angle) > 0.5) {
+    m.angle = ang;
+    m.arrow.style.transform = 'rotate(' + ang.toFixed(1) + 'deg)';
+  }
+  // distanza orizzontale dal target della camera, aggiornata solo se cambia >1
+  const dx = m.x - controls.target.x, dz = m.z - controls.target.z;
+  const d = Math.round(Math.sqrt(dx * dx + dz * dz));
+  if (m.distVal === null || Math.abs(d - m.distVal) > 1) {
+    m.distVal = d;
+    m.distEl.textContent = d + 'u';
+    const title = markerTitle(m.label) + ' · ' + d + 'u';
+    m.el.title = title;
+    m.el.setAttribute('aria-label', title);
   }
 }
 
@@ -239,6 +285,18 @@ function syncFire() {
     else if (m.x !== f.x || m.z !== f.z) setAnchor(m, f.x, f.z);
   } else if (markers.has('fire')) {
     removeMarker('fire');
+  }
+}
+
+// temporale localizzato (cella con x/z): marker dedicato, rimosso se sparisce
+function syncStorm() {
+  const s = ST.storm;
+  if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) {
+    const m = markers.get('storm');
+    if (!m) createMarker('storm', 'storm', '⛈', 'Temporale', s.x, s.z, ST.simT, Infinity);
+    else if (m.x !== s.x || m.z !== s.z) setAnchor(m, s.x, s.z);
+  } else if (markers.has('storm')) {
+    removeMarker('storm');
   }
 }
 
@@ -325,6 +383,7 @@ export function updateEventMarkers(dt) {
   prevSimT = ST.simT;
 
   syncFire();
+  syncStorm();
   syncChronicle();
   expireMarkers();
 
