@@ -15,6 +15,7 @@ import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 import { wireSfida, sfidaTick } from './sfida.js';
 import { initTouchControls, updateTouchControls } from './touch.js';
 import { initAudio, updateAudio } from './audio.js';
+import { initEventMarkers, updateEventMarkers } from './ui-events.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
@@ -25,6 +26,7 @@ wireUI();
 initTouchControls();
 initAudio();
 wireSfida();
+initEventMarkers();
 updateHUD();
 drawMinimap();
 
@@ -70,6 +72,7 @@ function loop(now) {
       sampleEvolution({ prey: preyCells, pred: predCells, dec: decCells, scav: scavCells }));
   }
   controls.update();
+  updateEventMarkers(dt);             // marker eventi + tween camera (dopo OrbitControls)
   // La camera non scende sotto il terreno (né sotto il pelo dell'acqua): clamp
   // DOPO controls.update() e updateFollow() — OrbitControls riparte dalla posizione
   // corrente a ogni frame, quindi il clamp viene rispettato anche con il damping.

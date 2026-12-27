@@ -33,8 +33,13 @@ const WX = {
   heat:    ['🌡️', 'Ondata di calore', "L'ondata di calore termina"],
 };
 
-export function chronLog(icon, text, major = false) {
-  ring.push({ id: nextId++, t: Math.round(ST.simT * 10) / 10, icon, text, major: major ? 1 : 0 });
+export function chronLog(icon, text, major = false, pos = null) {
+  const e = { id: nextId++, t: Math.round(ST.simT * 10) / 10, icon, text, major: major ? 1 : 0 };
+  // posizione opzionale per eventi localizzati (fuoco/focolaio): solo se valida
+  if (pos && typeof pos === 'object' && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+    e.x = pos.x; e.z = pos.z;
+  }
+  ring.push(e);
   if (ring.length > CHRON_CAP) ring.splice(0, ring.length - CHRON_CAP);
   version++;
 }
@@ -85,6 +90,6 @@ export function chronWeatherStart(type) { const w = WX[type] || WX.storm; chronL
 export function chronOvergrazed() { chronLog('🐾', "Pascolo intensivo: l'erba si rada attorno al branco"); }
 export function chronWeatherSoon(type) { chronLog('🌘', WX_SOON[type] || WX_SOON.storm); }
 export function chronWeatherEnd(type) { const w = WX[type] || WX.storm; chronLog('🌤️', w[2]); }
-export function chronFireStart() { chronLog('🔥', 'Fuoco: disturbo localizzato in corso', true); }
+export function chronFireStart(x, z) { chronLog('🔥', 'Fuoco: disturbo localizzato in corso', true, { x, z }); }
 export function chronFireEnd() { chronLog('🌫️', 'Il fuoco si spegne'); }
-export function chronOutbreak() { chronLog('🦠', 'Focolaio epidemico: le prime celle infette', true); }
+export function chronOutbreak(x, z) { chronLog('🦠', 'Focolaio epidemico: le prime celle infette', true, { x, z }); }

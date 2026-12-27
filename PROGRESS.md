@@ -2257,3 +2257,37 @@ Sviluppo delegato a due subagenti in parallelo (file disgiunti) + integrazione.
   profondità. Nessuna modifica al modello di simulazione.
 - Verificati otto fotogrammi in emulazione mobile, dall'alto e a vista
   radente; build standard e single-file, smoke 159/159 e browser smoke 16/16.
+
+## Marker eventi localizzati: icona cliccabile → camera sulla zona (2026-12-27)
+
+- **Cronaca con coordinate** (`js/chronicle.js`): `chronLog(icon, text, major, pos)`
+  accetta una posizione opzionale `{x,z}` (numerica finita) e la salva sulla voce;
+  senza coordinate la forma resta invariata (compatibile con chiamate e test
+  esistenti). `chronFireStart(x,z)` e `chronOutbreak(x,z)` la passano; `js/sim.js`
+  li chiama con `p.x, p.z` di `startFire()`/`startOutbreak()` (nessun'altra modifica
+  a simulazione/RNG).
+- **Marker sul mondo** (`js/ui-events.js`, nuovo, browser-only; solo `main.js` lo
+  importa): layer `#event-layer` in `index.html` (creato lazy se mancante) con
+  `<button class="event-marker">` da 44px+ (anello + icona). Fuoco attivo
+  (`ST.fire`) → marker `🔥` persistente ancorato a x/z; voci nuove della cronaca con
+  coordinate (non `🔥`) → marker con `e.icon` (🦠 ecc.), TTL in secondi di
+  simulazione (`CFG.disease.durMax + 4` per 🦠, 20s altrimenti), massimo 4 più
+  recenti; la storia preesistente non viene mostrata (init `lastChronId` al max id).
+  Reset di marker e tracking su cambio `ST.seed` o `ST.simT` indietro.
+- **Proiezione**: ancora a `(x, meshHeightAt(x,z)+10, z)` proiettata con la camera;
+  se dietro la camera o fuori schermo il marker viene clampato ai margini sicuri
+  (44px laterali, 88px top, 120px bottom) restando visibile e cliccabile.
+- **Click → focus**: `stopFollow()`, `flushOrbitInertia()` (ora esportata da
+  `js/touch.js`), tween smoothstep ~0.8s verso target `(x, meshHeightAt+4, z)` con
+  camera a distanza 220 lungo la direzione di vista attuale (clamp
+  min/maxDistance OrbitControls, target entro ±WORLD*0.95); `updateEventMarkers(dt)`
+  gira in `main.js` dopo `controls.update()` e prima di ground clamp e
+  `applyDayNight()`, aggiornando `camera.lookAt` + matrici per la proiezione.
+- **UI**: help del tab Bioma aggiornato (fuochi/malattie/cronaca/tip) e CSS
+  `#event-layer`/`.event-marker` in `css/style.css` (glass scuro, glow arancio per
+  il fuoco e verde-lime per il focolaio, pulsazione, hover/active/focus-visible,
+  `prefers-reduced-motion`).
+- **Verifiche**: `node --check` su tutti i file JS toccati; `node tests/smoke.test.mjs`
+  159/159 verdi; `npm run build` e `npm run build:single` ok; `node
+  tests/browser-smoke.mjs` 16/16 ok (zero errori JS). Balance non toccato (nessuna
+  modifica a CFG/RNG). `js/version.js` aggiornato dalla build.

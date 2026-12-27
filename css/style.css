@@ -625,3 +625,70 @@ body.calibra .sandbox-only { display: none; }
   #bottombar.menu-open ~ #touchpad #joy,
   #bottombar.menu-open ~ #touchpad #zoomctl { pointer-events: none; opacity: .3; }
 }
+
+/* --- marker eventi localizzati (fuoco/focolai): icone cliccabili sul mondo --- */
+#event-layer {
+  position: fixed; inset: 0; z-index: 8; pointer-events: none; overflow: hidden;
+  contain: layout style;
+}
+.event-marker {
+  position: fixed; left: 0; top: 0;
+  width: 48px; height: 48px; min-width: 44px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0; border: none; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; pointer-events: auto;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform: translate(-50%, -100%);
+  will-change: left, top;
+  border-radius: 50%;
+}
+.event-marker:focus { outline: none; }
+.event-marker-ring {
+  position: absolute; inset: 5px; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(53, 224, 200, .88);
+  background: radial-gradient(circle at 50% 42%, rgba(14, 40, 46, .82) 0%, rgba(3, 10, 18, .88) 72%);
+  box-shadow: 0 0 14px rgba(53, 224, 200, .48), 0 4px 12px rgba(0, 0, 0, .45), inset 0 0 10px rgba(0, 0, 0, .45);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.event-marker-ring::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  border: 2px solid rgba(53, 224, 200, .72);
+  animation: event-pulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+.event-marker.is-fire .event-marker-ring {
+  border-color: rgba(255, 146, 66, .95);
+  box-shadow: 0 0 18px rgba(255, 110, 40, .62), 0 4px 12px rgba(0, 0, 0, .45), inset 0 0 10px rgba(0, 0, 0, .45);
+}
+.event-marker.is-fire .event-marker-ring::after { border-color: rgba(255, 150, 70, .8); }
+.event-marker.is-disease .event-marker-ring {
+  border-color: rgba(160, 255, 96, .92);
+  box-shadow: 0 0 18px rgba(138, 255, 74, .52), 0 4px 12px rgba(0, 0, 0, .45), inset 0 0 10px rgba(0, 0, 0, .45);
+}
+.event-marker.is-disease .event-marker-ring::after { border-color: rgba(160, 255, 96, .75); }
+.event-marker-icon {
+  position: relative; font-size: 21px; line-height: 1; pointer-events: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .65)) drop-shadow(0 0 6px rgba(255, 255, 255, .28));
+}
+.event-marker:hover .event-marker-ring,
+.event-marker:focus-visible .event-marker-ring { transform: scale(1.12); }
+.event-marker:active .event-marker-ring { transform: scale(.93); }
+.event-marker:focus-visible .event-marker-ring {
+  border-color: #eafffa;
+  box-shadow: 0 0 0 3px rgba(53, 224, 200, .55), 0 0 20px rgba(53, 224, 200, .65);
+}
+.event-marker.is-fire:focus-visible .event-marker-ring {
+  box-shadow: 0 0 0 3px rgba(255, 150, 70, .6), 0 0 20px rgba(255, 110, 40, .7);
+}
+.event-marker.is-offscreen { opacity: .84; }
+@keyframes event-pulse {
+  0% { transform: scale(.8); opacity: .75; }
+  75% { transform: scale(1.45); opacity: 0; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-marker-ring::after { animation: none; opacity: 0; }
+  .event-marker-ring { transition: none; }
+}

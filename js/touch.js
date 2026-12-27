@@ -19,7 +19,7 @@ const _up = new THREE.Vector3(0, 1, 0), _delta = new THREE.Vector3();
 // la levetta trasla, curvando il movimento ("su" non segue piu' la direzione
 // della vista). I campi _sphericalDelta/_panOffset sono interni di OrbitControls
 // (vendor three r187); in versioni future il try/catch evita crash.
-function flushOrbitInertia() {
+export function flushOrbitInertia() {
   try {
     if (controls._sphericalDelta) controls._sphericalDelta.set(0, 0, 0);
     if (controls._panOffset) controls._panOffset.set(0, 0, 0);

@@ -61,7 +61,7 @@ export function startFire() {
   const p = spawnOnLand();
   ST.fire = { x: p.x, z: p.z, r: CFG.fire.radius, t: 0, dur: rand(CFG.fire.min, CFG.fire.max) };
   ST.fires++;
-  chronFireStart();
+  chronFireStart(p.x, p.z);
 }
 function fireChanceNow() {
   let c = CFG.fire.chance;
@@ -131,7 +131,7 @@ export function startOutbreak() {
   };
   infectNear(preyCells);
   infectNear(predCells);
-  chronOutbreak();
+  chronOutbreak(p.x, p.z);
 }
 function diseaseChanceNow() {
   let c = CFG.disease.chance;
