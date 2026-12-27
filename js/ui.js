@@ -158,6 +158,7 @@ export function syncSpeedFromServer() {
 function refreshLoadBtn() { $('btn-load').disabled = !ST.saved; }
 export function doSave() {
   send({ cmd: 'save' });
+  refreshLoadBtn();   // in solo ST.saved e' aggiornato subito: abilita Carica senza aspettare il prossimo HUD
   const b = $('btn-save');
   b.classList.add('flash');
   setTimeout(() => b.classList.remove('flash'), 600);
