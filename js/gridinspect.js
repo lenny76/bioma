@@ -13,9 +13,10 @@ import { foodList } from './state.js';
 import { GRID_CELL, GRID_N, GRID_MODES, gridColor } from './inspect.js';
 import { scene, meshHeightAt } from './scene.js';
 
-const SUB = 2;        // suddivisioni per lato casella (3×3 vertici ≈ risoluzione terreno ~25u)
+const SUB = 4;        // suddivisioni per lato casella (5×5 vertici, passo ~11u: segue il mesh 17u)
 const GAP = 0.9;      // la casella copre il 90% della cella → i vuoti sono le linee della griglia
-const LIFT = 0.6;     // altezza above il terreno: niente z-fighting con la superficie
+const LIFT = 0.9;     // margine sopra il terreno: niente z-fighting né caselle sotto il mesh
+const PAD = 5;        // max locale (±5u): il vertice sta sopra le creste tra un campione e l'altro
 
 let mesh = null;      // creata al primo accensione (lazy: zero costo a regime normale)
 let mode = -1;        // -1 = off; 0..2 = indice in GRID_MODES
@@ -60,7 +61,13 @@ function buildGeometry() {
       const vx = c.x - half + (v % V) * (2 * half / SUB);
       const vz = c.z - half + Math.floor(v / V) * (2 * half / SUB);
       const o = (i * per + v) * 3;
-      pos[o] = vx; pos[o + 1] = meshHeightAt(vx, vz) + LIFT; pos[o + 2] = vz;
+      // quota = massimo del mesh renderizzato nel vicinato: i triangoli della
+      // casella (passo 11u) coprono quelli del terreno (17u) senza affondare
+      // nelle colline/montagne (prima intere zone di griglia restavano coperte).
+      let gy = meshHeightAt(vx, vz);
+      gy = Math.max(gy, meshHeightAt(vx + PAD, vz), meshHeightAt(vx - PAD, vz),
+        meshHeightAt(vx, vz + PAD), meshHeightAt(vx, vz - PAD));
+      pos[o] = vx; pos[o + 1] = gy + LIFT; pos[o + 2] = vz;
     }
     const b = i * per;
     for (let r = 0; r < SUB; r++) for (let q = 0; q < SUB; q++) {

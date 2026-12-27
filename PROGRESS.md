@@ -2232,3 +2232,18 @@ Sviluppo delegato a due subagenti in parallelo (file disgiunti) + integrazione.
   `temp/check-aw*.mjs` / `temp/boltcap.mjs` (mute/tasto M/localStorage ok,
   saetta visibile, neve 750 punti visibile, zero errori), screenshot
   `temp/shots/fx-bolt.png`, `fx-snow.png`.
+
+## Vista griglia: copertura completa sul terreno (2026-12-27)
+
+- **Bug segnalato**: "la vista griglia non funziona più bene" — dopo il passaggio
+  dei vertici a `meshHeightAt`, intere zone di griglia restavano sotto il mesh
+  (foreground/colline senza caselle): le caselle SUB=2 (passo ~22.5u, LIFT 0.6)
+  interpolavano linearmente sopra triangoli del terreno da 17u, affondando dove
+  il rilievo è convesso.
+- **Fix** (`js/gridinspect.js`): SUB 2 → 4 (5×5 vertici per casella, passo ~11u),
+  quota vertice = massimo di `meshHeightAt` nel vicinato (±5u in x/z) + LIFT 0.9.
+  Misura: 0% di punti sotto il mesh (prima ~12% medi, molto peggio sulle colline).
+  Vertici 41.6k → 115.6k (un solo mesh, ricostruito solo al primo toggle/seed).
+- Verifiche: screenshot `temp/shots/grid-1/2/3.png` (umidità/quota) con copertura
+  piena anche in primo piano; smoke 159/159, build + build:single, browser-smoke
+  16/16.
