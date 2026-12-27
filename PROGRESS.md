@@ -2247,3 +2247,13 @@ Sviluppo delegato a due subagenti in parallelo (file disgiunti) + integrazione.
 - Verifiche: screenshot `temp/shots/grid-1/2/3.png` (umidità/quota) con copertura
   piena anche in primo piano; smoke 159/159, build + build:single, browser-smoke
   16/16.
+
+## Battigia: riduzione dello sfarfallio (2026-12-27)
+
+- Il mare usa le quote dei vertici del terreno renderizzato e la stessa
+  interpolazione per triangoli. La trasparenza sfuma sul bordo bagnato e il
+  dettaglio della schiuma si attenua quando scende sotto la scala del pixel.
+- Piano vicino della camera da 0.1 a 1 per aumentare la precisione della
+  profondità. Nessuna modifica al modello di simulazione.
+- Verificati otto fotogrammi in emulazione mobile, dall'alto e a vista
+  radente; build standard e single-file, smoke 159/159 e browser smoke 16/16.

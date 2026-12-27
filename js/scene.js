@@ -9,7 +9,7 @@ import { TaaPass } from './taa.js';
 import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, clamp, TAU } from './config.js';
 import { $ } from './dom.js';
 import { ST } from './state.js';
-import { heightAt, baseHeight, rivers, onTerrainChanged } from './terrain.js';
+import { baseHeight, rivers, onTerrainChanged } from './terrain.js';
 import { createTerrain } from './scene-terrain.js';
 import { createSky } from './scene-sky.js';
 import { createWater } from './scene-water.js';
@@ -38,7 +38,8 @@ scene.background = new THREE.Color(0x9fc9e8);
 const FOG_DENSITY = 0.00042;
 scene.fog = new THREE.FogExp2(0x9fc9e8, FOG_DENSITY);
 
-export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
+// Più precisione di profondità all'incrocio tra mare e terreno in lontananza.
+export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 4000);
 camera.position.set(200, 250, 600);
 
 export const controls = new OrbitControls(camera, renderer.domElement);
@@ -101,7 +102,7 @@ export { terrain };   // pickabile dal click di ispezione del terreno (ui.js)
 export const meshHeightAt = terrainView.meshHeightAt;
 
 /* ---------- mare e fiumi ---------- */
-const waterView = createWater({ scene, heightAt });
+const waterView = createWater({ scene, heightTexture: terrainView.heightTexture, terrainSize: terrainView.size });
 export const water = waterView.mesh;
 scene.add(water);      // createWater lo aggiunge gia': esplicito per chiarezza picking
 
@@ -169,12 +170,11 @@ const { bushMat, grassMat, flowerMat, reedMat, willowLeafMat,
 export { vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds, vegWillows, updateVegVitality };
 
 /* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidita',
-   fiumi, water heightmap, vegetazione, colorazione stagionale) sul terreno
+   fiumi, vegetazione, colorazione stagionale) sul terreno
    corrente. Registrata come hook di terrain.js: ogni initTerrain(seed) con seed
    diverso la richiama automaticamente. Il server non importa scene.js. */
 export function rebuildWorld() {
   terrainView.rebuild();
-  waterView.rebuildHeightMap();
   rebuildRivers();
   buildVegetation();
   terrainView.refresh(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);

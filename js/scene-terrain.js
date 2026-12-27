@@ -79,6 +79,8 @@ export function createTerrain() {
   const pos = geo.attributes.position;
   const n = pos.count;
   const heights = new Float32Array(n);
+  // La profondità del mare usa le stesse quote dei triangoli visibili.
+  const heightTexture = new THREE.DataTexture(heights, SEG + 1, SEG + 1, THREE.RedFormat, THREE.FloatType);
   const hash = new Float32Array(n);
   const moist = new Float32Array(n);
   const patch = new Float32Array(n);
@@ -179,6 +181,7 @@ export function createTerrain() {
       moist[i] = moistureAt(x, z);
     }
     pos.needsUpdate = true;
+    heightTexture.needsUpdate = true;
     geo.computeVertexNormals();
   }
 
@@ -227,6 +230,8 @@ export function createTerrain() {
 
   return {
     terrain,
+    heightTexture,
+    size: TSIZE,
     rebuild,
     refresh,
     meshHeightAt,

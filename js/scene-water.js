@@ -1,14 +1,9 @@
 // Acqua e fiumi (browser-only, three.js): shader con onde procedurali, Fresnel
 // del cielo, glint solare, profondita reale dal heightmap (costa turchese +
 // schiuma di battigia + trasparenza sul fondale) e nebbia atmosferica.
-// Il heightmap viene codificato in una DataTexture 256x256 aggiornata a ogni
-// cambio seed (i dati arrivano da heightAt, funzione pura del seed).
+// Il mare campiona le quote dei vertici della mesh del terreno.
 import * as THREE from 'three';
 import { WORLD, WATER_Y } from './config.js';
-
-const HM_N = 256;
-const HM_HALF = WORLD * 1.2;
-const H_OFF = 20, H_RANGE = 100;      // quota codificata: h = code * 100 - 20 ([-20, 80])
 
 const VERT = [
   'varying vec3 vWorldPos; varying vec2 vUv;',
@@ -27,7 +22,22 @@ const WATER_COMMON = [
 
 const OCEAN_FRAG = [
   WATER_COMMON,
-  'uniform sampler2D uHeightMap; uniform float uSeaLevel; uniform float uMapHalf;',
+  'uniform sampler2D uHeightMap; uniform float uSeaLevel; uniform float uTerrainSize;',
+  // Stessa griglia e stessa diagonale di PlaneGeometry e meshHeightAt.
+  'float groundHeight(vec2 p){',
+  '  ivec2 last = textureSize(uHeightMap, 0) - 1;',
+  '  vec2 grid = clamp(p / uTerrainSize + 0.5, 0.0, 1.0) * vec2(last);',
+  '  ivec2 i = min(ivec2(grid), last - 1);',
+  '  vec2 f = grid - vec2(i);',
+  '  float h10 = texelFetch(uHeightMap, i + ivec2(1, 0), 0).r;',
+  '  float h01 = texelFetch(uHeightMap, i + ivec2(0, 1), 0).r;',
+  '  if (f.x + f.y <= 1.0) {',
+  '    float h00 = texelFetch(uHeightMap, i, 0).r;',
+  '    return h00 + dot(vec2(h10, h01) - h00, f);',
+  '  }',
+  '  float h11 = texelFetch(uHeightMap, i + ivec2(1), 0).r;',
+  '  return h11 + dot(vec2(h01, h10) - h11, 1.0 - f);',
+  '}',
   'vec2 waveNormal(vec2 p, float t){',
   '  float nx = sin(p.x * 1.35 + t * 1.05 + sin(p.y * 1.8 - t * 0.7) * 0.8) * 0.060',
   '           + sin(p.x * 0.52 - t * 0.62 + p.y * 0.31) * 0.038',
@@ -46,11 +56,12 @@ const OCEAN_FRAG = [
   '  vec3 V = normalize(cameraPosition - vWorldPos);',
   '  float ndv = max(dot(n, V), 0.0);',
   '  float fres = 0.025 + 0.975 * pow(1.0 - ndv, 5.0);',
-  // profondita dal heightmap (R codificato): 0 = battigia, ~10+ = mare aperto
-  '  vec2 huv = clamp((vWorldPos.xz + uMapHalf) / (2.0 * uMapHalf), 0.0, 1.0);',
-  '  float hEnc = texture2D(uHeightMap, huv).r;',
-  '  float ground = hEnc * 100.0 - 20.0;',
-  '  float depth = max(0.0, uSeaLevel - ground);',
+  // Sfumatura sul lato bagnato: elimina la fascia quasi complanare e
+  // allarga il bordo quanto basta quando la costa occupa pochi pixel.
+  '  float signedDepth = uSeaLevel - groundHeight(vWorldPos.xz);',
+  '  float shorelineWidth = clamp(fwidth(signedDepth), 0.045, 0.65);',
+  '  float coverage = smoothstep(0.0, shorelineWidth, signedDepth);',
+  '  float depth = max(0.0, signedDepth);',
   '  float shallow = exp(-depth * 0.33);',
   // colore corpo: turchese chiaro in secca -> blu profondo; di notte piu cupo
   '  vec3 deepC = mix(vec3(0.012, 0.085, 0.155), vec3(0.006, 0.028, 0.075), uNight);',
@@ -66,17 +77,19 @@ const OCEAN_FRAG = [
   '  float sd = max(dot(R, normalize(uSunDir)), 0.0);',
   '  float spec = pow(sd, 90.0) * 0.55 + pow(sd, 900.0) * 3.2;',
   '  col += uSunColor * spec * uSunVis * (0.35 + 0.65 * smoothstep(0.0, 0.15, depth));',
-  // schiuma di battigia: frastagliata da rumore a due scale, solo dove depth ~ 0..0.9
-  '  float fnoise = sin(vWorldPos.x * 0.42 + uTime * 1.25) * sin(vWorldPos.z * 0.37 - uTime * 1.05)',
-  '               + 0.5 * sin(vWorldPos.x * 0.95 - vWorldPos.z * 0.71 + uTime * 1.9);',
-  '  float shore = smoothstep(0.95, 0.05, depth + fnoise * 0.10) * smoothstep(-0.25, 0.12, depth);',
-  '  float foam = shore * (0.45 + 0.55 * smoothstep(0.1, 0.85, fnoise * 0.5 + 0.5));',
-  '  col = mix(col, vec3(0.82, 0.92, 0.95) * (0.45 + 0.55 * (1.0 - uNight * 0.7)), foam * 0.72);',
+  // Attenua le increspature della schiuma prima che diventino sub-pixel.
+  '  vec2 foamPhase = vWorldPos.xz * vec2(0.42, 0.37) + uTime * vec2(1.25, -1.05);',
+  '  vec2 phaseWidth = fwidth(foamPhase);',
+  '  float detail = 1.0 - smoothstep(0.45, 1.55, max(phaseWidth.x, phaseWidth.y));',
+  '  float fnoise = sin(foamPhase.x) * sin(foamPhase.y) * detail;',
+  '  float shore = 1.0 - smoothstep(0.12, 0.95, depth + fnoise * 0.08);',
+  '  float foam = shore * (0.46 + 0.24 * fnoise);',
+  '  col = mix(col, vec3(0.82, 0.92, 0.95) * (1.0 - uNight * 0.40), foam * 0.56);',
   // trasparenza: fondale visibile in secca, pieno in mare aperto
   '  float alpha = mix(0.96, 0.46, shallow * 0.95);',
   '  alpha = max(alpha, foam * 0.85);',
   '  col = applyFog(col, vWorldPos);',
-  '  gl_FragColor = vec4(col, alpha);',
+  '  gl_FragColor = vec4(col, alpha * coverage);',
   '}',
 ].join('\n');
 
@@ -125,34 +138,12 @@ function baseUniforms() {
   };
 }
 
-export function createWater({ scene, heightAt }) {
-  /* heightmap codificato per la profondita del mare */
-  const hdata = new Uint8Array(HM_N * HM_N * 4);
-  const htex = new THREE.DataTexture(hdata, HM_N, HM_N, THREE.RGBAFormat, THREE.UnsignedByteType);
-  htex.minFilter = THREE.LinearFilter;
-  htex.magFilter = THREE.LinearFilter;
-  htex.wrapS = htex.wrapT = THREE.ClampToEdgeWrapping;
-  htex.colorSpace = THREE.NoColorSpace;
-  function rebuildHeightMap() {
-    for (let iz = 0; iz < HM_N; iz++) {
-      const z = -HM_HALF + (2 * HM_HALF) * iz / (HM_N - 1);
-      for (let ix = 0; ix < HM_N; ix++) {
-        const x = -HM_HALF + (2 * HM_HALF) * ix / (HM_N - 1);
-        const h = heightAt(x, z);
-        const code = Math.max(0, Math.min(255, Math.round(((h + H_OFF) / H_RANGE) * 255)));
-        const o = (iz * HM_N + ix) * 4;
-        hdata[o] = hdata[o + 1] = hdata[o + 2] = code; hdata[o + 3] = 255;
-      }
-    }
-    htex.needsUpdate = true;
-  }
-  rebuildHeightMap();
-
+export function createWater({ scene, heightTexture, terrainSize }) {
   const uOcean = {
     ...baseUniforms(),
-    uHeightMap: { value: htex },
+    uHeightMap: { value: heightTexture },
     uSeaLevel: { value: WATER_Y },
-    uMapHalf: { value: HM_HALF },
+    uTerrainSize: { value: terrainSize },
   };
   const oceanMat = new THREE.ShaderMaterial({
     uniforms: uOcean,
@@ -199,5 +190,5 @@ export function createWater({ scene, heightAt }) {
     }
   }
 
-  return { mesh, riverMat, update, rebuildHeightMap };
+  return { mesh, riverMat, update };
 }
