@@ -2,7 +2,7 @@
 // (il loop interpola le posizioni dagli snapshot); senza server (o ?solo) parte la
 // modalità solo e la simulazione gira nel browser con lo stesso motore (host.js).
 import * as THREE from 'three';
-import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis, updateVegVitality } from './scene.js';
+import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis, updateVegVitality, meshHeightAt } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { gridInspectUpdate, gridDebug } from './gridinspect.js';
@@ -17,7 +17,7 @@ import { initTouchControls, updateTouchControls } from './touch.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, CFG };
 
 connect();
 wireUI();

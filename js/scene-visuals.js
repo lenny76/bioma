@@ -11,7 +11,7 @@ const FRACT = v => v - Math.floor(v);
 
 /* stormPower/wxNow sono funzioni della scena (di stato ST): iniettate dal
    chiamante per evitare import circolari scene.js <- scene-visuals.js. */
-export function createWeatherVisuals({ scene, camera, stormPower, wxNow }) {
+export function createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH = heightAt }) {
   /* ---------- pioggia: scie (2 vertici per goccia) che seguono la camera ---------- */
   const RAIN_N = 2600;
   const RAIN_R = 220;
@@ -252,7 +252,7 @@ export function createWeatherVisuals({ scene, camera, stormPower, wxNow }) {
     const k = clamp(Math.min(f.t, f.dur - f.t) / 2, 0, 1);      // ramp-in/out
     const t = ST.simT;
     const pulse = 0.86 + 0.10 * Math.sin(t * 9.3) + 0.04 * Math.sin(t * 23.7);
-    const y = heightAt(f.x, f.z);
+    const y = groundH(f.x, f.z);
 
     fireCore.visible = glowPlane.visible = embers.visible = smoke.visible = true;
     fireCore.position.set(f.x, y + 5.5, f.z);

@@ -10,10 +10,9 @@
 // ogni frame (colore base, tint "malato" verde, emissive, alpha notturna).
 import * as THREE from 'three';
 import { CFG, TAU, WORLD, clamp, rand, MAX_PREY, MAX_PRED, MAX_DEC, MAX_SCav } from './config.js';
-import { worldGroup, camera, controls } from './scene.js';
+import { worldGroup, camera, controls, meshHeightAt } from './scene.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } from './state.js';
 import { fxQueue } from './fx.js';
-import { heightAt } from './terrain.js';
 
 /* ---------- risorse condivise ---------- */
 const fract = v => v - Math.floor(v);
@@ -226,7 +225,7 @@ function ensureCarcassView(k) {
     roughness: 0.94, flatShading: true,
   });
   const mesh = new THREE.Mesh(carcassGeo, mat);
-  mesh.position.set(k.x, heightAt(k.x, k.z) + 0.34, k.z);
+  mesh.position.set(k.x, meshHeightAt(k.x, k.z) + 0.34, k.z);
   worldGroup.add(mesh);
   h = { type: 'carcass', mesh };
   viewMap.set(k, h);
@@ -284,7 +283,7 @@ function drainFx() {
   for (const ev of fxQueue) {
     if (ev.type === 'flash') {
       const g = createFlash(ev.hue);
-      g.position.set(ev.x, heightAt(ev.x, ev.z) + 1.2, ev.z);
+      g.position.set(ev.x, meshHeightAt(ev.x, ev.z) + 1.2, ev.z);
       worldGroup.add(g);
       flashes.push(g);
     }
@@ -344,7 +343,7 @@ export function syncViews(dt) {
       // Ciclo di vita (solo visuale): i juvenile sono disegnati ridotti
       // (youngScale) — la maturità è derivata da age/maxAge, nessuno stato extra.
       const jk = c.age < c.t.maxAge * CFG.life.matureFrac ? CFG.life.youngScale : 1;
-      const y = heightAt(px, pz) + c.r * 0.9 * jk;
+      const y = meshHeightAt(px, pz) + c.r * 0.9 * jk;
       const rot = rotT * (c.isPred ? 1.5 : c.isScav ? 1.1 : 0.8) + (c.id * 0.6180339887) % TAU;
       dummy.position.set(px, y, pz);
       dummy.rotation.set(0, rot, 0);
@@ -406,7 +405,7 @@ export function syncViews(dt) {
     const jk = c.age < c.t.maxAge * CFG.life.matureFrac ? CFG.life.youngScale : 1;
     const spikeScale = c.r * 0.16 * jk;
     const spikeHeight = c.r * (0.45 + effN * 0.4) * jk;
-    dummy.position.set(px, heightAt(px, pz) + c.r * 0.9 * jk, pz);
+    dummy.position.set(px, meshHeightAt(px, pz) + c.r * 0.9 * jk, pz);
     dummy.rotation.set(0, rotT * 1.5 + (c.id * 0.6180339887) % TAU, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
@@ -430,7 +429,7 @@ export function syncViews(dt) {
   for (const f of foodList) {
     if (fi >= CFG.maxFood) break;
     const ph = (f.id * 0.6180339887) % TAU;          // phase stabile per cibo
-    dummy.position.set(f.x, f.y, f.z);
+    dummy.position.set(f.x, meshHeightAt(f.x, f.z) + 0.6, f.z);
     dummy.rotation.set(0, rotT + ph, 0);
     dummy.scale.setScalar(1 + Math.sin(viewT * 3 + ph) * 0.15 * animK);
     dummy.updateMatrix();

@@ -11,7 +11,7 @@ import { WORLD } from './config.js';
 import { heightAt, moistureAt, onTerrainChanged } from './terrain.js';
 import { foodList } from './state.js';
 import { GRID_CELL, GRID_N, GRID_MODES, gridColor } from './inspect.js';
-import { scene } from './scene.js';
+import { scene, meshHeightAt } from './scene.js';
 
 const SUB = 2;        // suddivisioni per lato casella (3×3 vertici ≈ risoluzione terreno ~25u)
 const GAP = 0.9;      // la casella copre il 90% della cella → i vuoti sono le linee della griglia
@@ -60,7 +60,7 @@ function buildGeometry() {
       const vx = c.x - half + (v % V) * (2 * half / SUB);
       const vz = c.z - half + Math.floor(v / V) * (2 * half / SUB);
       const o = (i * per + v) * 3;
-      pos[o] = vx; pos[o + 1] = heightAt(vx, vz) + LIFT; pos[o + 2] = vz;
+      pos[o] = vx; pos[o + 1] = meshHeightAt(vx, vz) + LIFT; pos[o + 2] = vz;
     }
     const b = i * per;
     for (let r = 0; r < SUB; r++) for (let q = 0; q < SUB; q++) {

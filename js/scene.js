@@ -94,6 +94,11 @@ const terrainView = createTerrain();
 const terrain = terrainView.terrain;
 scene.add(terrain);
 export { terrain };   // pickabile dal click di ispezione del terreno (ui.js)
+/* quota della MESH renderizzata (interpolazione per triangoli, cella ~17u):
+   le entita' visive (cellule, cibo, carcasse, vegetazione, fuoco) si appoggiano
+   qui, non sulla heightmap fine (6u), altrimenti su colline/montagne il mesh
+   coarse le copre (fino a ~9u di scarto). La simulazione resta su heightAt. */
+export const meshHeightAt = terrainView.meshHeightAt;
 
 /* ---------- mare e fiumi ---------- */
 const waterView = createWater({ scene, heightAt });
@@ -155,7 +160,7 @@ terrainView.refresh(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
    Mesh instanced create una volta e ripopolate da buildVegetation() a ogni
    cambio seed; i piazzamenti vengono dal piano puro di js/veg.js (localRng:
    non consuma l'RNG di simulazione). */
-const veg = createVegetation(scene);
+const veg = createVegetation(scene, meshHeightAt);
 export const leafMat = veg.leafMat;
 const { bushMat, grassMat, flowerMat, reedMat, willowLeafMat,
   REED_TINT, FLOWER_TINT, tintA, tintB, WHITE_C,
@@ -314,5 +319,5 @@ export function applySeasons() {
 }
 
 /* ---------- pioggia e fuoco (js/scene-visuals.js) ---------- */
-const { updateFireVis, updateRain } = createWeatherVisuals({ scene, camera, stormPower, wxNow });
+const { updateFireVis, updateRain } = createWeatherVisuals({ scene, camera, stormPower, wxNow, groundH: meshHeightAt });
 export { updateFireVis, updateRain };

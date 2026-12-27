@@ -2172,3 +2172,24 @@ headless smoke 157/157 invariato.
   visibile nel modale. Tip aggiornato.
 - Verifiche: `npm run build`, `npm run build:single`, `browser-smoke` 16/16,
   `temp/mobtest.mjs` ok, screenshot `temp/shots/mob-05-help.png`.
+
+## Celle dentro le montagne: appoggio sulla mesh renderizzata (2026-12-27)
+
+- **Bug segnalato**: le celle finivano dentro le montagne e non seguivano
+  l'altezza del terreno visibile. Causa: la scena di gioco usa `heightAt`
+  (heightmap fine 6u) per la quota visiva, ma il mesh del terreno è SEG 256
+  (cella ~17u, triangoli): su colline/montagne lo scarto tra mesh lineare e
+  heightmap fine arriva a ~9u (misurato: 31% dei campioni in quota con mesh
+  sopra di >0.3u) → celle/cibo/vegetazione coperti dal mesh.
+- **Fix** (`js/scene.js`): export `meshHeightAt` (interpolazione esatta per
+  triangoli del mesh, già usata dai fiumi). La simulazione resta su `heightAt`;
+  la sola resa usa la quota del mesh:
+  - `js/views.js`: celle (nucleo/membrana/spine), cibo, carcasse, flash;
+  - `js/scene-veg.js`: pini/cespugli/erba/fiori/ceppi/affioramenti/canne/salici
+    (`createVegetation(scene, groundH)`);
+  - `js/scene-visuals.js`: fuoco (`groundH` iniettato);
+  - `js/gridinspect.js`: vertici griglia aderenti al mesh;
+  - `__bioma.meshHeightAt` esposto per i check.
+- Verifiche: smoke 159/159, build + build:single ok, browser-smoke 16/16;
+  screenshot di controllo in `temp/shots/mount-cell.png` (cella a ~31u su
+  neve, appoggiata al suolo; script `temp/mount.mjs`).

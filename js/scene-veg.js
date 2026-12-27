@@ -96,7 +96,7 @@ const hashAt = (x, z, salt) => fract(Math.sin(x * 12.9898 + z * 78.233 + salt) *
 /* Crea mesh e materiali della vegetazione, le aggiunge a `scene` e restituisce
    i binding condivisi con scene.js (materiali tinti da applySeasons, posizioni
    per la scheda zona, build/update). */
-export function createVegetation(scene) {
+export function createVegetation(scene, groundH = heightAt) {
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
 
@@ -185,7 +185,7 @@ export function createVegetation(scene) {
     let i = 0;
     const leafOff = [7.0, 10.6, 13.6];
     for (const t of plan.trees) {
-      const h = heightAt(t.x, t.z);
+      const h = groundH(t.x, t.z);
       dummy.position.set(t.x, h + 3.3 * t.s, t.z);
       dummy.rotation.set(0, t.rot, 0);
       dummy.scale.setScalar(t.s);
@@ -212,7 +212,7 @@ export function createVegetation(scene) {
     /* --- massi --- */
     i = 0;
     for (const r of plan.rocks) {
-      dummy.position.set(r.x, heightAt(r.x, r.z) + 0.25, r.z);
+      dummy.position.set(r.x, groundH(r.x, r.z) + 0.25, r.z);
       dummy.rotation.set(r.rx, r.ry, r.rz);
       dummy.scale.set(r.s * (0.9 + hashAt(r.x, r.z, 1.1) * 0.2), r.s * 0.86, r.s * (0.9 + hashAt(r.x, r.z, 3.7) * 0.2));
       dummy.updateMatrix();
@@ -228,7 +228,7 @@ export function createVegetation(scene) {
     /* --- cespugli --- */
     i = 0;
     for (const b of plan.bushes) {
-      const hb = heightAt(b.x, b.z);
+      const hb = groundH(b.x, b.z);
       dummy.position.set(b.x, hb + 0.5 * b.s, b.z);
       dummy.rotation.set(0, b.rot, 0);
       const k = 0.94 + hashAt(b.x, b.z, 2.2) * 0.14;
@@ -246,7 +246,7 @@ export function createVegetation(scene) {
     /* --- erba --- */
     i = 0;
     for (const g of plan.grass) {
-      dummy.position.set(g.x, heightAt(g.x, g.z), g.z);
+      dummy.position.set(g.x, groundH(g.x, g.z), g.z);
       dummy.rotation.set(g.tilt * 0.45, g.rot, g.tilt);
       dummy.scale.set(g.s, g.s * (0.85 + hashAt(g.x, g.z, 3.1) * 0.35), g.s);
       dummy.updateMatrix();
@@ -262,7 +262,7 @@ export function createVegetation(scene) {
     /* --- fiori --- */
     i = 0;
     for (const f of plan.flowers) {
-      const h = heightAt(f.x, f.z);
+      const h = groundH(f.x, f.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(f.s);
       dummy.position.set(f.x, h + 0.45 * f.s, f.z);
@@ -281,7 +281,7 @@ export function createVegetation(scene) {
     /* --- ceppi --- */
     i = 0;
     for (const s of plan.stumps) {
-      dummy.position.set(s.x, heightAt(s.x, s.z) + 0.4 * s.s, s.z);
+      dummy.position.set(s.x, groundH(s.x, s.z) + 0.4 * s.s, s.z);
       dummy.rotation.set(0, s.rot, 0);
       dummy.scale.setScalar(s.s);
       dummy.updateMatrix();
@@ -292,7 +292,7 @@ export function createVegetation(scene) {
     /* --- affioramenti --- */
     i = 0;
     for (const o of plan.outcrops) {
-      dummy.position.set(o.x, heightAt(o.x, o.z) + 0.12 * o.s, o.z);
+      dummy.position.set(o.x, groundH(o.x, o.z) + 0.12 * o.s, o.z);
       dummy.rotation.set(o.tilt, o.rot, o.tilt * 0.7);
       dummy.scale.set(o.s, o.s * 0.45, o.s * (0.85 + hashAt(o.x, o.z, 2.6) * 0.3));
       dummy.updateMatrix();
@@ -307,7 +307,7 @@ export function createVegetation(scene) {
     /* --- canne --- */
     i = 0;
     for (const r of plan.reeds) {
-      dummy.position.set(r.x, heightAt(r.x, r.z), r.z);
+      dummy.position.set(r.x, groundH(r.x, r.z), r.z);
       dummy.rotation.set(r.tilt, r.rot, r.tilt);
       const k = 0.86 + hashAt(r.x, r.z, 7.3) * 0.34;
       dummy.scale.set(r.s * k, r.s * (0.85 + hashAt(r.x, r.z, 1.7) * 0.4), r.s * k);
@@ -324,7 +324,7 @@ export function createVegetation(scene) {
     /* --- salici --- */
     i = 0;
     for (const w of plan.willows) {
-      const h = heightAt(w.x, w.z);
+      const h = groundH(w.x, w.z);
       dummy.rotation.set(0, w.rot, 0);
       dummy.scale.setScalar(w.s);
       dummy.position.set(w.x, h + 2.2 * w.s, w.z);
@@ -363,7 +363,7 @@ export function createVegetation(scene) {
     let i = 0;
     for (const g of grassPlan) {
       const m = 0.35 + 0.65 * vegVAt(g.x, g.z);
-      dummy.position.set(g.x, heightAt(g.x, g.z), g.z);
+      dummy.position.set(g.x, groundH(g.x, g.z), g.z);
       dummy.rotation.set(g.tilt * 0.45, g.rot, g.tilt);
       dummy.scale.set(g.s * m, g.s * m, g.s * m);
       dummy.updateMatrix();
@@ -373,7 +373,7 @@ export function createVegetation(scene) {
     i = 0;
     for (const b of bushPlan) {
       const m = 0.55 + 0.45 * vegVAt(b.x, b.z);
-      dummy.position.set(b.x, heightAt(b.x, b.z) + 0.5 * b.s * m, b.z);
+      dummy.position.set(b.x, groundH(b.x, b.z) + 0.5 * b.s * m, b.z);
       dummy.rotation.set(0, b.rot, 0);
       dummy.scale.set(b.s * m, b.s * 0.72 * m, b.s * m);
       dummy.updateMatrix();
