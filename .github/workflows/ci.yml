@@ -14,6 +14,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Installa dipendenze
+        run: npm ci
+
       - name: Smoke tests
         run: node tests/smoke.test.mjs
 
