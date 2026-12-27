@@ -2386,3 +2386,23 @@ tra subagenti su file disgiunti + integrazione main; nessun bump di
   (default 1/7/42: prede min 369/368/376, pred min 16/15/16, scav min 2;
   robustezza 5/99/256: prede min 428/378/371, pred min 16/10/15, scav min 2;
   prede<10: 0 ovunque, predatori mai al cap).
+
+## Fix Reset: il terreno non cambiava davvero nella scena (2026-12-27)
+
+- **Sintomo segnalato**: "il terreno sembra sempre lo stesso" dopo ↺ Reset.
+  In realta' heightmap/fiumi cambiavano (seed nuovo, `heightAt` diverso), ma la
+  mesh 3D, i nastri dei fiumi e la vegetazione restavano quelli del seed
+  iniziale: la scena non veniva ricostruita.
+- **Causa** (`js/terrain.js`): `onTerrainChanged(fn)` aveva **un solo slot**
+  (`let _onTerrainChanged = null`). scene.js registra `rebuildWorld`, poi
+  ui-minimap.js e gridinspect.js lo sovrascrivevano con i propri callback:
+  `initTerrain()` chiamava solo l'ultimo, cioe' il reset della mini-mappa.
+- **Fix**: `onTerrainChanged` ora accumula i listener in un array (dedup) e
+  `initTerrain` li invoca tutti, ognuno in try/catch. Cosi' su reset/seed/load
+  (solo e server via snapshot) si ricostruiscono mesh, fiumi, vegetazione,
+  mini-mappa e griglia d'ispezione.
+- **Verifiche**: `temp/check-reset-terrain.mjs` (puppeteer su dist): dopo 3
+  Reset consecutivi la mesh del terreno cambia in 16-17/41 vertici campionati
+  (max 17-34u) e gli screenshot differiscono; smoke 159/159; browser-smoke
+  16/16; build + build:single ok. Nessuna modifica al modello/CFG (balance
+  invariato).

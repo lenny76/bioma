@@ -432,11 +432,15 @@ export function slopeAt(x, z) {
   return bilinear(SLOPE, x, z);
 }
 
-/* Hook per il client (scene.js, ui.js): invocato dopo OGNI (ri)generazione del
-   terreno — il cambio seed ricostruisce mesh/fiumi/vegetazione/minimappa.
-   Il server non lo registra (nessuna scena): initTerrain resta puro. */
-let _onTerrainChanged = null;
-export function onTerrainChanged(fn) { _onTerrainChanged = fn; }
+/* Hook per il client (scene.js, ui-minimap.js, gridinspect.js): invocati dopo
+   OGNI (ri)generazione del terreno — il cambio seed ricostruisce mesh/fiumi/
+   vegetazione/minimappa/griglia. Piu' ascoltatori (non un solo slot: prima
+   l'ultimo registrato sovrascriveva gli altri e la scena restava sul vecchio
+   terreno). Il server non li registra (nessuna scena): initTerrain resta puro. */
+const _terrainListeners = [];
+export function onTerrainChanged(fn) {
+  if (typeof fn === 'function' && !_terrainListeners.includes(fn)) _terrainListeners.push(fn);
+}
 
 /* initTerrain(seed): (ri)genera il mondo procedurale per quel seed — fiumi +
    griglie precalcolate. Idempotente (stesso seed = nessun rebuild). Chiamata
@@ -451,6 +455,8 @@ export function initTerrain(seed) {
   rivers.length = 0;
   genRivers(localRng((s ^ 0x9e3779b9) | 0));
   buildPrecomputed();
-  if (_onTerrainChanged) _onTerrainChanged(s);
+  for (const fn of _terrainListeners) {
+    try { fn(s); } catch (err) { console.error('[terrain] listener fallito:', err); }
+  }
 }
 initTerrain(getSeed());   // al load: mondo del seed corrente (config.js lo ha già risolto)
