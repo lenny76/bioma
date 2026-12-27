@@ -53,6 +53,7 @@ export function loadState() {
     storms: num(st.storms, 0) | 0, fires: num(st.fires, 0) | 0, generation: num(st.generation, 0) | 0,
     mutations: num(st.mutations, 0) | 0, kills: num(st.kills, 0) | 0, starved: num(st.starved, 0) | 0,
     aged: num(st.aged, 0) | 0, thirsty: num(st.thirsty, 0) | 0,
+    rainMem: Math.min(1, Math.max(0, num(st.rainMem, 0))), droughtMem: Math.min(1, Math.max(0, num(st.droughtMem, 0))),
     speed: num(st.speed, 1) > 0 ? num(st.speed, 1) : 1,
     // compat: save vecchi senza `type` -> tempesta; #22: x,z,r solo se validi
     // (save vecchi senza cella -> evento globale, nessun bump di versione)
@@ -79,6 +80,7 @@ export function loadState() {
     ST.storms = n.storms; ST.fires = n.fires; ST.generation = n.generation; ST.mutations = n.mutations;
     ST.kills = n.kills; ST.starved = n.starved; ST.aged = n.aged; ST.thirsty = n.thirsty; ST.speed = n.speed; ST.storm = n.storm;
     ST.wxNext = n.wxNext;
+    ST.rainMem = n.rainMem; ST.droughtMem = n.droughtMem;
     const restore = (src, list) => {
       for (const c of src) {
         // energy/inf/heading/age/thirst con default difensivi e clamp: js/savefmt.js

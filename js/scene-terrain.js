@@ -297,13 +297,17 @@ export function createTerrain() {
     lastEnvNow = now;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.12) dt = 0.12;   // pausa/tab in background: niente salti
-    const target = clamp(spv * 1.5, 0, 1);
+    // memoria climatica: dopo pioggia/temporale il suolo resta bagnato e le
+    // pozze persistono (ST.rainMem); la siccita' asciuga piu' in fretta.
+    const soilWet = clamp(ST.rainMem || 0, 0, 1);
+    const soilDry = clamp(ST.droughtMem || 0, 0, 1);
+    const target = clamp(Math.max(spv * 1.5, soilWet), 0, 1);
     if (target > wetK) {
       // bagnatura rapida: pioggia intensa bagna prima (~1s), leggera ~2s
       wetK = Math.min(target, wetK + dt * (0.70 + 0.50 * spv) / 1.3);
     } else {
-      // asciugatura lenta: le pozze persistono e si restringono (~8s)
-      wetK = Math.max(target, wetK - dt / 8.0);
+      // asciugatura: lenta in condizioni normali (~8s), rapida con siccita'
+      wetK = Math.max(target, wetK - dt * (0.125 + soilDry * 0.35));
     }
     uWet.value = wetK;
   }

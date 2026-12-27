@@ -7,7 +7,8 @@ import { pushFx } from './fx.js';
 import { resetEvolution } from './evolve.js';
 import { updateVegField, drainOvergraze, resetVegField } from './veg.js';
 import { chronLog, chronSeason, chronSpecies, chronWeatherStart, chronWeatherEnd,
-  chronFireStart, chronFireEnd, chronOutbreak, chronReset, chronWeatherSoon, chronOvergrazed } from './chronicle.js';
+  chronFireStart, chronFireEnd, chronOutbreak, chronReset, chronWeatherSoon, chronOvergrazed,
+  chronCascade } from './chronicle.js';
 
 /* meteo variabile (dinamica ambientale): un evento storm/drought/rain/heat con
    durata ed effetti da CFG.weather.types. Il tipo è pesato dalla stagione.
@@ -77,6 +78,28 @@ function updateWeather(dt) {
   }
 }
 
+/* Memoria climatica (conseguenze durature): pioggia/temporale accumulano
+   umidita' (rainMem), siccita'/ondata accumulano aridita' (droughtMem); i due
+   si azzerano a vicenda e decadono in decine di secondi (~1 giorno simulato).
+   Effetti su vegetazione/cibo (veg.js, entities.js) e resa visiva del suolo. */
+function updateClimate(dt) {
+  const C = CFG.climate;
+  const s = ST.storm;
+  if (s) {
+    const wt = CFG.weather.types[s.type] || CFG.weather.types.storm;
+    if (wt.rain > 0) {
+      ST.rainMem = Math.min(1, ST.rainMem + dt * C.wetGain * wt.rain);
+      ST.droughtMem = Math.max(0, ST.droughtMem - dt * C.reset);
+    }
+    if (s.type === 'drought' || s.type === 'heat') {
+      ST.droughtMem = Math.min(1, ST.droughtMem + dt * C.dryGain * (s.type === 'drought' ? 1 : 0.6));
+      ST.rainMem = Math.max(0, ST.rainMem - dt * C.reset);
+    }
+  }
+  ST.rainMem = Math.max(0, ST.rainMem - dt * C.wetDecay);
+  ST.droughtMem = Math.max(0, ST.droughtMem - dt * C.dryDecay);
+}
+
 /* fuoco (dinamica ambientale spaziale): disturbo localizzato in un punto, più
    probabile in estate e durante siccità/ondata. Abbassa l'energia delle celle nel
    raggio e consuma cibo; le morti (tick successivo) lasciano carcasse -> i
@@ -99,7 +122,7 @@ function updateFire(dt) {
   const f = ST.fire;
   if (f) {
     f.t += dt;
-    if (f.t >= f.dur) { chronFireEnd(); ST.fire = null; }
+    if (f.t >= f.dur) { chronFireEnd(); ST.fire = null; fireCarcassCheck = true; }
   } else if (rng() < fireChanceNow() * dt) {
     startFire();
   }
@@ -133,6 +156,7 @@ function applyFireDamage(dt) {
    durante siccità/ondata. Nessun contatore cumulativo: l'infezione vive nella
    cellula (c.inf, persistito come `i`). */
 export function startOutbreak() {
+  outbreakResBefore = meanResistance();      // per la cronaca della selezione post-epidemia
   const p = spawnOnLand();
   const r2 = CFG.disease.seedRadius * CFG.disease.seedRadius;
   let n = 0;
@@ -185,6 +209,16 @@ export function updateSeason() {
 
 /* medie dei tratti per tipo: ricalcolate ogni ~1s (consumate dalla UI) */
 let avgAcc = 0;
+// eventi a catena (stato effimero di osservazione per la cronaca)
+let outbreakResBefore = null;
+let fireCarcassCheck = false;
+let bloomWas = false, droughtWas = false;
+function meanResistance() {
+  let s = 0, n = 0;
+  for (const c of preyCells) { s += c.t.res || 0; n++; }
+  for (const c of predCells) { s += c.t.res || 0; n++; }
+  return n ? s / n : 0;
+}
 export function updateAverages() {
   const a = ST.avg;
   const mean = (list, key) => {
@@ -202,6 +236,11 @@ export function updateAverages() {
   a.predRes = mean(predCells, 'res');
   a.decSpeed = mean(decCells, 'speed');
   a.scavSpeed = mean(scavCells, 'speed');
+  // tratti comportamentali (medie per la UI)
+  a.preyTim = mean(preyCells, 'tim');
+  a.preyHerd = mean(preyCells, 'herd');
+  a.predAgg = mean(predCells, 'agg');
+  a.predTerr = mean(predCells, 'terr');
 }
 
 /* cronaca overgrazing: il pascolo marca gli attraversamenti in discesa della
@@ -219,6 +258,7 @@ export function sim(dt) {
   ST.simT += dt;
   updateSeason();          // prima di updateWeather: il meteo pesa il tipo sulla stagione
   updateWeather(dt);
+  updateClimate(dt);       // memoria climatica: conseguenze durature di pioggia/siccita'
   updateFire(dt);
   updateDisease(dt);
   updateVegField(dt);      // feedback ecosistema: rigenerazione verso la densità base
@@ -279,6 +319,33 @@ export function sim(dt) {
     const p = spawnNearFood();
     predCells.push(new Cell(p.x, p.z, 'pred'));
   }
+  // eventi a catena (voci di cronaca non major, con isteresi/una volta per evento)
+  if (fireCarcassCheck) {
+    fireCarcassCheck = false;
+    if (carcasses.length >= CFG.chain.fireCarcasses) {
+      chronCascade("Cascata ecologica: dopo il fuoco i necrofagi banchettano sulle carcasse");
+    }
+  }
+  if (outbreakResBefore !== null) {
+    let anyInf = false;
+    for (const c of preyCells) if (c.inf > 0) { anyInf = true; break; }
+    if (!anyInf) for (const c of predCells) if (c.inf > 0) { anyInf = true; break; }
+    if (!anyInf) {
+      const nowRes = meanResistance();
+      if (nowRes > outbreakResBefore + 0.004) {
+        chronCascade("Cascata evolutiva: dopo l'epidemia la resistenza media sale");
+      }
+      outbreakResBefore = null;
+    }
+  }
+  if (!bloomWas && ST.rainMem >= CFG.chain.bloomAt) {
+    bloomWas = true;
+    chronCascade("Cascata: la pioggia risveglia la vegetazione, più erba e cibo");
+  } else if (bloomWas && ST.rainMem < CFG.chain.bloomAt * 0.6) bloomWas = false;
+  if (!droughtWas && ST.droughtMem >= CFG.chain.droughtAt) {
+    droughtWas = true;
+    chronCascade("Cascata: la siccità inaridisce il suolo, l'erba si ritira");
+  } else if (droughtWas && ST.droughtMem < CFG.chain.droughtAt * 0.6) droughtWas = false;
   // medie tratti ogni ~1s di simulazione
   avgAcc += dt;
   if (avgAcc >= 1) { avgAcc = 0; updateAverages(); }
@@ -294,6 +361,8 @@ export function resetSim() {
   ST.seasonIdx = 0; ST.seasonBlend = 1;
   ST.storm = null;
   ST.wxNext = null;        // il reset riprogramma il primo evento (sotto, dopo seed())
+  ST.rainMem = 0; ST.droughtMem = 0;   // memoria climatica azzerata nel mondo nuovo
+  outbreakResBefore = null; fireCarcassCheck = false; bloomWas = false; droughtWas = false;
   ST.fire = null;          // il fuoco è transiente: il reset lo estingue
   ST.immigrazione = 1;     // valvola Sfida (issue #15): mondo nuovo = valvola spenta
   ST.seed = getSeed();

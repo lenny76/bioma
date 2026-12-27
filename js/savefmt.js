@@ -14,7 +14,7 @@ export const KINDS = ['prey', 'pred', 'dec', 'scav'];
 export function serializeCell(c, withId = true) {
   const r = {
     k: c.kind, x: c.x, z: c.z, e: c.energy, i: c.inf,
-    h: c.heading, a: c.age, th: c.thirst, t: c.t,
+    h: c.heading, a: c.age, th: c.thirst, st: Number.isFinite(c.stam) ? c.stam : 1, t: c.t,
   };
   return withId ? { id: c.id, ...r } : r;
 }
@@ -43,6 +43,7 @@ export function serializeSt(STATE) {
       ...(stormCellFields(STATE.storm) || {}),
     } : null,
     wxNext: STATE.wxNext ? { at: STATE.wxNext.at, type: STATE.wxNext.type, soon: !!STATE.wxNext.soon } : null,
+    rainMem: STATE.rainMem || 0, droughtMem: STATE.droughtMem || 0,   // memoria climatica
   };
 }
 /* Corpo completo del save. Server: withIds=true, popHistory esclusa (lo stato
@@ -83,6 +84,7 @@ export function cellFromRecord(c, withId = false) {
   if (isFinite(c.h)) cell.heading = c.h;
   if (isFinite(c.a)) cell.age = c.a;
   if (isFinite(c.th)) cell.thirst = clamp(c.th, 0, 1);
+  if (isFinite(c.st)) cell.stam = clamp(c.st, 0, 1);   // stamina: default 1 per save vecchi
   if (withId && c.id) cell.id = c.id;
   return cell;
 }

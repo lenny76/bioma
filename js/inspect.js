@@ -89,6 +89,8 @@ export function zoneInfo(x, z) {
     wxType: storm ? (storm.type || 'storm') : null,
     wxLocal,                                  // #22: evento localizzato su cella {x,z,r}
     wxInCell: storm ? inStormCell(x, z) : false,  // il punto riceve gli effetti meteo attivi
+    // memoria climatica (conseguenze durature di pioggia/siccita')
+    rainMem: ST.rainMem || 0, droughtMem: ST.droughtMem || 0,
   };
 }
 

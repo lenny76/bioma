@@ -39,7 +39,7 @@ ok('evolve: traitStats (n / quantili / media, vuoto -> null)', () => {
   const mixed = [{ t: { speed: 5 } }, { t: { speed: NaN } }, {}, null];
   assert.strictEqual(traitStats(mixed, 'speed').n, 1, 'trait non finiti/assenti filtrati');
 });
-ok('evolve: sampleEvolution copre 4 specie × 6 tratti', () => {
+ok('evolve: sampleEvolution copre 4 specie × 10 tratti', () => {
   const s = sampleEvolution({ prey: [{ t: { speed: 30 } }], pred: [], dec: [], scav: [] });
   for (const sp of EVOLVE_SPECIES) {
     assert.ok(s[sp.key], 'specie mancante: ' + sp.key);

@@ -90,6 +90,7 @@ export function chronWeatherStart(type) { const w = WX[type] || WX.storm; chronL
 export function chronOvergrazed() { chronLog('🐾', "Pascolo intensivo: l'erba si rada attorno al branco"); }
 export function chronWeatherSoon(type) { chronLog('🌘', WX_SOON[type] || WX_SOON.storm); }
 export function chronWeatherEnd(type) { const w = WX[type] || WX.storm; chronLog('🌤️', w[2]); }
+export function chronCascade(text) { chronLog('🌿', text); }
 export function chronFireStart(x, z) { chronLog('🔥', 'Fuoco: disturbo localizzato in corso', true, { x, z }); }
 export function chronFireEnd() { chronLog('🌫️', 'Il fuoco si spegne'); }
 export function chronOutbreak(x, z) { chronLog('🦠', 'Focolaio epidemico: le prime celle infette', true, { x, z }); }

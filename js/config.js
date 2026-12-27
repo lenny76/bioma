@@ -222,7 +222,47 @@ export const CFG = {
   // scattano fino a ×1.25: catture ~30% in prova e +40-50% di kill/min in sim
   // (temp/probe-hunt.mjs), con prede e predatori più in salute. Gate 840s verificato.
   fleeSenseBonus: 12,             // senso extra con cui le prede notano i predatori
-  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.25, // forza fuga e panic max = 1 + fleePanic
+  fleeWeight: 1.8, fleeBlend: 1.2, fleePanic: 0.45, // forza fuga e panic max = 1 + fleePanic (la stamina lo fa decadere)
+  // Stamina di fuga: lo sprint delle prede consuma stamina (e un po' di energia)
+  // e quando si esaurisce il bonus di panico si riduce (minMul). Recupera da
+  // ferme. Trasiente ma persistita (`st`) per riprendere la run esatta.
+  stamina: { drain: 0.16, regen: 0.12, energyCost: 0.35, minMul: 0.30 },
+  // Tratti comportamentali ereditabili (timidezza e branco per le prede,
+  // aggressivita' e territorialita' per i predatori). Range alla nascita e
+  // clamp di mutazione; i coefficienti sotto danno effetti misurabili con
+  // costi metabolici contenuti. Vecchi save/tratti espliciti senza campo -> 1.
+  behavior: {
+    range: [0.70, 1.30], clamp: [0.40, 1.60],
+    timCost: 0.12,        // costo decay prede: * (1 + (tim-1)*timCost)
+    aggChase: 0.18,       // aggressivita' -> boost velocita' in inseguimento
+    aggExpose: 0.50,      // aggressivita' -> costo dei vicini nel branco (attacca piu' il centro)
+    aggCost: 0.10,        // costo decay predatori: * (1 + (agg-1)*aggCost)
+    terrR: 110, terrW: 0.35, // territorialita': repulsione dai conspecifici entro terrR
+  },
+  // Catena alimentare piu' ricca: necrofagi onnivori (carcasse fresche + cibo
+  // vegetale di ripiego), selezione della carcassa piu' fresca, e predatori
+  // che quando sono affamati rosicchiano una carcassa (spazzini opportunisti).
+  omnivore: {
+    scavFoodEnergy: 24,   // energia da cibo vegetale per i necrofagi (carcassa = 50)
+    scavFoodBelow: 55,    // il ripiego vegetale scatta solo sotto questa energia (altrimenti solo carcasse)
+    scavSelect: 1.5,      // peso della freschezza (life) nello score del necrofago
+    predScavFrac: 0.35,   // frazione di carcassEnergy per il predatore affamato
+  },
+  // Memoria climatica (meteo con conseguenze durature): pioggia/temporale
+  // accumulano umidita' del suolo (rainMem), siccita'/ondata accumulano aridita'
+  // (droughtMem); decadono in decine di secondi (~1 giorno simulato). Effetti:
+  // rigenerazione/crescita/disseccamento della vegetazione (veg.js), spawn cibo,
+  // terreno bagnato/pozze visive prolungate (scene-terrain.js).
+  climate: {
+    wetGain: 0.030, wetDecay: 0.0070,
+    dryGain: 0.034, dryDecay: 0.0065,
+    reset: 0.05,
+    regrowRain: 1.6, regrowDrought: 0.75,
+    growthRain: 0.018, witherDrought: 0.022,
+    foodRain: 0.35, foodDrought: 0.35,
+  },
+  // Eventi a catena: soglie per le voci di cronaca (non major)
+  chain: { fireCarcasses: 6, bloomAt: 0.45, droughtAt: 0.45 },
   headingJitter: 0.25,            // rumore di direzione per tick
   lowEnergySpeed: 60, lowEnergySpeedMul: 0.8,     // prede lente se affamate
   worldBounce: 0.95,              // frazione di WORLD oltre cui rimbalza

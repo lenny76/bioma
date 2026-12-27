@@ -15,6 +15,7 @@ export const ST = {
   // siccità/ondata (e save vecchi senza x/z/r) restano eventi globali.
   storm: null, storms: 0,
   wxNext: null,                        // meteo programmato (telegraph): { at, type, soon }
+  rainMem: 0, droughtMem: 0,           // memoria climatica: umidita' dopo pioggia, aridita' dopo siccita'/calore
   fire: null, fires: 0,            // evento di fuoco (dinamica ambientale spaziale)
   immigrazione: 1,                   // valvola Sfida (issue #15): moltiplicatore live sui rate di
                                      // respawn (sim.js). 1 = invariato; reset dal resetSim (mondo
@@ -23,7 +24,8 @@ export const ST = {
   thirsty: 0,                          // thirsty: #11 morti per disidratazione
   seed: getSeed(),               // seed RNG corrente (riferimento per la UI)
   // medie dei tratti per tipo, ricalcolate ogni ~1s in sim.js (per la UI)
-  avg: { preySpeed: 0, preyEff: 0, preySize: 0, preyRes: 0, predSpeed: 0, predEff: 0, predRes: 0, decSpeed: 0, scavSpeed: 0 },
+  avg: { preySpeed: 0, preyEff: 0, preySize: 0, preyRes: 0, predSpeed: 0, predEff: 0, predRes: 0, decSpeed: 0, scavSpeed: 0,
+         preyTim: 0, preyHerd: 0, predAgg: 0, predTerr: 0 },
 };
 export const preyCells = [], predCells = [], decCells = [], scavCells = [], foodList = [];
 export const carcasses = [], popHistory = [];

@@ -64,7 +64,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 159 tests
+node tests/smoke.test.mjs   # headless model, 169 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -161,6 +161,21 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   worker in production, boot splash; `dist/bioma.html` self-contained (~407 kB)
 - **Life-cycle effects**: pooled birth rings, drops, hunt shards, death bursts
   and infection flashes (capped for mobile/4x)
+- **Escape stamina & behaviour genes**: prey sprinting drains stamina and a bit
+  of energy (panic bonus fades when exhausted, recovers at rest). Heritable
+  behavioural traits with mutation/clamps: timidity and herd tendency for prey,
+  aggression and territoriality for predators (visible in the cell panel and
+  evolution dashboard tabs), with small metabolic costs and save compat.
+- **Richer food web**: scavengers are omnivores (fresh carcasses first, prefer
+  the freshest; plant food only when hungry), starving predators opportunistically
+  scavenge carcasses at reduced yield.
+- **Lasting climate memory**: rain/storm accumulate soil moisture, drought/heat
+  accumulate aridity (persisted, slow decay): vegetation regrows/grows with
+  rain or withers in drought, food spawn is modulated, wet ground/puddles linger
+  and rivers freeze visually in winter.
+- **Cascade events**: chronicle entries (non-major) for fire → carcass feast,
+  epidemic → resistance selection, rain → vegetation bloom, drought → arid soil,
+  with hysteresis/once per event.
 - **Advanced weather visuals**: jagged lightning bolts with sky/light bloom flash
   during storms, shader-driven winter snow, procedural rain streaks
 - **Mobile touch controls**: virtual joystick (view-relative movement, stops orbit

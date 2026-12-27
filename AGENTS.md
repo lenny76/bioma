@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test (headless model): `node tests/smoke.test.mjs`
-  (currently 159 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
+  (currently 169 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
 - Browser-only checks (temp/, gitignored): `temp/check-new.mjs` covers quality
   presets/auto-FPS, photo mode, PWA/SW offline, localized weather, markers/compass,
   chronicle/minimap and life-cycle FX; `temp/check-mobile-server.mjs` covers mobile

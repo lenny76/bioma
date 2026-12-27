@@ -56,6 +56,8 @@ function loadDisk() {
   ST.mutations = num(st.mutations, 0) | 0; ST.kills = num(st.kills, 0) | 0; ST.starved = num(st.starved, 0) | 0;
   ST.aged = num(st.aged, 0) | 0;
   ST.thirsty = num(st.thirsty, 0) | 0;         // #11: morti per disidratazione
+  ST.rainMem = Math.min(1, Math.max(0, num(st.rainMem, 0)));       // memoria climatica (compat: save vecchi -> 0)
+  ST.droughtMem = Math.min(1, Math.max(0, num(st.droughtMem, 0)));
   ST.speed = num(st.speed, 1) > 0 ? num(st.speed, 1) : 1;
   // #22: x,z,r della cella temporalesca solo se finiti/validi (save vecchi -> globale)
   ST.storm = (st.storm && isFinite(st.storm.t)) ? {

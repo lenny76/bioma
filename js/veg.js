@@ -8,8 +8,9 @@
 // Categorie (issue #4): pini (logica invariata) e massi (soglie corrette, see
 // sotto), più cespugli, ciuffi d'erba, fiori, ceppi, affioramenti rocciosi sulle
 // alture e vegetazione riparia (canne + salici lungo i fiumi).
-import { WORLD, WATER_Y, RIVER_W, TAU, localRng, CFG } from './config.js';
+import { WORLD, WATER_Y, RIVER_W, TAU, localRng, CFG, clamp } from './config.js';
 import { heightAt, nearRiver, moistureAt, terrainSeed, rivers } from './terrain.js';
+import { ST } from './state.js';
 
 /* cap per categoria (instance mesh): abbastanza densi da "riempire" il bioma,
    abbastanza leggeri da restare instanced senza shadow map extra */
@@ -248,10 +249,21 @@ export function enrichVeg(x, z, amount) {
    v > base (pulse di fertilità da carcassa) — v == base è equilibrio. */
 export function updateVegField(dt) {
   if (!fBase) ensureVegField();
-  const k = Math.min(1, CFG.eco.regrow * dt);
+  // memoria climatica: pioggia = rigenerazione piu' rapida + crescita extra
+  // (fino a fertCap); siccita' = rigenerazione rallentata + disseccamento.
+  const rain = ST.rainMem || 0, dry = ST.droughtMem || 0;
+  const C = CFG.climate;
+  const rate = CFG.eco.regrow * Math.max(0.08, 1 + rain * C.regrowRain - dry * C.regrowDrought);
+  const k = Math.min(1, rate * dt);
+  const growth = C.growthRain * rain * dt;
+  const wither = C.witherDrought * dry * dt;
+  const cap = CFG.eco.fertCap;
   for (let i = 0; i < fV.length; i++) {
-    const v = fV[i];
-    if (v !== fBase[i]) fV[i] = v + (fBase[i] - v) * k;
+    let v = fV[i];
+    if (v !== fBase[i]) v += (fBase[i] - v) * k;
+    if (growth > 0) v = Math.min(cap, v + growth * (1 - Math.min(1, v / cap)));
+    if (wither > 0) v = Math.max(0, v - wither);
+    fV[i] = v;
   }
 }
 export function drainOvergraze() { const c = overgrazeCross; overgrazeCross = false; return c; }

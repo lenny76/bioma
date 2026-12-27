@@ -19,7 +19,12 @@ export const EVOLVE_TRAITS = [
   { key: 'sense', label: 'Senso' },
   { key: 'eff',   label: 'Efficienza' },
   { key: 'res',   label: 'Resistenza' },
-  { key: 'maxAge', label: 'Longevità' },   // #10: senescenza — distribuzione di maxAge per specie
+  { key: 'maxAge', label: 'Longevità' },   // #10: senescenza - distribuzione di maxAge per specie
+  // tratti comportamentali ereditabili (prede: timidezza/branco; predatori: aggressività/territorio)
+  { key: 'tim',   label: 'Timidezza' },
+  { key: 'herd',  label: 'Branco' },
+  { key: 'agg',   label: 'Aggressività' },
+  { key: 'terr',  label: 'Territorio' },
 ];
 
 /* Range del tratto per specie: specchio dei clamp di mutazione (CFG.clamp) —
@@ -33,6 +38,9 @@ export function traitRange(speciesKey, traitKey) {
   if (traitKey === 'eff') return [...CFG.clamp.eff];
   if (traitKey === 'res') return [...CFG.clamp.res];
   if (traitKey === 'maxAge') return [...CFG.clamp.maxAge];   // #10
+  if (traitKey === 'tim' || traitKey === 'herd' || traitKey === 'agg' || traitKey === 'terr') {
+    return [...CFG.behavior.clamp];
+  }
   return [0, 1];
 }
 

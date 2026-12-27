@@ -44,10 +44,19 @@ function renderCellPanel() {
   body.innerHTML =
     '<div class="ebar" title="energia"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
     '<div class="row"><span>energia</span><b>' + c.energy.toFixed(0) + ' / ' + maxE + '</b></div>' +
+    (!c.isPred && !c.isDec && !c.isScav && Number.isFinite(c.stam)
+      ? '<div class="row"><span>🏃 stamina</span><b style="color:' +
+        (c.stam < 0.35 ? '#e8a33a' : 'inherit') + '">' + Math.round(c.stam * 100) + '%</b></div>' : '') +
     '<div class="row"><span>velocità</span><b>' + c.t.speed.toFixed(1) + '</b></div>' +
     '<div class="row"><span>dimensione</span><b>' + c.t.size.toFixed(2) + '</b></div>' +
     '<div class="row"><span>senso</span><b>' + c.t.sense.toFixed(0) + '</b></div>' +
     '<div class="row"><span>efficienza</span><b>' + c.t.eff.toFixed(2) + '</b></div>' +
+    (c.isPred
+      ? '<div class="row"><span>🐺 aggressività</span><b>' + (c.t.agg || 1).toFixed(2) + '</b></div>' +
+        '<div class="row"><span>🗺 territorio</span><b>' + (c.t.terr || 1).toFixed(2) + '</b></div>'
+      : (!c.isDec && !c.isScav
+        ? '<div class="row"><span>🐇 timidezza</span><b>' + (c.t.tim || 1).toFixed(2) + '</b></div>' +
+          '<div class="row"><span>👥 branco</span><b>' + (c.t.herd || 1).toFixed(2) + '</b></div>' : '')) +
     '<div class="row"><span>🛡 resistenza</span><b>' + (c.t.res || 0).toFixed(2) +
     ' <span style="color:#5d8f88">(×' + infectChanceFor(c.t.res).toFixed(3) + '/vicino)</span></b></div>' +
     (c.inf > 0 ? '<div class="row"><span>🦠 stato</span><b style="color:#8aff4a">infetta</b></div>' : '') +
@@ -130,6 +139,10 @@ function renderZonePanel() {
     '<div class="row"><span>fiume</span><b>' + riverTxt + '</b></div>' +
     '<div class="row"><span>cibo (' + info.foodR + 'u)</span><b>' + info.food + ' · ' + info.foodLabel + '</b></div>' +
     '<div class="row"><span>crescita cibo</span><b>×' + info.foodMul.toFixed(2) + '</b></div>' +
+    '<div class="row"><span>suolo</span><b>' +
+      ((info.rainMem || 0) > 0.25 ? 'bagnato (' + Math.round(info.rainMem * 100) + '%)'
+        : (info.droughtMem || 0) > 0.25 ? 'arido (' + Math.round(info.droughtMem * 100) + '%)' : 'normale') +
+    '</b></div>' +
     '<div class="row"><span>vegetazione (' + VEG_R + 'u)</span><b>🌲 ' + trees + ' · 🪨 ' + rocks + '</b></div>' +
     '<div class="row stack"><span>sottobosco</span><b>🌳 ' + bushes + ' · 🌾 ' + grass +
     ' · 🌷 ' + flowers + ' · 🎋 ' + reeds + '</b></div>' +

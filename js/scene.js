@@ -301,6 +301,9 @@ export function applyDayNight() {
   _waterEnv.fogColor.copy(sky.horizon);
   _waterEnv.fogDensity = FOG_DENSITY;
   _waterEnv.night = night;
+  // inverno: i fiumi gelano (uniform uIce nel shader dei nastri); in coda
+  // all'inverno il ghiaccio si scioglie con la transizione di stagione
+  _waterEnv.ice = ST.seasonIdx === 3 ? (ST.seasonBlend < 1 ? 1 - ST.seasonBlend : 1) : 0;
   waterView.update(0, _waterEnv);
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD

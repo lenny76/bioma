@@ -84,6 +84,7 @@ export class Cell {
     this.isScav = kind === 'scav';
     this.x = x; this.z = z;
     this.heading = rand(0, TAU);
+    const explicit = !!traits && typeof traits === 'object' && Object.keys(traits).length > 0;
     this.t = traits || {};
     if (!this.t.speed) this.t = {
       speed: rand(...(this.isPred ? CFG.speed.pred : this.isScav ? CFG.speed.scav : this.isDec ? CFG.speed.dec : CFG.speed.prey)),
@@ -92,6 +93,14 @@ export class Cell {
       eff: rand(0.8, 1.2),
       hue: this.isPred ? rand(330, 350) : this.isScav ? rand(15, 35) : this.isDec ? rand(40, 65) : rand(150, 200),
       res: rand(CFG.disease.resMin, CFG.disease.resMax),   // issue #6: alla nascita res leggera
+      // tratti comportamentali: solo per nascite naturali (tratti espliciti/save
+      // senza campo -> default 1, nessun costo ne' RNG extra)
+      ...(explicit ? {} : {
+        tim: (!this.isPred && !this.isDec && !this.isScav) ? rand(...CFG.behavior.range) : 1,
+        herd: (!this.isPred && !this.isDec && !this.isScav) ? rand(...CFG.behavior.range) : 1,
+        agg: this.isPred ? rand(...CFG.behavior.range) : 1,
+        terr: this.isPred ? rand(...CFG.behavior.range) : 1,
+      }),
       ...traits,
     };
     // compat save (issue #6): i save v3 non avevano res → 0 (default field-level,
@@ -105,6 +114,12 @@ export class Cell {
     const ma = Number(this.t.maxAge);
     this.t.maxAge = Number.isFinite(ma) ? clamp(ma, ...CFG.clamp.maxAge)
       : rand(...CFG.age[this.isPred ? 'pred' : this.isScav ? 'scav' : this.isDec ? 'dec' : 'prey']);
+    // tratti comportamentali (compat save vecchi / tratti espliciti: assenti -> 1)
+    const bcl = CFG.behavior.clamp;
+    for (const k of ['tim', 'herd', 'agg', 'terr']) {
+      const v = Number(this.t[k]);
+      this.t[k] = Number.isFinite(v) ? clamp(v, bcl[0], bcl[1]) : 1;
+    }
     this.r = 1.4 * this.t.size;
     this.energy = this.isPred ? CFG.startEnergyPred : this.isScav ? CFG.startEnergyScav : this.isDec ? CFG.startEnergyDec : CFG.startEnergyPrey;
     this.dead = false;
@@ -113,6 +128,7 @@ export class Cell {
     this.handle = 0;                        // #9: secondi di elaborazione del pasto (handling time, transiente)
     this.age = 0;                           // #10: secondi vissuti (persistito; il child di divide() nasce fresh)
     this.thirst = 0;                        // #11: sete ∈ [0,1] (0 idratata, 1 letale; persistita, nasce idratata)
+    this.stam = 1;                          // stamina di fuga (0..1): lo sprint la consuma, da fermi recupera
     this.dropT = 0;                         // #28: accumulatore deiezioni (transiente, deterministica, non persistita)
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
@@ -147,24 +163,54 @@ export class Cell {
         this._tgt = pickPredTarget(this);
         if (this._tgt) {
           ax += this._tgt.x - this.x; az += this._tgt.z - this.z;
+          // aggressivita': leggero boost di inseguimento (sempre col target)
+          chaseBoost = 1 + (this.t.agg - 1) * CFG.behavior.aggChase;
           // issue #8: vantaggio dell'alta quota nell'inseguimento — prey più in
           // basso del predatore = boost di velocità proporzionale al dislivello
           // (cap). Il predatore attacca in discesa, non in salita.
           const dh = heightAt(this.x, this.z) - heightAt(this._tgt.x, this._tgt.z);
-          if (dh > 0) chaseBoost = 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
+          if (dh > 0) chaseBoost *= 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
         }
       }
       this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
+      // territorialita': repulsione morbida dai conspecifici vicini (spalma i
+      // predatori sul territorio invece di sovrapporsi; una query per predatore)
+      const terr = this.t.terr || 1;
+      if (terr > 0.01) {
+        const R = CFG.behavior.terrR;
+        let tx = 0, tz = 0;
+        gridPred.query(this.x, this.z, R, n => {
+          if (n === this || n.dead) return;
+          const dx = this.x - n.x, dz = this.z - n.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.01 && d < R) {
+            const w = (1 - d / R) / d;
+            tx += dx * w; tz += dz * w;
+          }
+        });
+        if (Math.hypot(tx, tz) > 0.01) { ax += tx * CFG.behavior.terrW * terr; az += tz * CFG.behavior.terrW * terr; }
+      }
     } else if (this.isDec || this.isScav) {
-      let best = Infinity;
+      let bestScore = Infinity, bestD = 0, tgt = null;
       gridCarc.query(this.x, this.z, S, k => {
         if (k.eaten) return;
         if (this.isScav && k.life >= CFG.scavFresh) return;   // i necrofagi inseguono solo carcasse fresche
         const d = Math.hypot(k.x - this.x, k.z - this.z);
-        if (d < best) { best = d; this._tgt = k; }
+        // selettivita': i necrofagi preferiscono la carcassa piu' fresca (life basso)
+        const score = this.isScav ? d + k.life * CFG.omnivore.scavSelect : d;
+        if (score < bestScore) { bestScore = score; bestD = d; tgt = k; }
       });
-      if (this._tgt && best < S) { ax = this._tgt.x - this.x; az = this._tgt.z - this.z; }
-      this._tgt = null;                        // NIT-11: idem per carcasse mangiate/distrutte
+      if (tgt && bestD < S) { ax = tgt.x - this.x; az = tgt.z - this.z; }
+      else if (this.isScav && this.energy < CFG.omnivore.scavFoodBelow) {
+        // onnivoro di ripiego: solo se affamato, senza carcasse fresche cerca cibo vegetale
+        let fb = null, fbd = Infinity;
+        gridFood.query(this.x, this.z, S, f => {
+          if (f.eaten) return;
+          const d = Math.hypot(f.x - this.x, f.z - this.z);
+          if (d < S && d < fbd) { fbd = d; fb = f; }
+        });
+        if (fb) { ax = fb.x - this.x; az = fb.z - this.z; }
+      }
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
     } else {
       // cibo: attraction normalizzata; predatori: fuga con panic
@@ -174,13 +220,15 @@ export class Cell {
         const d = Math.hypot(f.x - this.x, f.z - this.z);
         if (d < S && d > 0.01) { fx += (f.x - this.x) / d; fz += (f.z - this.z) / d; }
       });
-      const S2 = S + CFG.fleeSenseBonus;
+      // timidezza: le prede timide notano i predatori prima e scattano piu' forte
+      const tim = this.t.tim || 1;
+      const S2 = S + CFG.fleeSenseBonus * tim;
       gridPred.query(this.x, this.z, S2, p => {
         if (p.dead) return;                    // mai fuggire da un predatore gia' morto
         const d = Math.hypot(p.x - this.x, p.z - this.z);
         if (d < S2 && d > 0.01) {
           fx2 -= (p.x - this.x) / d * CFG.fleeWeight; fz2 -= (p.z - this.z) / d * CFG.fleeWeight;
-          panic = Math.max(panic, 1 + (1 - d / S2) * CFG.fleePanic);
+          panic = Math.max(panic, 1 + (1 - d / S2) * CFG.fleePanic * tim);
         }
       });
       // branco: coesione/allineamento/separazione sul vicinato locale. Stessa
@@ -202,7 +250,8 @@ export class Cell {
       });
       this.nbr = hn + 1;
       if (hn > 0) {
-        const mul = panic > 1 ? CFG.herd.scatter : 1;
+        // socialita': le prede con herd alto restano piu' coese (costo: crowding)
+        const mul = (panic > 1 ? CFG.herd.scatter : 1) * (this.t.herd || 1);
         const inv = 1 / hn;
         const cd = Math.hypot(cx, cz);
         if (cd > 0.01) { gx += (cx * inv / cd) * CFG.herd.wCoh * mul; gz += (cz * inv / cd) * CFG.herd.wCoh * mul; }
@@ -213,6 +262,17 @@ export class Cell {
       }
       ax = fx + fx2 * CFG.fleeBlend + gx; az = fz + fz2 * CFG.fleeBlend + gz;
       if (Math.hypot(ax, az) < 0.01) { ax = Math.cos(this.heading); az = Math.sin(this.heading); }
+      // stamina di fuga: scattare consuma energia e stanca; il panico effettivo
+      // decade con la stamina residua, cosi' l'inseguimento ha un esito nel tempo
+      const St = CFG.stamina;
+      if (panic > 1.001) {
+        const pn = clamp((panic - 1) / Math.max(1e-6, CFG.fleePanic * tim), 0, 1);
+        this.stam = Math.max(0, this.stam - St.drain * (0.5 + 0.5 * pn) * dt);
+        this.energy -= St.energyCost * (0.5 + 0.5 * pn) * dt;
+      } else if (this.stam < 1) {
+        this.stam = Math.min(1, this.stam + St.regen * dt);
+      }
+      if (this.stam < 1) panic = 1 + (panic - 1) * (St.minMul + (1 - St.minMul) * this.stam);
     }
     /* issue #8 — steering morbido sul relieve (non predatori). Preferenza
        valli: il gradiente di slopeAt (baseline valleyE) punta verso le
@@ -304,7 +364,11 @@ export class Cell {
     const resMul = this.inf > 0
       ? 1 + (CFG.disease.decayMul - 1) * (1 - this.t.res * CFG.disease.resSymptom)
       : 1;
-    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx(this.x, this.z).decay * resMul * (1 + this.t.res * CFG.disease.resCost) * crowd * dt;
+    // costo metabolico dei tratti comportamentali: timidezza per le prede,
+    // aggressivita' per i predatori (a 1 = nessun costo, compat tratti espliciti)
+    const behMul = this.isPred ? 1 + (this.t.agg - 1) * CFG.behavior.aggCost
+      : (this.isDec || this.isScav) ? 1 : 1 + (this.t.tim - 1) * CFG.behavior.timCost;
+    this.energy -= (this.isPred ? CFG.decayPred : this.isScav ? CFG.decayScav : this.isDec ? CFG.decayDec : CFG.decayPrey) * season.decayMul * wxFx(this.x, this.z).decay * resMul * (1 + this.t.res * CFG.disease.resCost) * behMul * crowd * dt;
     // Malattie (fase 4 — dinamica ambientale): contagio tra celle dello stesso tipo
     // entro il senso (le griglie separano già prey/pred: dec/scav non si infettano).
     // A fine infezione: guarigione se l'energia basta, altrimenti morte (carcassa
@@ -332,7 +396,10 @@ export class Cell {
       gridCarc.query(this.x, this.z, this.r + 1.0, k => {
         if (k.eaten || k.life >= CFG.scavFresh) return;
         const d = Math.hypot(k.x - this.x, k.z - this.z);
-        if (d < this.r + 1.0 && d < bd) { bd = d; best = k; }
+        if (d >= this.r + 1.0) return;
+        // stessa preferenza per la carcassa piu' fresca usata in move()
+        const score = d + k.life * CFG.omnivore.scavSelect;
+        if (score < bd) { bd = score; best = k; }
       });
       if (best) {
         best.eaten = true;
@@ -342,6 +409,22 @@ export class Cell {
         const i = carcasses.indexOf(best);
         if (i >= 0) carcasses.splice(i, 1);
         best.destroy();
+      } else if (this.energy < CFG.omnivore.scavFoodBelow) {
+        // onnivoro di ripiego: solo se affamato mangia cibo vegetale
+        // (resa inferiore: la carcassa resta la nicchia principale)
+        let fb = null, fbd = Infinity;
+        gridFood.query(this.x, this.z, this.r + 0.7, f => {
+          if (f.eaten) return;
+          const d = Math.hypot(f.x - this.x, f.z - this.z);
+          if (d < this.r + 0.7 && d < fbd) { fbd = d; fb = f; }
+        });
+        if (fb) {
+          fb.eaten = true;
+          this.energy += CFG.omnivore.scavFoodEnergy * this.t.eff;
+          const i = foodList.indexOf(fb);
+          if (i >= 0) foodList.splice(i, 1);
+          fb.destroy();
+        }
       }
     } else if (this.isDec) {
       // mangia la carcassa più vicina entro r+1 (query su griglia)
@@ -380,6 +463,7 @@ export class Cell {
       // cacca la preda più vicina entro r+rp — #9: bloccata durante l'elaborazione
       // del pasto precedente (handling time): la kill rate resta limitata anche a
       // prede fitte (risposta funzionale di Type II, stabilizzatore classico).
+      let killed = false;
       if (this.handle <= 0) {
         let best = null, bd = Infinity;
         gridPrey.query(this.x, this.z, this.r + MAX_PREY_R, p => {
@@ -392,7 +476,27 @@ export class Cell {
           this.energy += CFG.preyEnergy * this.t.eff;
           this.handle = CFG.predHandling;      // #9: pasto da elaborare prima di cacciare di nuovo
           ST.kills++;
+          killed = true;
           pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue, kind: 'hunt' });
+        }
+      }
+      // spazzino opportunista: un predatore affamato rosicchia una carcassa
+      // (resa ridotta: predScavFrac). Nuova via trofica che ammortizza la fame.
+      if (!killed && this.energy < CFG.lowEnergySpeed) {
+        let carc = null, bcd = Infinity;
+        gridCarc.query(this.x, this.z, this.r + 1.0, k => {
+          if (k.eaten) return;
+          const d = Math.hypot(k.x - this.x, k.z - this.z);
+          if (d < this.r + 1.0 && d < bcd) { bcd = d; carc = k; }
+        });
+        if (carc) {
+          carc.eaten = true;
+          this.energy += CFG.carcassEnergy * CFG.omnivore.predScavFrac * this.t.eff;
+          ST.mutations++;
+          pushFx('flash', { x: carc.x, z: carc.z, hue: 50 });
+          const i = carcasses.indexOf(carc);
+          if (i >= 0) carcasses.splice(i, 1);
+          carc.destroy();
         }
       }
     }
@@ -456,6 +560,8 @@ export class Cell {
     }
     this.energy /= 2;
     const mut = () => rand(-1, 1) * rand(0.05, 0.10);
+    const bcl = CFG.behavior.clamp;
+    const preyKind = !this.isPred && !this.isDec && !this.isScav;
     const child = new Cell(this.x + rand(-2, 2), this.z + rand(-2, 2), this.kind, {
       speed: clamp(this.t.speed * (1 + mut()), ...(this.isDec ? CFG.clamp.speed.dec : CFG.clamp.speed.other)),
       size: clamp(this.t.size * (1 + mut()), ...CFG.clamp.size),
@@ -463,6 +569,11 @@ export class Cell {
       eff: clamp(this.t.eff * (1 + mut()), ...CFG.clamp.eff),
       res: clamp(this.t.res * (1 + mut()), ...CFG.clamp.res),   // issue #6: eredità della resistenza
       maxAge: clamp(this.t.maxAge * (1 + mut()), ...CFG.clamp.maxAge),   // #10: eredità della longevità (il child nasce con age=0)
+      // tratti comportamentali ereditati con mutazione (solo specie pertinenti)
+      tim: preyKind ? clamp(this.t.tim * (1 + mut()), ...bcl) : 1,
+      herd: preyKind ? clamp(this.t.herd * (1 + mut()), ...bcl) : 1,
+      agg: this.isPred ? clamp(this.t.agg * (1 + mut()), ...bcl) : 1,
+      terr: this.isPred ? clamp(this.t.terr * (1 + mut()), ...bcl) : 1,
       hue: (this.t.hue + rand(-16, 16) + 360) % 360,
     });
     list.push(child);
@@ -481,7 +592,10 @@ export class Cell {
 
 let foodAcc = 0;
 export function spawnFoodIfNeeded(dt) {
-  foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * wxFx().food * dt;
+  // memoria climatica: dopo la pioggia il suolo fertile produce piu' cibo,
+  // dopo la siccita' meno (moltiplicatore limitato a [0.55, 1.45]).
+  const climMul = clamp(1 + (ST.rainMem || 0) * CFG.climate.foodRain - (ST.droughtMem || 0) * CFG.climate.foodDrought, 0.55, 1.45);
+  foodAcc += CFG.foodPerSec * SEASONS[ST.seasonIdx].foodMul * wxFx().food * climMul * dt;
   // MAJOR-1: a cap pieno l'accumulatore non può crescere all'infinito,
   // altrimenti al rilascio (prede mangiate) esplode un burst di cibo in un tick
   if (foodList.length >= CFG.maxFood) { foodAcc = Math.min(foodAcc, 1); return; }

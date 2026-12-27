@@ -65,6 +65,10 @@ export function pickPredTarget(pred) {
   const S = pred.t.sense;
   const T = CFG.terrain;
   const hP = heightAt(pred.x, pred.z);          // quota del predatore (una volta)
+  // aggressivita': i predatori aggressivi attaccano anche il centro del branco
+  // (costo dei vicini ridotto), i timidi restano sui margini
+  const agg = pred.t && Number.isFinite(pred.t.agg) ? pred.t.agg : 1;
+  const expose = CFG.herd.predExpose * Math.max(0.3, 1 - (agg - 1) * CFG.behavior.aggExpose);
   let best = Infinity, bestD = 0, tgt = null;
   gridPrey.query(pred.x, pred.z, S, p => {
     if (p.dead) return;
@@ -72,7 +76,7 @@ export function pickPredTarget(pred) {
     // vantaggio dell'alta quota: dislivello predatore−prey (solo se il prey è
     // più in basso), cap per non dominare la distanza a lunga gittata.
     const dh = clamp(hP - heightAt(p.x, p.z), 0, T.predElevCap);
-    const score = d + (p.nbr || 1) * CFG.herd.predExpose - dh * T.predElev;
+    const score = d + (p.nbr || 1) * expose - dh * T.predElev;
     if (score < best) { best = score; bestD = d; tgt = p; }
   });
   return bestD < S ? tgt : null;

@@ -2406,3 +2406,62 @@ tra subagenti su file disgiunti + integrazione main; nessun bump di
   (max 17-34u) e gli screenshot differiscono; smoke 159/159; browser-smoke
   16/16; build + build:single ok. Nessuna modifica al modello/CFG (balance
   invariato).
+
+## Ecologia e simulazione: stamina, comportamento, onnivoria, clima, cascate (2026-12-27)
+
+Implementata tutta la parte di ecologia/simulazione proposta (issue #31-#35,
+chiusura a verifica avvenuta). Nessun nuovo modulo: estensioni a CFG/model +
+effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
+(campi mancanti -> default).
+
+- **#32 Fuga con stamina** (`CFG.stamina`, `Cell.stam`): lo sprint delle prede
+  consuma stamina e energia (`drain` 0.16/s, `energyCost` 0.35/s), recupera da
+  ferme (`regen` 0.12/s); il panico effettivo decade con la stamina residua
+  (`minMul` 0.30). `fleePanic` 0.25 -> 0.45 per un burst iniziale piu' credibile
+  seguito dall'affaticamento. Stato `st` persistito/snapshot (default 1).
+- **#35 Tratti comportamentali ereditabili** (`CFG.behavior`): `tim` (timidezza)
+  e `herd` (branco) per le prede, `agg` (aggressivita') e `terr`
+  (territorialita') per i predatori; range alla nascita 0.70-1.30, mutazione
+  +-5-10% con clamp 0.40-1.60. Effetti: timidezza scala senso di fuga, panico e
+  costo metabolico; branco scala coesione/allineamento; aggressivita' da boost
+  d'inseguimento, costo metabolico e minor costo dei vicini nel branco (attacca
+  il centro); territorialita' respinge i conspecifici entro 110u. Tratti
+  espliciti/save vecchi senza campo -> 1 (nessun RNG/costo extra). Pannello
+  cellula, `ST.avg` e dashboard evolutiva (4 nuove tab) aggiornati.
+- **#33 Catena alimentare piu' ricca** (`CFG.omnivore`): necrofagi onnivori
+  (carcasse fresche preferite per freschezza con score distanza + life*1.5;
+  cibo vegetale di ripiego SOLO sotto 55 energia, resa 24), predatori affamati
+  (energia < 60) rosicchiano una carcassa con resa 35% (spazzini opportunisti).
+  Test: cap 80 riportato sotto controllo (prima 72-77 con ripiego libero, ora
+  2-3 come baseline).
+- **#31 Meteo con conseguenze durature** (`ST.rainMem`/`ST.droughtMem`, persistiti
+  in save/server/snapshot): pioggia/temporale accumulano umidita', siccita'/
+  ondata accumulano aridita' (reset reciproco + decadimento ~0.007/s, ~1-2
+  giorni simulati). `veg.js` modula rigenerazione, crescita extra fino a
+  fertCap (pioggia) e disseccamento (siccita'); `spawnFoodIfNeeded` modula lo
+  spawn cibo (clamp 0.55-1.45); `scene-terrain.js` mantiene bagnato/pozze con
+  `rainMem` e asciuga piu' in fretta con `droughtMem`; `scene-water.js` aggiunge
+  `uIce` (inverno: ghiaccio/placca sui fiumi, corrente rallentata, scioglimento
+  in transizione di stagione). Pannello zona mostra lo stato del suolo.
+- **#34 Eventi a catena** (`CFG.chain`, `chronCascade`): voci di cronaca non
+  major con isteresi/una volta per evento: fuoco spento con >=6 carcasse
+  ("cascata ecologica" necrofagi), epidemia risolta con resistenza media in
+  aumento (confronto prima/dopo), pioggia oltre soglia 0.45 (risveglio
+  vegetazione), siccita' oltre 0.45 (suolo arido). Watcher effimeri resettati da
+  `resetSim`.
+- **Test**: nuova sezione `tests/smoke/04n-ecology.mjs` (10 test: tratti,
+  ereditarieta'/clamp, stamina, timidezza/aggressivita'/territorialita',
+  onnivoria e freschezza carcasse, predatori spazzini, clima+vegetazione, spawn
+  cibo, round-trip save/compat, cascate). Smoke **169/169**.
+- **Verifiche browser**: `temp/check-ecology.mjs` 7/7 (uIce inverno, pannello
+  cellula con stamina/tratti, tab dashboard, pannello zona suolo, zero errori
+  desktop/mobile); browser-smoke 16/16; check-new 25/25; check-mobile-server
+  11/11 (dopo rerun; marker sotto HUD flaky nel check temp). `build` e
+  `build:single` ok (single ~410 kB).
+- **Balance gate (840s) 6/6 seed verdi** (default 1/7/42: prede min/max
+  394/2000, 377/2000, 322/2000; predatori min 16/15/12; necrofagi min 2/2/2;
+  robustezza 5/99/256: prede min/max 378/2000, 471/2000, 365/2000; predatori
+  min 16/15/16; necrofagi min 2/3/2; prede<10: 0 ovunque, predatori mai al cap).
+  Traccia `temp/probe-eco.mjs` (seed 1, 300s): tratti comportamentali stabili
+  attorno a 1 (tim 0.98-1.04, herd 0.94-1.01, agg 0.95-1.01, terr 0.92-1.08),
+  rainMem/droughtMem fino a 0.51/0.49, 3 cascate in cronaca, scav 3 a regime.
