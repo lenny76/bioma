@@ -11,6 +11,12 @@ const VERT = [
   ' gl_Position = projectionMatrix * viewMatrix * wp; }',
 ].join('\n');
 
+const RIVER_VERT = [
+  'attribute float aRapids; varying vec3 vWorldPos; varying vec2 vUv; varying float vRapids;',
+  'void main(){ vUv = uv; vRapids = aRapids; vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz;',
+  ' gl_Position = projectionMatrix * viewMatrix * wp; }',
+].join('\n');
+
 /* Corpo comune (colore, Fresnel, sole, nebbia) condiviso da mare e fiumi. */
 const WATER_COMMON = [
   'uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uZenith; uniform vec3 uHorizon;',
@@ -96,8 +102,10 @@ const OCEAN_FRAG = [
 const RIVER_FRAG = [
   WATER_COMMON,
   'uniform vec3 uRiverDeep; uniform vec3 uRiverShallow; uniform float uIce;',
+  'varying float vRapids;',
   'void main(){',
   '  float t = uTime * (1.0 - uIce * 0.85);',   // ghiaccio: corrente rallentata/quasi ferma
+  '  float rap = smoothstep(0.20, 0.90, vRapids);',
   // flusso lungo la polilinea (vUv.y = lunghezza * 0.12) + increspature lente
   '  float f1 = sin(vUv.y * 3.4 - t * 1.9 + sin(vUv.x * 9.42 + vUv.y * 0.6) * 1.3);',
   '  float f2 = sin(vUv.y * 7.0 - t * 3.0 + sin(vUv.x * 18.85) * 1.1);',
@@ -116,8 +124,13 @@ const RIVER_FRAG = [
   // corrente: sottili streak chiare al centro + velo di schiuma solo a riva
   '  float streak = smoothstep(0.92, 1.0, sin(vUv.y * 5.0 - t * 2.6 + sin(vUv.x * 9.42) * 1.5 + edge) * 0.5 + 0.5) * edgeW * 0.10;',
   '  float foamEdge = smoothstep(0.88, 0.99, edge) * (0.45 + 0.35 * f1) * 0.36;',
-  '  float foam = clamp(streak + foamEdge, 0.0, 1.0);',
-  '  col = mix(col, vec3(0.78, 0.9, 0.94) * (0.5 + 0.5 * (1.0 - uNight * 0.7)), foam * 0.34);',
+  // rapide: dove il fiume scende, schiuma piu' fitta e corrente piu' vorticosa
+  '  float rf1 = sin(vUv.y * 8.5 - t * 5.2 + sin(vUv.x * 14.0) * 2.0);',
+  '  float rf2 = sin(vUv.y * 15.0 - t * 7.0 + vUv.x * 9.0);',
+  '  float rapidFoam = rap * (0.35 + 0.45 * smoothstep(-0.2, 0.7, rf1 * 0.6 + rf2 * 0.4));',
+  '  float foam = clamp(streak + foamEdge + rapidFoam, 0.0, 1.0);',
+  '  vec3 foamC = mix(vec3(0.72, 0.88, 0.94) * (0.5 + 0.5 * (1.0 - uNight * 0.7)), vec3(0.95, 0.99, 1.0), rap) * (1.0 - uNight * 0.35);',
+  '  col = mix(col, foamC, clamp(foam * (0.34 + rap * 0.32), 0.0, 0.85));',
   // inverno: ghiaccio lungo le rive e placche sul pelo dell'acqua (uIce 0..1)
   '  float icePatch = sin(vUv.y * 2.6 + 1.7) * sin(vUv.x * 9.42 - vUv.y * 0.9) * 0.5 + 0.5;',
   '  float iceK = clamp(uIce * (0.42 + 0.48 * smoothstep(0.55, 0.95, edge) + 0.38 * icePatch), 0.0, 0.92);',
@@ -172,7 +185,7 @@ export function createWater({ scene, heightTexture, terrainSize }) {
   };
   const riverMat = new THREE.ShaderMaterial({
     uniforms: uRiver,
-    vertexShader: VERT,
+    vertexShader: RIVER_VERT,
     fragmentShader: RIVER_FRAG,
     transparent: true,
     depthWrite: false,

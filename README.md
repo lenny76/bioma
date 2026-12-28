@@ -64,7 +64,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 172 tests
+node tests/smoke.test.mjs   # headless model, 173 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -190,6 +190,14 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
 - **Broadleaves & mushrooms**: round-crowned broadleaf trees with autumn
   copper/orange tints alongside pines, plus mushrooms at the foot of trees
   (instanced, seed-driven).
+- **Landmarks**: animated white-water waterfalls on steep river stretches with
+  mist particles, natural rock arches and caves on hills, and pebbles along river
+  banks (seed-driven, Reset/server/single-file compatible).
+- **Pond life**: fish swimming in ponds (hidden when dry/frozen), frogs hopping
+  at pond edges (hidden in winter/drought), and birds that periodically land on
+  tree crowns before taking off again.
+- **Rivers improved**: variable width from source to mouth, rapids foam driven
+  by local slope in the river shader, pebbles on the banks and winter ice.
 - **Advanced weather visuals**: jagged lightning bolts with sky/light bloom flash
   during storms, shader-driven winter snow, procedural rain streaks
 - **Mobile touch controls**: virtual joystick (view-relative movement, stops orbit

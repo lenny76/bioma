@@ -190,6 +190,9 @@ export const rivers = [];
    del seed come i fiumi (nessun RNG di simulazione). Usati dalla vista
    (scene-ponds.js) e dall'ecologia (bere in prossimita', entities.js). */
 export const ponds = [];
+/* Cascate (issue #43): tratti ripidi dei fiumi dove l'acqua cade; derivati dalle
+   polilinee fluviali, funzione pura del seed. Usati da scene-landmarks.js. */
+export const waterfalls = [];
 const RIVER_SRC_K = 200;                 // campioni per sorgente (best-of-K)
 const RIVER_SRC_MIN_H = 5.0;             // quota minima sorgente (colline/montagne)
 const RIVER_SRC_MIN_SEP = WORLD * 0.22;  // distanza minima tra sorgenti (spread)
@@ -467,6 +470,34 @@ function genPonds(rnd) {
   }
 }
 
+/* (ri)genera le cascate: tratti di fiume con dislivello ripido (finestra di 4
+   punti ~9u). Prima passata severa, fallback piu' permissivo se il seed non
+   ne trova. Al massimo 6, distanziate >= 100u. */
+function genWaterfalls() {
+  waterfalls.length = 0;
+  const scan = (minDh, minSlope, minDist) => {
+    for (const pts of rivers) {
+      for (let i = 2; i < pts.length - 4; i++) {
+        const a = pts[i], b = pts[i + 4];
+        const dh = heightAt(a.x, a.z) - heightAt(b.x, b.z);
+        const dist = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        if (dh < minDh || dh / dist < minSlope) continue;
+        if (waterfalls.some(w => Math.hypot(w.x - a.x, w.z - a.z) < minDist)) continue;
+        const dx = (b.x - a.x) / dist, dz = (b.z - a.z) / dist;
+        const slice = pts.slice(Math.max(0, i - 2), Math.min(pts.length, i + 8));
+        waterfalls.push({
+          x: +a.x.toFixed(2), z: +a.z.toFixed(2), dx: +dx.toFixed(3), dz: +dz.toFixed(3),
+          drop: +dh.toFixed(2),
+          pts: slice.map(p => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })),
+        });
+        if (waterfalls.length >= 6) return true;
+      }
+    }
+    return false;
+  };
+  if (!scan(0.9, 0.13, 100)) scan(0.5, 0.08, 90);
+}
+
 /* nearPond: true se il punto e' dentro lo stagno (o entro pad dal bordo). */
 export function nearPond(x, z, pad = 0) {
   for (const p of ponds) {
@@ -501,6 +532,7 @@ export function initTerrain(seed) {
   genRivers(localRng((s ^ 0x9e3779b9) | 0));
   buildPrecomputed();
   genPonds(localRng((s ^ 0x70ad5) | 0));
+  genWaterfalls();
   for (const fn of _terrainListeners) {
     try { fn(s); } catch (err) { console.error('[terrain] listener fallito:', err); }
   }

@@ -2544,3 +2544,30 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   min 384/336/323, pred min 24/26/17, scav min 3; pred a cap 2/14, 1/14, 0/14
   solo info), robustezza 5/99/256 (prede min 348/359/324, pred min 17/16/17,
   scav min 3/3/2, pred a cap 0/14, 0/14, 1/14 info); prede<10: 0 ovunque.
+
+## Cascate, archi/grotte, pesci/rane/uccelli posati e fiumi migliorati (issue #42-#44, 2026-12-28)
+
+- **#43 Cascate e landmark** (`terrain.js` + nuovo `scene-landmarks.js`):
+  `waterfalls` derivati dalle polilinee fluviali (4-6 per seed, tratti con
+  dislivello ripido); nastri bianchi animati drappeggiati sulle rapide con
+  nebbiolina a particelle; 2 archi rocciosi (toro low-poly perturbato con piedi
+  appoggiati al punto piu' basso del terreno e massi) e 2 grotte (mucchio
+  roccioso + ingresso buio ad arco orientato in discesa). Ricostruiti su
+  Reset/cambio seed, ombre, zero asset.
+- **#42 Pesci, rane, uccelli posati**: in `scene-ponds.js` 6 pesci per stagno
+  (orbite subacquee, nascosti con siccita' o ghiaccio) e 3 rane sul bordo che
+  saltellano (nascoste d'inverno/secco); in `scene-fauna.js` gli uccelli hanno
+  un ciclo di atterraggio su chiome di pini/latifoglie vicine allo stormo con
+  blend morbido e ali ripiegate, poi ripartono (`birdsMesh.userData.perched`).
+- **#44 Fiumi migliorati** (`scene.js`, `scene-water.js`, `scene-landmarks.js`):
+  larghezza variabile sorgente->foce (2.15-4.1u di semi-larghezza + sinusoide
+  organica), attributo `aRapids` per punto (pendenza locale) e schiuma/rapide
+  nello shader `RIVER_FRAG`, 280 ciottoli instanziati lungo le sponde (con
+  colori e scale varie); ghiaccio invernale mantenuto.
+- **Verifiche**: smoke **173/173** (nuovo test cascate deterministiche);
+  `temp/check-world.mjs` **17/17** (cascate+nebbiolina+archi+grotte, pesci/rane
+  primavera/siccita'/inverno, almeno un uccello posato su 45 frame, fiumi con
+  `aRapids` e >=40 sassi, tutti i check precedenti); screenshot
+  `temp/shots/waterfall.png`, `rock-arch.png`, `pond-world.png`; browser-smoke
+  16/16; build + build:single ok (single ~421 kB). Nessuna modifica al modello
+  ecologico/RNG (balance gate 6/6 della release precedente resta valido).

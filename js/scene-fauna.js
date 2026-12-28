@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { localRng, TAU, WORLD, WATER_Y, clamp } from './config.js';
 import { terrainSeed } from './terrain.js';
 import { ST } from './state.js';
+import { planVegetation } from './veg.js';
 
 const BIRDS = 27;
 const BUTTERFLIES = 36;
@@ -118,8 +119,30 @@ export function createFauna({ scene, groundH }) {
       const c = randomLand(rnd, 0.36);
       flocks.push({ x: c.x, z: c.z, h: c.h });
     }
+    // posatoi sulle chiome degli alberi (pini e latifoglie) per l'atterraggio
+    const plan = planVegetation();
+    const perches = [];
+    for (const t of plan.trees) {
+      const gh = groundH(t.x, t.z);
+      perches.push({ x: t.x, z: t.z, y: gh + 16.1 * t.s * 0.95, fx: 0, fz: 0 });
+    }
+    for (const b of plan.broadleaves) {
+      const gh = groundH(b.x, b.z);
+      perches.push({ x: b.x, z: b.z, y: gh + 8.4 * b.s * 0.95, fx: 0, fz: 0 });
+    }
     for (let i = 0; i < BIRDS; i++) {
       const f = flocks[i % flocks.length];
+      // posatoio vicino al proprio stormo (volo breve per atterrare)
+      let near = null, nearN = 0;
+      for (const pc of perches) {
+        if (Math.hypot(pc.x - f.x, pc.z - f.z) < 300) {
+          nearN++;
+          if (rnd() < 1 / nearN) near = pc;
+        }
+      }
+      if (!near && perches.length) near = perches[(rnd() * perches.length) | 0];
+      const cycle = 17 + rnd() * 15;
+      const pStart = 0.52 + rnd() * 0.12;
       birds.push({
         fx: f.x, fz: f.z, fh: f.h,
         r: 28 + rnd() * 75,
@@ -129,6 +152,8 @@ export function createFauna({ scene, groundH }) {
         flap: 5.5 + rnd() * 3.5,
         bob: 1.2 + rnd() * 2.2,
         scale: 0.72 + rnd() * 0.55,
+        px: near ? near.x : f.x, pz: near ? near.z : f.z, py: near ? near.y : f.h + 30,
+        pyaw: rnd() * TAU, cycle, cyclePhase: rnd(), pStart, pDur: 0.20 + rnd() * 0.09,
       });
       const shade = 0.18 + rnd() * 0.25;
       birdsMesh.setColorAt(i, color.setRGB(shade, shade + 0.015, shade + 0.03));
@@ -181,22 +206,44 @@ export function createFauna({ scene, groundH }) {
     const nB = Math.floor(birds.length * seasonK * dayK * (1 - sp * 0.65));
     birdsMesh.count = nB;
     birdsMesh.visible = nB > 0;
+    let perched = 0;
     for (let i = 0; i < nB; i++) {
       const b = birds[i];
       const ang = b.phase + time * b.speed;
-      const x = b.fx + Math.cos(ang) * b.r;
-      const z = b.fz + Math.sin(ang) * b.r;
-      let y = b.fh + b.alt + Math.sin(time * 0.8 + b.phase * 2.1) * b.bob;
-      const gh = groundH(x, z);
-      if (y < gh + 10) y = gh + 10;
+      const ox = b.fx + Math.cos(ang) * b.r;
+      const oz = b.fz + Math.sin(ang) * b.r;
+      let oy = b.fh + b.alt + Math.sin(time * 0.8 + b.phase * 2.1) * b.bob;
+      const gh = groundH(ox, oz);
+      if (oy < gh + 10) oy = gh + 10;
       const dir = b.speed >= 0 ? -ang : -ang + Math.PI;
-      const flap = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(time * b.flap + b.phase * 3.0));
+      let x = ox, y = oy, z = oz;
+      let yaw = -dir;
+      let flap = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(time * b.flap + b.phase * 3.0));
+      // ciclo di atterraggio: ogni tanto si posa sulla chioma e poi riparte
+      const cyc = (((time / b.cycle) + b.cyclePhase) % 1 + 1) % 1;
+      const pEnd = b.pStart + b.pDur;
+      let blend = 0;
+      if (cyc > b.pStart && cyc < pEnd) blend = 1;
+      else if (cyc > b.pStart - 0.045 && cyc <= b.pStart) blend = (cyc - (b.pStart - 0.045)) / 0.045;
+      else if (cyc >= pEnd && cyc < pEnd + 0.045) blend = 1 - (cyc - pEnd) / 0.045;
+      if (blend > 0) {
+        const e = blend * blend * (3 - 2 * blend);
+        const py = b.py + Math.sin(time * 1.7 + b.phase) * 0.10;
+        x = ox + (b.px - ox) * e;
+        y = oy + (py - oy) * e;
+        z = oz + (b.pz - oz) * e;
+        let dyaw = ((b.pyaw - yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
+        yaw += dyaw * e;
+        flap += (0.26 - flap) * e;
+        if (blend >= 1) perched++;
+      }
       dummy.position.set(x, y, z);
-      dummy.rotation.set(Math.sin(time * 0.5 + b.phase) * 0.12, -dir, Math.sin(time * 0.7 + b.phase) * 0.16);
+      dummy.rotation.set(Math.sin(time * 0.5 + b.phase) * 0.12 * (1 - blend), yaw, Math.sin(time * 0.7 + b.phase) * 0.16 * (1 - blend));
       dummy.scale.set(b.scale * flap, b.scale, b.scale);
       dummy.updateMatrix();
       birdsMesh.setMatrixAt(i, dummy.matrix);
     }
+    birdsMesh.userData.perched = perched;
     if (nB > 0) birdsMesh.instanceMatrix.needsUpdate = true;
 
     // farfalle: primavera/estate, solo di giorno e senza tempesta

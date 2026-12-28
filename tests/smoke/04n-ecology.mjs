@@ -314,6 +314,18 @@ ok('stagni: generati dal seed, piatti, deterministici; le celle bevono dallo sta
   c.destroy(); clearWorld();
 });
 
+ok('cascate: generate dal seed sui tratti ripidi, deterministiche', () => {
+  cfg.setSeed(42); terrain.initTerrain(42);
+  const a = JSON.stringify(terrain.waterfalls.map(w => [w.x, w.z, w.drop]));
+  assert.ok(terrain.waterfalls.length >= 1 && terrain.waterfalls.length <= 6, 'numero cascate: ' + terrain.waterfalls.length);
+  for (const w of terrain.waterfalls) {
+    assert.ok(w.drop > 0.4, 'dislivello cascata: ' + w.drop);
+    assert.ok(w.pts && w.pts.length >= 3, 'tratto cascata');
+  }
+  cfg.setSeed(42); terrain.initTerrain(42);
+  assert.strictEqual(JSON.stringify(terrain.waterfalls.map(w => [w.x, w.z, w.drop])), a, 'cascate deterministiche');
+});
+
 ok('latifoglie e funghi: presenti nel piano vegetazione e deterministici', () => {
   cfg.setSeed(777); terrain.initTerrain(777);
   const plan = veg.planVegetation();

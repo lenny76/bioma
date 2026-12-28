@@ -7,7 +7,7 @@ serves `main` (pushing deploys the live site).
 ## Commands
 
 - Smoke test (headless model): `node tests/smoke.test.mjs`
-  (currently 172 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
+  (currently 173 tests; keep it green). Sections live in `tests/smoke/NN-*.mjs`.
 - Browser-only checks (temp/, gitignored): `temp/check-new.mjs` covers quality
   presets/auto-FPS, photo mode, PWA/SW offline, localized weather, markers/compass,
   chronicle/minimap and life-cycle FX; `temp/check-mobile-server.mjs` covers mobile
@@ -39,7 +39,7 @@ serves `main` (pushing deploys the live site).
   `scenarios.js`, `inspect.js`, `evolve.js`, `chronicle.js` are headless (zero three.js imports/
   zero DOM) and run under Node too. `dom.js`, `views.js`, `scene.js` (+ `scene-sky.js`,
   `scene-terrain.js`, `scene-water.js`, `scene-veg.js`, `scene-visuals.js`,
-  `scene-ponds.js`, `scene-fauna.js`), `ui.js`
+  `scene-ponds.js`, `scene-fauna.js`, `scene-landmarks.js`), `ui.js`
   (+ `ui-*.js`, `ui-panel-sync.js`), `main.js`, `touch.js`, `audio.js`, `net.js`, `taa.js`, `fx.js`,
   `sfida.js` (+ `sfida-*.js`), `gridinspect.js`, `quality.js`, `pwa.js`, `boot.js`, `photo.js`
   are browser-only - smoke doesn't cover them;

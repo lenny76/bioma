@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TaaPass } from './taa.js';
 import { WORLD, WATER_Y, DAY_LEN, SEASONS, CFG, clamp, TAU } from './config.js';
+import { heightAt } from './terrain.js';
 import { $ } from './dom.js';
 import { ST } from './state.js';
 import { baseHeight, rivers, onTerrainChanged } from './terrain.js';
@@ -17,6 +18,7 @@ import { createVegetation } from './scene-veg.js';
 import { createWeatherVisuals } from './scene-visuals.js';
 import { createPonds } from './scene-ponds.js';
 import { createFauna } from './scene-fauna.js';
+import { createLandmarks } from './scene-landmarks.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -109,20 +111,26 @@ export const water = waterView.mesh;
 scene.add(water);      // createWater lo aggiunge gia': esplicito per chiarezza picking
 
 export let ribbonMeshes = [];   // (ri)assegnato da rebuildRivers: export let = binding live per ui.js
-/* (ri)genera i nastri dei fiumi con UV per lo scorrimento dello shader */
+/* (ri)genera i nastri dei fiumi con UV per lo scorrimento e aRapids per la
+   schiuma sulle pendenze; larghezza variabile dalla sorgente alla foce. */
 function rebuildRivers() {
   for (const m of ribbonMeshes) { scene.remove(m); m.geometry.dispose(); }
   ribbonMeshes = [];
   for (const pts of rivers) {
-    const verts = [], uvs = [], idx = [];
+    const verts = [], uvs = [], rapids = [], idx = [];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
     let len = 0;
-    const hw = 2.7;
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (i > 0) len += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
       const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)];
       let dx = q.x - o.x, dz = q.z - o.z;
       const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      // larghezza naturale: stretta in quota, ampia verso la foce, con leggera
+      // variazione organica lungo il corso
+      const t = total > 0 ? len / total : 0;
+      const hw = 2.15 + 1.95 * t + 0.35 * Math.sin(len * 0.045 + i * 0.37);
       // il nastro resta sopra la MESH del terreno (griglia coarse): quota =
       // massimo della mesh su piu' punti della sezione trasversale + margine
       const lx = p.x - dz * hw, lz = p.z + dx * hw, rx = p.x + dz * hw, rz = p.z - dx * hw;
@@ -140,7 +148,12 @@ function rebuildRivers() {
           terrainView.meshHeightAt(mx + dz * hw, mz - dx * hw));
       }
       const y = Math.max(baseHeight(p.x, p.z) - 0.9, mh + 0.30);
+      // pendenza locale lungo il corso: alimenta rapide/schiuma nello shader
+      const segLen = Math.hypot(nxt.x - p.x, nxt.z - p.z) || 1;
+      const segDrop = heightAt(p.x, p.z) - heightAt(nxt.x, nxt.z);
+      const rap = clamp((segDrop / segLen - 0.09) / 0.32, 0, 1);
       verts.push(lx, y, lz, rx, y, rz);
+      rapids.push(rap, rap);
       const v = len * 0.12;
       uvs.push(0, v, 1, v);
       if (i < pts.length - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -148,6 +161,7 @@ function rebuildRivers() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setAttribute('aRapids', new THREE.Float32BufferAttribute(rapids, 1));
     g.setIndex(idx);
     g.computeVertexNormals();
     const ribbon = new THREE.Mesh(g, waterView.riverMat);
@@ -176,6 +190,8 @@ const pondView = createPonds({ scene, groundH: meshHeightAt });
 /* fauna visiva (issue #41): uccelli, farfalle, lucciole */
 const fauna = createFauna({ scene, groundH: meshHeightAt });
 export const updateFauna = fauna.update;
+/* cascate + archi/grotte + sassi di fiume (issue #43/#44) */
+const landmarkView = createLandmarks({ scene, groundH: meshHeightAt });
 
 /* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidita',
    fiumi, vegetazione, colorazione stagionale) sul terreno
@@ -187,6 +203,7 @@ export function rebuildWorld() {
   buildVegetation();
   pondView.rebuild();
   fauna.rebuild();
+  landmarkView.rebuild();
   terrainView.refresh(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
 }
 onTerrainChanged(rebuildWorld);
@@ -331,6 +348,7 @@ export function applyDayNight() {
   _waterEnv.ice = ST.seasonIdx === 3 ? (ST.seasonBlend < 1 ? 1 - ST.seasonBlend : 1) : 0;
   waterView.update(0, _waterEnv);
   pondView.update(ST.simT, night, _waterEnv.ice);
+  landmarkView.update(ST.simT, night, _waterEnv.ice);
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD
 
