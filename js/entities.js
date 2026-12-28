@@ -130,6 +130,8 @@ export class Cell {
     this.thirst = 0;                        // #11: sete ∈ [0,1] (0 idratata, 1 letale; persistita, nasce idratata)
     this.stam = 1;                          // stamina di fuga (0..1): lo sprint la consuma, da fermi recupera
     this.dropT = 0;                         // #28: accumulatore deiezioni (transiente, deterministica, non persistita)
+    this.lock = null;                       // predatore: bersaglio agganciato (inseguimento persistente, transiente)
+    this.lockT = 0;                         // secondi residui di aggancio oltre il senso
     this.nbr = 1;                           // vizini locali (inclusa sé): move() lo
                                             // ricalcola col query del branco/crowding;
                                             // 1 finché la prima mossa non è avvenuta
@@ -155,24 +157,46 @@ export class Cell {
         // #9: pasto in elaborazione (handling time) — non insegue: pianerebbe
         // sulla preda ri-puntandoci a ogni tick. Vagola vicino al punto di
         // caccia (direzione corrente + rumore), come le prede senza stimoli.
+        this.lock = null; this.lockT = 0;
         const h = this.heading + rand(-0.6, 0.6);
         ax = Math.cos(h); az = Math.sin(h);
       } else {
-        // branchio: non la preda più vicina ma quella con score minimo (distanza
-        // + vizini × predExpose): i margini del branco, non il centro
-        this._tgt = pickPredTarget(this);
-        if (this._tgt) {
-          ax += this._tgt.x - this.x; az += this._tgt.z - this.z;
+        // inseguimento persistente: se il bersaglio agganciato è ancora valido
+        // e vicino (entro sense × lockRange) continua a seguirlo anche se esce
+        // dal senso; dentro il senso il timer si rinfresca, fuori conta alla rovescia.
+        const H = CFG.hunt;
+        let tgt = null;
+        if (this.lock) {
+          if (this.lock.dead) { this.lock = null; this.lockT = 0; }
+          else {
+            const d = Math.hypot(this.lock.x - this.x, this.lock.z - this.z);
+            if (d <= S * H.lockRange) {
+              tgt = this.lock;
+              if (d <= S) this.lockT = H.lockTime;
+            } else { this.lock = null; this.lockT = 0; }
+          }
+        }
+        if (!tgt) {
+          // branchio: non la preda più vicina ma quella con score minimo (distanza
+          // + vizini × predExpose): i margini del branco, non il centro
+          tgt = pickPredTarget(this);
+          if (tgt) { this.lock = tgt; this.lockT = H.lockTime; }
+        }
+        if (this.lock && this.lockT > 0) this.lockT -= dt;
+        if (tgt) {
+          ax += tgt.x - this.x; az += tgt.z - this.z;
           // aggressivita': leggero boost di inseguimento (sempre col target)
           chaseBoost = 1 + (this.t.agg - 1) * CFG.behavior.aggChase;
           // issue #8: vantaggio dell'alta quota nell'inseguimento — prey più in
           // basso del predatore = boost di velocità proporzionale al dislivello
           // (cap). Il predatore attacca in discesa, non in salita.
-          const dh = heightAt(this.x, this.z) - heightAt(this._tgt.x, this._tgt.z);
+          const dh = heightAt(this.x, this.z) - heightAt(tgt.x, tgt.z);
           if (dh > 0) chaseBoost *= 1 + Math.min(CFG.terrain.predChaseK * dh, CFG.terrain.predChaseCap);
+          // affondo finale: quando e' addosso alla preda allunga il passo
+          const dT = Math.hypot(tgt.x - this.x, tgt.z - this.z);
+          if (dT < H.lungeR) chaseBoost *= 1 + H.lungeBoost * (1 - dT / H.lungeR);
         }
       }
-      this._tgt = null;                        // NIT-11: non tenere viva una cellula distrutta
       // territorialita': repulsione morbida dai conspecifici vicini (spalma i
       // predatori sul territorio invece di sovrapporsi; una query per predatore)
       const terr = this.t.terr || 1;
@@ -475,6 +499,7 @@ export class Cell {
           best.dead = true;
           this.energy += CFG.preyEnergy * this.t.eff;
           this.handle = CFG.predHandling;      // #9: pasto da elaborare prima di cacciare di nuovo
+          this.lock = null; this.lockT = 0;    // preda catturata: aggancio chiuso
           ST.kills++;
           killed = true;
           pushFx('flash', { x: best.x, z: best.z, hue: best.t.hue, kind: 'hunt' });

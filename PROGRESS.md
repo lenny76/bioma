@@ -2465,3 +2465,28 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   Traccia `temp/probe-eco.mjs` (seed 1, 300s): tratti comportamentali stabili
   attorno a 1 (tim 0.98-1.04, herd 0.94-1.01, agg 0.95-1.01, terr 0.92-1.08),
   rainMem/droughtMem fino a 0.51/0.49, 3 cascate in cronaca, scav 3 a regime.
+
+## Predatori piu' efficaci: inseguimento persistente, affondo, handling 6s (2026-12-28)
+
+- **Feedback**: "i predatori ancora poco efficaci". Misure: in prova controllata
+  dentro il senso di percezione la cattura era gia' alta (~94%) ma in sim i
+  predatori restavano in deficit energetico (~3 kill/pred/min × 50 = 2.5
+  energia/s contro decay 2.6/s) e inchiodati alla valvola d'immigrazione
+  (~20 individui, 59-70 kill/min); gli inseguimenti che uscivano dal senso
+  venivano abbandonati subito (catture 30.8% a distanza 45-85u).
+- **Fix**:
+  - `CFG.hunt` (`js/entities.js`): lock-on del bersaglio (memoria 3s, portata
+    `sense*1.6`, timer rinfrescato dentro il senso); affondo finale di velocita'
+    (+15% entro 26u dalla preda); aggancio chiuso alla cattura o durante
+    l'elaborazione del pasto.
+  - `CFG.predHandling` 8 -> 6s: con la fuga a stamina 8s di pasto rendevano il
+    bilancio energetico negativo; a 6s i predatori crescono e cacciano di piu'.
+- **Misure (300s)**: seed 1 kill/min 59.6 -> 103.4, predatori 20.2 -> 24.8,
+  energia media 99.4 -> 134.0; seed 7 kill/min 78.0 -> 100.4, predatori
+  23.6 -> 27.6, energia 112.7 -> 122.3; seed 42 90.2 kill/min, pred 20.2,
+  energia 126.4; prede minime 336-411, nessuna estinzione.
+- **Verifiche**: smoke **170/170** (nuovo test lock-on in 04n); balance gate
+  840s **6/6 seed verdi** - default 1/7/42 (prede min 384/336/323, pred min
+  21/16/16, scav min 3/3/3), robustezza 5/99/256 (prede min 348/344/298, pred
+  min 20/16/19, scav min 2/3/3); prede<10: 0 ovunque, predatori mai al cap.
+  Browser-smoke 16/16; build + build:single ok (single ~410 kB).

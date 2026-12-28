@@ -291,6 +291,29 @@ ok('clima + stamina + comportamento: round-trip di persistenza (compat campi man
   clearWorld(); seed();
 });
 
+ok('inseguimento: lock-on persistente oltre il senso e rilascio fuori portata', () => {
+  clearWorld(); ST.storm = null; ST.rainMem = 0; ST.droughtMem = 0; ST.seasonIdx = 0;
+  const base = { speed: 10, size: 2, eff: 1, hue: 160, res: 0, maxAge: 999, tim: 1, herd: 1, agg: 1, terr: 1 };
+  const pred = new Cell(0, 0, 'pred', { ...base, speed: 38, sense: 50, hue: 330 });
+  const prey = new Cell(40, 0, 'prey', { ...base, sense: 20 });
+  predCells.push(pred); preyCells.push(prey);
+  gridPrey.rebuild(preyCells); gridPred.rebuild(predCells);
+  pred.move(0.1);
+  assert.strictEqual(pred.lock, prey, 'bersaglio agganciato entro il senso');
+  assert.ok(pred.lockT > 0, 'timer di aggancio attivo');
+  // la preda esce dal senso (50) ma resta entro sense*lockRange (80): il predatore non molla
+  prey.x = pred.x + 72;
+  gridPrey.rebuild(preyCells); gridPred.rebuild(predCells);
+  pred.move(0.1);
+  assert.strictEqual(pred.lock, prey, 'aggancio mantenuto oltre il senso');
+  // oltre sense*lockRange: il bersaglio viene rilasciato
+  prey.x = pred.x + 95;
+  gridPrey.rebuild(preyCells); gridPred.rebuild(predCells);
+  pred.move(0.1);
+  assert.strictEqual(pred.lock, null, 'bersaglio rilasciato fuori portata');
+  pred.destroy(); prey.destroy(); clearWorld();
+});
+
 ok('eventi a catena: fuoco -> carcasse e pioggia -> vegetazione generano voci in cronaca', () => {
   cfg.setSeed(4242); terrain.initTerrain(4242); resetSim();
   chron.chronReset();

@@ -29,7 +29,11 @@ export const CFG = {
   // predatoria non schiaccia piu' la popolazione al cap. Campo transiente
   // (Cell.handle, non persistito: nessun bump di versione save). Tuning
   // conservativo: gate temp/check-balance.mjs.
-  predHandling: 8,
+  // 8->6: con la fuga a stamina i predatori restavano in deficit energetico
+  // (2.9 kill/pred/min ~ 2.4 energia/s contro decay 2.6/s) e inchiodati alla
+  // valvola d'immigrazione; 6s di elaborazione li rende piu' efficaci (~100
+  // kill/min, predatori 25-28, energia media 120-134) mantenendo prede sane.
+  predHandling: 6,
   predSplitEnergy: 220,   // #2: 300->220 (soglia divisione scalata col nuovo cap)
   // #2: foodEnergy 50->65 — introito prede per cella di cibo (+30%): alza la
   // capacita' di carico delle prede senza toccare la rete predatoria (preyEnergy
@@ -261,6 +265,11 @@ export const CFG = {
     growthRain: 0.018, witherDrought: 0.022,
     foodRain: 0.35, foodDrought: 0.35,
   },
+  // Inseguimento: il predatore non molla il bersaglio appena esce dal senso.
+  // lockTime = secondi di memoria oltre il senso (rinfrescata dentro il senso),
+  // lockRange = entro quanto (volte il senso) resta agganciato; lunge = affondo
+  // di velocita' quando e' vicino alla preda (ultimo sprint prima del morso).
+  hunt: { lockTime: 3.0, lockRange: 1.6, lungeR: 26, lungeBoost: 0.15 },
   // Eventi a catena: soglie per le voci di cronaca (non major)
   chain: { fireCarcasses: 6, bloomAt: 0.45, droughtAt: 0.45 },
   headingJitter: 0.25,            // rumore di direzione per tick

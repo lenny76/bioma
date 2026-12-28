@@ -64,7 +64,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 169 tests
+node tests/smoke.test.mjs   # headless model, 170 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -161,6 +161,10 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   worker in production, boot splash; `dist/bioma.html` self-contained (~407 kB)
 - **Life-cycle effects**: pooled birth rings, drops, hunt shards, death bursts
   and infection flashes (capped for mobile/4x)
+- **Predator pursuit**: predators keep the target briefly beyond their sense
+  (lock-on, 3s, range 1.6x), lunge faster in the final 26u and process meals in
+  6s instead of 8s, so hunts yield a positive energy balance and predators stay
+  active and numerous.
 - **Escape stamina & behaviour genes**: prey sprinting drains stamina and a bit
   of energy (panic bonus fades when exhausted, recovers at rest). Heritable
   behavioural traits with mutation/clamps: timidity and herd tendency for prey,
