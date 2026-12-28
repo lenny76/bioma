@@ -64,7 +64,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 170 tests
+node tests/smoke.test.mjs   # headless model, 172 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -180,6 +180,16 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
 - **Cascade events**: chronicle entries (non-major) for fire → carcass feast,
   epidemic → resistance selection, rain → vegetation bloom, drought → arid soil,
   with hysteresis/once per event.
+- **Ponds & marshes**: 1-4 flat inland ponds generated per seed with water,
+  lily pads, flowers and reeds; cells drink at pond edges; ponds fill with rain
+  and dry out under drought (climate memory), freeze in winter.
+- **Fauna**: procedural bird flocks (more by day and in spring/autumn, fewer in
+  winter/storm), butterflies in spring/summer days, fireflies on summer nights.
+- **Atmosphere**: low morning fog at dawn (thicker with wet soil, cleared by
+  sun/storm) and a rainbow after rain when the sun returns.
+- **Broadleaves & mushrooms**: round-crowned broadleaf trees with autumn
+  copper/orange tints alongside pines, plus mushrooms at the foot of trees
+  (instanced, seed-driven).
 - **Advanced weather visuals**: jagged lightning bolts with sky/light bloom flash
   during storms, shader-driven winter snow, procedural rain streaks
 - **Mobile touch controls**: virtual joystick (view-relative movement, stops orbit

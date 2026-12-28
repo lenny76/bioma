@@ -2,7 +2,7 @@
 // (il loop interpola le posizioni dagli snapshot); senza server (o ?solo) parte la
 // modalità solo e la simulazione gira nel browser con lo stesso motore (host.js).
 import * as THREE from 'three';
-import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis, updateVegVitality, meshHeightAt } from './scene.js';
+import { renderer, camera, controls, composer, bloomPass, taaPass, scene, worldGroup, applyDayNight, applySeasons, updateRain, updateFireVis, updateVegVitality, updateFauna, meshHeightAt } from './scene.js';
 import { syncViews } from './views.js';
 import { updateHUD, drawMinimap, updateFollow, wireUI, updateFPS, toast } from './ui.js';
 import { gridInspectUpdate, gridDebug } from './gridinspect.js';
@@ -90,6 +90,7 @@ function loop(now) {
   if (camera.position.y < groundY + 3) camera.position.y = groundY + 3;
   applyDayNight();   // dopo i movimenti della camera: il cielo (sole/luna/stelle)
                      // è solidale alla posizione finale — niente lag durante i drag
+  updateFauna(dt);   // uccelli, farfalle, lucciole (dopo night/season aggiornati)
   composer.render();
 }
 requestAnimationFrame(loop);

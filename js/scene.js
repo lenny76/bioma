@@ -15,6 +15,8 @@ import { createSky } from './scene-sky.js';
 import { createWater } from './scene-water.js';
 import { createVegetation } from './scene-veg.js';
 import { createWeatherVisuals } from './scene-visuals.js';
+import { createPonds } from './scene-ponds.js';
+import { createFauna } from './scene-fauna.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -163,11 +165,17 @@ terrainView.refresh(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
    non consuma l'RNG di simulazione). */
 const veg = createVegetation(scene, meshHeightAt);
 export const leafMat = veg.leafMat;
-const { bushMat, grassMat, flowerMat, reedMat, willowLeafMat,
-  REED_TINT, FLOWER_TINT, tintA, tintB, WHITE_C,
+const { bushMat, grassMat, flowerMat, reedMat, willowLeafMat, broadLeafMat,
+  REED_TINT, FLOWER_TINT, BROAD_TINT, tintA, tintB, WHITE_C,
   vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds, vegWillows,
   buildVegetation, updateVegVitality, setVegTime } = veg;
 export { vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds, vegWillows, updateVegVitality };
+
+/* stagni/paludi con ninfee (issue #40): generati da terrain.js, vista dedicata */
+const pondView = createPonds({ scene, groundH: meshHeightAt });
+/* fauna visiva (issue #41): uccelli, farfalle, lucciole */
+const fauna = createFauna({ scene, groundH: meshHeightAt });
+export const updateFauna = fauna.update;
 
 /* rebuildWorld(): ricostruisce tutta la scena procedurale (vertici + umidita',
    fiumi, vegetazione, colorazione stagionale) sul terreno
@@ -177,6 +185,8 @@ export function rebuildWorld() {
   terrainView.rebuild();
   rebuildRivers();
   buildVegetation();
+  pondView.rebuild();
+  fauna.rebuild();
   terrainView.refresh(SEASONS[ST.seasonIdx], SEASONS[ST.seasonIdx], 0);
 }
 onTerrainChanged(rebuildWorld);
@@ -193,6 +203,7 @@ const hemiNightC = new THREE.Color(0x2c4268), hemiDayC = new THREE.Color(0xa8c8e
 const hemiGroundNight = new THREE.Color(0x121c28), hemiGroundDay = new THREE.Color(0x33452e);
 const stormGray = new THREE.Color(0x4a5868);
 const flashLightC = new THREE.Color(0xd6e4ff);   // tinta del lampo su nebbia/luci
+const mistC = new THREE.Color(0xdbe7ea);         // foschia/nebbia mattutina (issue #38)
 let weatherVis = null;                           // inizializzato in fondo al modulo
 let bloomScale = 1;                              // moltiplicatore bloom dal preset qualità
 const leafA = new THREE.Color(), leafB = new THREE.Color();
@@ -247,6 +258,14 @@ export function applyDayNight() {
   sky.sunDir.copy(sun.position).normalize();
   sky.moonDir.copy(_moonW).normalize();
 
+  // nebbia mattutina (issue #38): fascia bassa all'alba, piu' densa con suolo
+  // bagnato e calma di vento; sparisce quando il sole sale o col maltempo
+  const morningK = clamp((a - 0.005) / 0.07, 0, 1) * clamp((0.36 - a) / 0.26, 0, 1);
+  const fogK = morningK * (1 - sp * 0.78) * (0.55 + 0.45 * clamp(ST.rainMem || 0, 0, 1));
+  // arcobaleno (issue #38): dopo pioggia/temporale, con sole e senza evento attivo
+  const sunUpK = clamp((a - 0.06) / 0.18, 0, 1);
+  const rainbowK = clamp(((ST.rainMem || 0) - 0.15) * 1.6, 0, 0.9) * clamp(1 - sp * 1.5, 0, 1) * sunUpK * (1 - night);
+
   // cielo atmosferico: gradiente giorno/crepuscolo/notte + meteo + nuvole
   sky.updateSky({
     a, night, sp, we, stormType, pre,
@@ -255,9 +274,15 @@ export function applyDayNight() {
     wind: ST.storm ? ST.storm.wind : 0,
     cloudK: 0.45 + night * 0.05,
     flash,
+    rainbowK,
   });
   scene.fog.color.copy(sky.horizon);
   scene.background.copy(sky.horizon);
+  if (fogK > 0.001) {
+    scene.fog.color.lerp(mistC, fogK * 0.62);
+    scene.background.lerp(mistC, fogK * 0.28);
+  }
+  scene.fog.density = FOG_DENSITY * (1 + fogK * 3.4);
   if (flash > 0.001) {
     // nebbia/sfondo seguono il lampo come la cupola
     scene.fog.color.lerp(flashLightC, flash * 0.55);
@@ -298,13 +323,14 @@ export function applyDayNight() {
   // il cielo riflesso dall'acqua tiene conto del meteo/notte come la cupola
   _waterEnv.zenith.copy(sky.zenith);
   _waterEnv.horizon.copy(sky.horizon);
-  _waterEnv.fogColor.copy(sky.horizon);
-  _waterEnv.fogDensity = FOG_DENSITY;
+  _waterEnv.fogColor.copy(scene.fog.color);
+  _waterEnv.fogDensity = scene.fog.density;
   _waterEnv.night = night;
   // inverno: i fiumi gelano (uniform uIce nel shader dei nastri); in coda
   // all'inverno il ghiaccio si scioglie con la transizione di stagione
   _waterEnv.ice = ST.seasonIdx === 3 ? (ST.seasonBlend < 1 ? 1 - ST.seasonBlend : 1) : 0;
   waterView.update(0, _waterEnv);
+  pondView.update(ST.simT, night, _waterEnv.ice);
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD
 
@@ -317,6 +343,10 @@ export function applySeasons() {
   // erba sui colori .grass, canne e fiori su tinte dedicate (inverno: fiori
   // spenti, canne paglierine - il materiale moltiplica i colori per istanza)
   bushMat.color.copy(leafA).lerp(leafB, blend);
+  // latifoglie (issue #39): tinte proprie, autunno arancio/rame
+  tintA.set(BROAD_TINT[ST.seasonIdx]);
+  tintB.set(BROAD_TINT[(ST.seasonIdx + 1) % 4]);
+  broadLeafMat.color.copy(tintA).lerp(tintB, blend);
   willowLeafMat.color.copy(leafA).lerp(leafB, blend).lerp(WHITE_C, 0.25);
   tintA.set(SEASONS[ST.seasonIdx].grass);
   tintB.set(SEASONS[(ST.seasonIdx + 1) % 4].grass);

@@ -17,6 +17,7 @@ import { ST } from './state.js';
 export const VEG_CAPS = {
   trees: 2600, rocks: 600, bushes: 1400, grass: 3000, flowers: 600,
   stumps: 260, outcrops: 520, reeds: 900, willows: 140,
+  broadleaves: 700, mushrooms: 450,   // issue #39: latifoglie + funghi
 };
 // palette fiori (indici in .col): bianco/giallo/rosa/viola/rosso
 export const FLOWER_COLORS = [0xf5f0e6, 0xf2d24b, 0xe86fa0, 0x9a6fd0, 0xd04848];
@@ -43,6 +44,7 @@ export function planVegetation() {
   const plan = {
     trees: [], rocks: [], bushes: [], grass: [], flowers: [],
     stumps: [], outcrops: [], reeds: [], willows: [],
+    broadleaves: [], mushrooms: [],
   };
   /* --- pini: logica IDENTICA alla vecchia buildVegetation() di scene.js
      (stesso consumo RNG nell'ordine stesso => stesse posizioni dei mondi
@@ -179,6 +181,27 @@ export function planVegetation() {
         }
       }
     }
+  }
+  /* --- latifoglie (issue #39): piano/mezza collina, piu' umide e miti --- */
+  for (let i = 0; i < 320000 && plan.broadleaves.length < VEG_CAPS.broadleaves; i++) {
+    const x = (rnd() * 2 - 1) * WORLD * 1.2, z = (rnd() * 2 - 1) * WORLD * 1.2;
+    if (nearRiver(x, z, 14)) continue;
+    const h = heightAt(x, z);
+    if (h < 0.9 || h > 6.4) continue;
+    const m = moistureAt(x, z);
+    if (rnd() > 0.28 + 0.72 * m) continue;
+    plan.broadleaves.push({ x, z, s: 0.72 + rnd() * 0.42, rot: rnd() * TAU });
+  }
+  /* --- funghi (issue #39): ai piedi di pini e latifoglie, nel sottobosco --- */
+  const allTrees = plan.trees.concat(plan.broadleaves);
+  for (let i = 2; i < allTrees.length && plan.mushrooms.length < VEG_CAPS.mushrooms; i += 3) {
+    const t = allTrees[i];
+    const a = rnd() * TAU, d = 2 + rnd() * 5;
+    const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+    if (nearRiver(x, z, 1)) continue;
+    const h = heightAt(x, z);
+    if (h < WATER_Y + 0.2) continue;
+    plan.mushrooms.push({ x, z, s: 0.7 + rnd() * 0.8, rot: rnd() * TAU, col: (rnd() * 3) | 0 });
   }
   planCache = plan; planCacheSeed = seed;
   return plan;

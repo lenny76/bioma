@@ -291,6 +291,40 @@ ok('clima + stamina + comportamento: round-trip di persistenza (compat campi man
   clearWorld(); seed();
 });
 
+ok('stagni: generati dal seed, piatti, deterministici; le celle bevono dallo stagno', () => {
+  cfg.setSeed(777); terrain.initTerrain(777);
+  const a = JSON.stringify(terrain.ponds);
+  assert.ok(terrain.ponds.length >= 1 && terrain.ponds.length <= 4, 'numero stagni: ' + terrain.ponds.length);
+  for (const p of terrain.ponds) {
+    assert.ok(p.r >= 12 && p.r <= 25, 'raggio stagno: ' + p.r);
+    assert.ok(p.h > cfg.WATER_Y + 0.5, 'quota stagno sopra il mare: ' + p.h);
+    assert.ok(p.maxH - p.minH <= 1.3, 'dislivello interno: ' + (p.maxH - p.minH));
+  }
+  cfg.setSeed(777); terrain.initTerrain(777);
+  assert.strictEqual(JSON.stringify(terrain.ponds), a, 'stagni deterministici');
+  const p = terrain.ponds[0];
+  assert.strictEqual(terrain.nearPond(p.x, p.z, 0), true, 'centro nello stagno');
+  assert.strictEqual(terrain.nearPond(p.x + 5000, p.z, 0), false, 'lontano fuori');
+  // bere dallo stagno: sete azzerata
+  clearWorld(); ST.storm = null; ST.rainMem = 0; ST.droughtMem = 0; ST.seasonIdx = 0;
+  const c = new Cell(p.x, p.z, 'prey', { speed: 0.001, size: 2, sense: 40, eff: 1, hue: 160, res: 0, tim: 1, herd: 1, agg: 1, terr: 1, maxAge: 999 });
+  c.thirst = 0.9; preyCells.push(c);
+  c.tick(1 / 30);
+  assert.strictEqual(c.thirst, 0, 'sete azzerata allo stagno: ' + c.thirst);
+  c.destroy(); clearWorld();
+});
+
+ok('latifoglie e funghi: presenti nel piano vegetazione e deterministici', () => {
+  cfg.setSeed(777); terrain.initTerrain(777);
+  const plan = veg.planVegetation();
+  assert.ok(plan.broadleaves.length > 50, 'latifoglie: ' + plan.broadleaves.length);
+  assert.ok(plan.mushrooms.length > 50, 'funghi: ' + plan.mushrooms.length);
+  const sig = plan.broadleaves.length + ':' + plan.mushrooms.length + ':' + Math.round(plan.broadleaves[0].x * 100);
+  cfg.setSeed(777); terrain.initTerrain(777);
+  const plan2 = veg.planVegetation();
+  assert.strictEqual(plan2.broadleaves.length + ':' + plan2.mushrooms.length + ':' + Math.round(plan2.broadleaves[0].x * 100), sig, 'piano deterministico');
+});
+
 ok('inseguimento: lock-on persistente oltre il senso e rilascio fuori portata', () => {
   clearWorld(); ST.storm = null; ST.rainMem = 0; ST.droughtMem = 0; ST.seasonIdx = 0;
   const base = { speed: 10, size: 2, eff: 1, hue: 160, res: 0, maxAge: 999, tim: 1, herd: 1, agg: 1, terr: 1 };

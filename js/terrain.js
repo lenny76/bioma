@@ -186,6 +186,10 @@ function moistureNoise(x, z) {
    crinali ridged; la discesa a gradiente puro li intrappolava nelle conche.
    Max 3 tentativi: il criterio issue #8 vuole 1–3 fiumi per seed. */
 export const rivers = [];
+/* Stagni/paludi (issue #40): specchi d'acqua interni piatti, funzione pura
+   del seed come i fiumi (nessun RNG di simulazione). Usati dalla vista
+   (scene-ponds.js) e dall'ecologia (bere in prossimita', entities.js). */
+export const ponds = [];
 const RIVER_SRC_K = 200;                 // campioni per sorgente (best-of-K)
 const RIVER_SRC_MIN_H = 5.0;             // quota minima sorgente (colline/montagne)
 const RIVER_SRC_MIN_SEP = WORLD * 0.22;  // distanza minima tra sorgenti (spread)
@@ -432,6 +436,47 @@ export function slopeAt(x, z) {
   return bilinear(SLOPE, x, z);
 }
 
+/* (ri)genera gli stagni: 0-4 conche piatte emerse lontane dai fiumi e dal
+   mare, radius 16-26u, dislivello interno < 0.75u. Deterministico dal seed. */
+function genPonds(rnd) {
+  ponds.length = 0;
+  const MAX = 4;
+  let tries = 0;
+  while (ponds.length < MAX && tries++ < 1600) {
+    const x = (rnd() * 2 - 1) * WORLD * 0.62;
+    const z = (rnd() * 2 - 1) * WORLD * 0.62;
+    const h0 = heightAt(x, z);
+    if (h0 < WATER_Y + 1.6 || h0 > 9) continue;
+    if (nearRiver(x, z, 14)) continue;
+    if (slopeAt(x, z) > 0.075) continue;
+    const r = 13 + rnd() * 10;
+    let minH = h0, maxH = h0, ok = true;
+    for (let k = 0; k < 12 && ok; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      for (const rr of [r * 0.52, r]) {
+        const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+        const hh = heightAt(px, pz);
+        if (hh < WATER_Y + 0.8 || slopeAt(px, pz) > 0.13 || nearRiver(px, pz, 5)) { ok = false; break; }
+        if (hh < minH) minH = hh;
+        if (hh > maxH) maxH = hh;
+      }
+    }
+    if (!ok || maxH - minH > 1.25) continue;
+    if (ponds.some(p => Math.hypot(p.x - x, p.z - z) < 260)) continue;
+    ponds.push({ x, z, r: +r.toFixed(2), h: +((minH + maxH) * 0.5 + 0.10).toFixed(3), minH: +minH.toFixed(3), maxH: +maxH.toFixed(3) });
+  }
+}
+
+/* nearPond: true se il punto e' dentro lo stagno (o entro pad dal bordo). */
+export function nearPond(x, z, pad = 0) {
+  for (const p of ponds) {
+    const dx = x - p.x, dz = z - p.z;
+    const rr = p.r + pad;
+    if (dx * dx + dz * dz <= rr * rr) return true;
+  }
+  return false;
+}
+
 /* Hook per il client (scene.js, ui-minimap.js, gridinspect.js): invocati dopo
    OGNI (ri)generazione del terreno — il cambio seed ricostruisce mesh/fiumi/
    vegetazione/minimappa/griglia. Piu' ascoltatori (non un solo slot: prima
@@ -455,6 +500,7 @@ export function initTerrain(seed) {
   rivers.length = 0;
   genRivers(localRng((s ^ 0x9e3779b9) | 0));
   buildPrecomputed();
+  genPonds(localRng((s ^ 0x70ad5) | 0));
   for (const fn of _terrainListeners) {
     try { fn(s); } catch (err) { console.error('[terrain] listener fallito:', err); }
   }

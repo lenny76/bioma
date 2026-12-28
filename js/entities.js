@@ -3,7 +3,7 @@
 // Le meshes/il rendering vivono in views.js; il modello comunica gli eventi
 // visivi (flash burst) tramite la coda fx.js.
 import { WORLD, WATER_Y, CFG, SEASONS, rand, rng, TAU, clamp } from './config.js';
-import { heightAt, nearRiver, slopeAt } from './terrain.js';
+import { heightAt, nearRiver, nearPond, slopeAt } from './terrain.js';
 import { gridPrey, gridPred, gridFood, gridCarc } from './grid.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses, popHistory } from './state.js';
 import { fxQueue, pushFx } from './fx.js';
@@ -547,7 +547,8 @@ export class Cell {
     // temporalesca (per siccità/ondata o save vecchi senza x/z/r = globale).
     const wxWater = (ST.storm && inStormCell(this.x, this.z)) ? (CFG.water.wx[ST.storm.type] ?? 1) : 1;
     this.thirst += dt * CFG.water.rate * CFG.water.season[ST.seasonIdx] * wxWater;
-    if (nearRiver(this.x, this.z, CFG.water.drinkPad)) this.thirst = 0;
+    // bevono anche dagli stagni/paludi (issue #40): stessa banda di riva
+    if (nearRiver(this.x, this.z, CFG.water.drinkPad) || nearPond(this.x, this.z, CFG.water.drinkPad)) this.thirst = 0;
     // #10: senescenza — l'età accumula a ogni tick; a maxAge morte naturale
     // (la carcassa la deposita il loop di cleanup di sim.js, come le altre
     // morti). Precedenza: senescenza (programmata) → disidratazione (#11) →

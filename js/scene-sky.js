@@ -129,6 +129,35 @@ function makeMoonTexture() {
   return tx;
 }
 
+/* Arcobaleno (issue #38): texture canvas con semicerchio di bande morbide,
+   additiva e trasparente, mostrata dopo la pioggia quando torna il sole. */
+function makeRainbowTexture() {
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, W, H);
+  const cx = W / 2, cy = H;
+  const bands = [
+    [218, 'rgba(255,70,60,0.52)'], [196, 'rgba(255,150,50,0.52)'],
+    [174, 'rgba(255,230,80,0.52)'], [152, 'rgba(90,220,100,0.52)'],
+    [130, 'rgba(70,150,255,0.52)'], [108, 'rgba(160,90,230,0.52)'],
+  ];
+  c.lineCap = 'round';
+  for (const [r, col] of bands) {
+    c.strokeStyle = col;
+    c.lineWidth = 20;
+    c.beginPath(); c.arc(cx, cy, r, Math.PI, Math.PI * 2); c.stroke();
+    // alone morbido
+    c.strokeStyle = col.replace('0.52', '0.18');
+    c.lineWidth = 34;
+    c.beginPath(); c.arc(cx, cy, r, Math.PI, Math.PI * 2); c.stroke();
+  }
+  const tx = new THREE.CanvasTexture(cv);
+  tx.colorSpace = THREE.SRGBColorSpace;
+  return tx;
+}
+
 /* Stelle: Points con size/twinkle per-stella (shader), additive. */
 function makeStars(rnd) {
   const N = 1100;
@@ -229,6 +258,18 @@ export function createSky({ scene, camera }) {
   moonMesh.visible = false;
   scene.add(moonMesh);
 
+  // arcobaleno (issue #38)
+  const rainbowMat = new THREE.MeshBasicMaterial({
+    map: makeRainbowTexture(), transparent: true, opacity: 0, depthWrite: false, depthTest: true,
+    blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const rainbowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1600, 800), rainbowMat);
+  rainbowMesh.name = 'rainbow';
+  rainbowMesh.visible = false;
+  rainbowMesh.frustumCulled = false;
+  rainbowMesh.renderOrder = -40;
+  scene.add(rainbowMesh);
+
   const rnd = localRng(0x0fa11);
   const cZen = new THREE.Color(), cHor = new THREE.Color(), cGnd = new THREE.Color();
   const cDuskHor = new THREE.Color(0xff8a4e), cDuskZen = new THREE.Color(0x3a3f78);
@@ -250,9 +291,9 @@ export function createSky({ scene, camera }) {
   // non provoca salti di fase (reset se simT torna indietro)
   let cloudLastT = 0, cloudOffX = 0, cloudOffY = 0, cloudRotY = 0.4;
 
-  /* payload: { a, night, sp, we, stormType, pre, wxNextType, dt, simT, wind, cloudK, flash } */
+  /* payload: { a, night, sp, we, stormType, pre, wxNextType, dt, simT, wind, cloudK, flash, rainbowK } */
   function updateSky(p) {
-    const { a, night, sp = 0, we = null, stormType = 'storm', pre = 0, wxNextType = 'storm', simT = 0, wind = 0, flash = 0 } = p;
+    const { a, night, sp = 0, we = null, stormType = 'storm', pre = 0, wxNextType = 'storm', simT = 0, wind = 0, flash = 0, rainbowK = 0 } = p;
     const fl = clamp01(flash);
     // fase del giorno: notte -> crepuscolo -> giorno (palette separate)
     const dayK = clamp01((a + 0.12) / 0.38);
@@ -330,6 +371,21 @@ export function createSky({ scene, camera }) {
     moonMesh.rotation.y = simT * 0.01;
     const moonOp = clamp01(night * 1.4 + 0.15) * (1 - sp * 0.7) * (1 - pre * 0.4);
     moonMat.opacity = moonOp;
+
+    // arcobaleno: opposto al sole, sopra l'orizzonte, solo con asciutto/sole
+    const rb = clamp01(rainbowK) * (1 - sp) * dayK;
+    rainbowMat.opacity = rb * 0.85;
+    rainbowMesh.visible = rb > 0.01;
+    if (rainbowMesh.visible) {
+      const sx = sunDir.x, sz = sunDir.z;
+      const sl = Math.hypot(sx, sz) || 1;
+      const dx = -sx / sl, dz = -sz / sl;
+      rainbowMesh.position.set(
+        camera.position.x + dx * SKY_R * 0.68,
+        camera.position.y + 420,
+        camera.position.z + dz * SKY_R * 0.68);
+      rainbowMesh.lookAt(camera.position.x, camera.position.y + 140, camera.position.z);
+    }
   }
 
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }

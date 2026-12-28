@@ -112,6 +112,12 @@ export function createVegetation(scene, groundH = heightAt) {
   const outcropMat = new THREE.MeshStandardMaterial({ color: 0x666b73, roughness: 0.95, flatShading: true });
   const reedMat = new THREE.MeshStandardMaterial({ color: 0x7a8a3a, roughness: 0.92, side: THREE.FrontSide });
   const willowLeafMat = new THREE.MeshStandardMaterial({ color: 0x6aa84f, roughness: 0.86, flatShading: true });
+  // issue #39: latifoglie (chiome tonde, tinte stagionali) e funghi
+  const broadLeafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, flatShading: true });
+  const BROAD_TINT = [0x5aa84a, 0x3f8f3a, 0xc97a2e, 0x8f8674];
+  const mushStemMat = new THREE.MeshStandardMaterial({ color: 0xe8dfc6, roughness: 0.9, flatShading: true });
+  const mushCapMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, flatShading: true });
+  const MUSH_COLS = [0xc94b3a, 0xd9863a, 0xe3d4a8];
   // tinte stagionali di canne (verde -> secco autunnale -> paglierino invernale) e
   // fiori (pieni -> spenti: il colore del materiale MOLTIPLICA i colori per istanza)
   const REED_TINT = [0x7a8a3a, 0x6f7d33, 0xa89040, 0xb9b5a2];
@@ -135,6 +141,22 @@ export function createVegetation(scene, groundH = heightAt) {
   const leavesC = new THREE.InstancedMesh(leafGeoC, leafMat, VEG_CAPS.trees);
   const leafLayers = [leavesA, leavesB, leavesC];
   trunks.castShadow = leavesA.castShadow = leavesB.castShadow = leavesC.castShadow = true;
+
+  /* ---------- latifoglie (issue #39): tronco + due chiome tonde ---------- */
+  const broadTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.9, 5.2, 6), trunkMat, VEG_CAPS.broadleaves);
+  const broadCrownGeo = perturbGeo(new THREE.IcosahedronGeometry(1, 1), 0.17, 13.7);
+  const broadCrownsA = new THREE.InstancedMesh(broadCrownGeo, broadLeafMat, VEG_CAPS.broadleaves);
+  const broadCrownsB = new THREE.InstancedMesh(broadCrownGeo, broadLeafMat, VEG_CAPS.broadleaves);
+  broadTrunks.name = 'broadTrunks';
+  broadCrownsA.name = 'broadCrownsA';
+  broadCrownsB.name = 'broadCrownsB';
+  broadTrunks.castShadow = broadCrownsA.castShadow = broadCrownsB.castShadow = true;
+
+  /* ---------- funghi (issue #39): gambo + cappello ---------- */
+  const mushStems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 0.55, 5), mushStemMat, VEG_CAPS.mushrooms);
+  const mushCaps = new THREE.InstancedMesh(new THREE.ConeGeometry(0.42, 0.36, 7), mushCapMat, VEG_CAPS.mushrooms);
+  mushStems.name = 'mushStems';
+  mushCaps.name = 'mushCaps';
 
   /* ---------- massi, cespugli, affioramenti ---------- */
   const rockGeo = perturbGeo(new THREE.DodecahedronGeometry(1, 0), 0.26, 1.3);
@@ -208,6 +230,55 @@ export function createVegetation(scene, groundH = heightAt) {
     }
     trunks.count = leavesA.count = leavesB.count = leavesC.count = i;
     for (const m of leafLayers) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+
+    /* --- latifoglie (issue #39) --- */
+    i = 0;
+    for (const b of plan.broadleaves) {
+      const h = groundH(b.x, b.z);
+      const h1 = hashAt(b.x, b.z, 1.3), h2 = hashAt(b.x, b.z, 3.1), h3 = hashAt(b.x, b.z, 5.9);
+      dummy.position.set(b.x, h + 2.6 * b.s, b.z);
+      dummy.rotation.set(0, b.rot, 0);
+      dummy.scale.setScalar(b.s);
+      dummy.updateMatrix();
+      broadTrunks.setMatrixAt(i, dummy.matrix);
+      const k = 0.92 + h1 * 0.16;
+      dummy.position.set(b.x, h + 6.0 * b.s, b.z);
+      dummy.rotation.set(h2 * 0.45, b.rot, h3 * 0.35);
+      dummy.scale.set(2.95 * b.s * k, 2.45 * b.s * (0.9 + h2 * 0.2), 2.95 * b.s * k);
+      dummy.updateMatrix();
+      broadCrownsA.setMatrixAt(i, dummy.matrix);
+      broadCrownsA.setColorAt(i, tmpColor.setRGB(0.86 + h1 * 0.22, 0.9 + h2 * 0.18, 0.78 + h3 * 0.22));
+      const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+      dummy.position.set(b.x + ca * 1.55 * b.s, h + 5.25 * b.s, b.z + sa * 1.55 * b.s);
+      dummy.rotation.set(h3 * 0.5, b.rot + 1.1, h1 * 0.4);
+      dummy.scale.set(1.85 * b.s * (0.92 + h2 * 0.16), 1.65 * b.s * (0.9 + h3 * 0.18), 1.85 * b.s * (0.92 + h1 * 0.16));
+      dummy.updateMatrix();
+      broadCrownsB.setMatrixAt(i, dummy.matrix);
+      broadCrownsB.setColorAt(i, tmpColor.setRGB(0.82 + h3 * 0.2, 0.88 + h1 * 0.16, 0.76 + h2 * 0.2));
+      i++;
+    }
+    broadTrunks.count = broadCrownsA.count = broadCrownsB.count = i;
+    if (broadCrownsA.instanceColor) broadCrownsA.instanceColor.needsUpdate = true;
+    if (broadCrownsB.instanceColor) broadCrownsB.instanceColor.needsUpdate = true;
+
+    /* --- funghi (issue #39) --- */
+    i = 0;
+    for (const m of plan.mushrooms) {
+      const h = groundH(m.x, m.z);
+      dummy.rotation.set(0, m.rot, 0);
+      dummy.scale.setScalar(m.s);
+      dummy.position.set(m.x, h + 0.27 * m.s, m.z);
+      dummy.updateMatrix();
+      mushStems.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(m.x, h + 0.67 * m.s, m.z);
+      dummy.scale.set(m.s * 1.08, m.s, m.s * 1.08);
+      dummy.updateMatrix();
+      mushCaps.setMatrixAt(i, dummy.matrix);
+      mushCaps.setColorAt(i, tmpColor.setHex(MUSH_COLS[m.col % MUSH_COLS.length]));
+      i++;
+    }
+    mushStems.count = mushCaps.count = i;
+    if (mushCaps.instanceColor) mushCaps.instanceColor.needsUpdate = true;
 
     /* --- massi --- */
     i = 0;
@@ -354,7 +425,8 @@ export function createVegetation(scene, groundH = heightAt) {
     // Dopo un rebuild (Reset / cambio seed / load) le matrici su GPU vanno
     // ricaricate: senza needsUpdate restavano quelle del mondo precedente e
     // alberi/rocce sembravano galleggiare sopra il nuovo terreno.
-    for (const m of [trunks, leavesA, leavesB, leavesC, rocks, bushes, grassTufts,
+    for (const m of [trunks, leavesA, leavesB, leavesC, broadTrunks, broadCrownsA, broadCrownsB,
+      mushStems, mushCaps, rocks, bushes, grassTufts,
       flowerStems, flowerHeads, stumpMesh, outcrops, reedMesh,
       willowTrunks, willowCrowns, willowCrowns2]) {
       m.instanceMatrix.needsUpdate = true;
@@ -362,7 +434,8 @@ export function createVegetation(scene, groundH = heightAt) {
     }
   }
   buildVegetation();
-  scene.add(trunks, leavesA, leavesB, leavesC, rocks, bushes, grassTufts,
+  scene.add(trunks, leavesA, leavesB, leavesC, broadTrunks, broadCrownsA, broadCrownsB,
+    mushStems, mushCaps, rocks, bushes, grassTufts,
     flowerStems, flowerHeads, stumpMesh, outcrops, reedMesh,
     willowTrunks, willowCrowns, willowCrowns2);
 
@@ -394,8 +467,8 @@ export function createVegetation(scene, groundH = heightAt) {
   function setVegTime(t) { uTime.value = t; }
 
   return {
-    leafMat, bushMat, grassMat, flowerMat, reedMat, willowLeafMat,
-    REED_TINT, FLOWER_TINT, tintA, tintB, WHITE_C,
+    leafMat, bushMat, grassMat, flowerMat, reedMat, willowLeafMat, broadLeafMat,
+    REED_TINT, FLOWER_TINT, BROAD_TINT, tintA, tintB, WHITE_C,
     vegTrees, vegRocks, vegBushes, vegGrass, vegFlowers, vegReeds, vegWillows,
     buildVegetation, updateVegVitality, setVegTime,
   };

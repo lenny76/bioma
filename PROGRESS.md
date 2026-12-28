@@ -2509,3 +2509,38 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   trunks/rocks 1 -> 2, base alberi = terreno (gap max 0.00001u); screenshot
   `temp/shots/veg-close.png` dopo Reset con alberi a terra; smoke 170/170,
   browser-smoke 16/16, build + build:single ok.
+
+## Mondo vivo: stagni, fauna, atmosfera, latifoglie e funghi (issue #38-#41, 2026-12-28)
+
+- **#40 Stagni e paludi con ninfee** (`terrain.js` + nuovo `scene-ponds.js`):
+  1-4 stagni per seed (deterministici da `localRng`, piatti, raggio 13-23u,
+  lontani da fiumi/mare), `nearPond()` usato da `entities.js` per bere dalla
+  riva; `scene-ponds.js` rende acqua con shader increspato, ninfee, fiori e
+  canne; la portata segue `ST.rainMem`/`ST.droughtMem` (pioggia = pieni,
+  siccita' = prosciugati e ninfee nascoste) e gela in inverno (`uIce`).
+  Export `ponds`/`nearPond`; nessun bump di save (derivati dal seed).
+- **#41 Fauna: uccelli, farfalle, lucciole** (nuovo `scene-fauna.js`, browser
+  only): 3 stormi di uccelli (InstancedMesh a V, 27 esemplari, orbite attorno a
+  centri di terraferma; piu' attivi di giorno/primavera-autunno, meno d'inverno
+  e col maltempo), 36 farfalle diurne colorate in primavera/estate, 84 lucciole
+  (Points con shader di sfarfallio) nelle notti d'estate. Tutto istanziato,
+  seedato dal `terrainSeed`, ricostruito su Reset/cambio mondo, zero asset.
+- **#38 Nebbia mattutina e arcobaleno** (`scene.js`, `scene-sky.js`): nebbia
+  bassa all'alba (`scene.fog.density` fino a ~4.4x con suolo bagnato, colore
+  foschia, attenuata da vento/tempesta; l'acqua usa la stessa nebbia); arcobaleno
+  additivo con texture canvas procedurale, posizionato opposto al sole, visibile
+  dopo la pioggia quando sparisce l'evento e c'e' sole.
+- **#39 Latifoglie e funghi** (`veg.js`, `scene-veg.js`): 700 latifoglie
+  (tronco + due chiome tonde, tinte stagionali dedicate: autunno arancio/rame)
+  e 450 funghi (gambo + cappello colorato ai piedi degli alberi) generati dal
+  seed e istanziati; aggiunti alla lista `instanceMatrix.needsUpdate` per
+  Reset/cambio mondo.
+- **Verifiche**: smoke **172/172** (nuovi test stagni/bere, latifoglie/funghi
+  deterministici); `temp/check-world.mjs` **12/12** (stagni+ninfee e siccita',
+  latifoglie/funghi appoggiati, uccelli/farfalle/lucciole giorno/notte/stagione,
+  nebbia mattutina, arcobaleno on/off, zero errori desktop/mobile); screenshot
+  `temp/shots/pond-world.png`; browser-smoke 16/16; build + build:single ok
+  (single ~416 kB). Balance gate 840s **6/6 seed verdi**: default 1/7/42 (prede
+  min 384/336/323, pred min 24/26/17, scav min 3; pred a cap 2/14, 1/14, 0/14
+  solo info), robustezza 5/99/256 (prede min 348/359/324, pred min 17/16/17,
+  scav min 3/3/2, pred a cap 0/14, 0/14, 1/14 info); prede<10: 0 ovunque.
