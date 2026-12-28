@@ -2490,3 +2490,22 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   21/16/16, scav min 3/3/3), robustezza 5/99/256 (prede min 348/344/298, pred
   min 20/16/19, scav min 2/3/3); prede<10: 0 ovunque, predatori mai al cap.
   Browser-smoke 16/16; build + build:single ok (single ~410 kB).
+
+## Fix: alberi e rocce "volanti" dopo Reset (issue #37, 2026-12-28)
+
+- **Sintomo**: alberi e rocce apparivano staccati dal terreno dopo il Reset.
+  La posizione CPU era corretta (base tronco = meshHeightAt, gap < 0.001u), ma
+  dopo il rebuild della scena le matrici delle istanze non venivano ricaricate
+  sulla GPU: restavano quelle del seed precedente mentre il terreno era gia'
+  quello nuovo (da qui l'effetto "floating").
+- **Causa**: `buildVegetation()` in `js/scene-veg.js` aggiornava
+  `instanceColor.needsUpdate` ma mai `instanceMatrix.needsUpdate`; Three.js
+  teneva il buffer GPU vecchio (version 1 anche dopo Reset).
+- **Fix**: al termine di `buildVegetation()` tutte le 15 InstancedMesh della
+  vegetazione (tronchi, palchi, rocce, cespugli, erba, fiori, ceppi,
+  affioramenti, canne, salici) ricevono `instanceMatrix.needsUpdate = true` e
+  `computeBoundingSphere()`; `updateVegVitality()` gia' marcava erba/cespugli.
+- **Verifiche**: `temp/check-veg-reset.mjs`: dopo Reset `instanceMatrix.version`
+  trunks/rocks 1 -> 2, base alberi = terreno (gap max 0.00001u); screenshot
+  `temp/shots/veg-close.png` dopo Reset con alberi a terra; smoke 170/170,
+  browser-smoke 16/16, build + build:single ok.

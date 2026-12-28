@@ -351,6 +351,15 @@ export function createVegetation(scene, groundH = heightAt) {
     willowTrunks.count = willowCrowns.count = willowCrowns2.count = i;
     if (willowCrowns.instanceColor) willowCrowns.instanceColor.needsUpdate = true;
     if (willowCrowns2.instanceColor) willowCrowns2.instanceColor.needsUpdate = true;
+    // Dopo un rebuild (Reset / cambio seed / load) le matrici su GPU vanno
+    // ricaricate: senza needsUpdate restavano quelle del mondo precedente e
+    // alberi/rocce sembravano galleggiare sopra il nuovo terreno.
+    for (const m of [trunks, leavesA, leavesB, leavesC, rocks, bushes, grassTufts,
+      flowerStems, flowerHeads, stumpMesh, outcrops, reedMesh,
+      willowTrunks, willowCrowns, willowCrowns2]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.count > 0) m.computeBoundingSphere();
+    }
   }
   buildVegetation();
   scene.add(trunks, leavesA, leavesB, leavesC, rocks, bushes, grassTufts,
