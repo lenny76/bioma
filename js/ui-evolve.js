@@ -8,6 +8,7 @@ import { preyCells, predCells, decCells, scavCells } from './state.js';
 import { EVOLVE_SPECIES, EVOLVE_TRAITS, traitRange, traitStats, traitTrend, histogram, evolveHistory } from './evolve.js';
 import { toast } from './ui-toast.js';
 import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
+import { t, onLangChange } from './i18n.js';
 
 let evolveOpen = false;
 let evolveSpecies = 'prey', evolveTrait = 'speed';
@@ -28,9 +29,9 @@ export function openEvolve() {
   $('evolvepanel').classList.add('show');
   renderEvolveTabs();
   drawEvolve();
-  toast(matchMedia('(pointer: coarse)').matches
-    ? '📈 Dashboard evolativa — ✕ per chiudere'
-    : '📈 Dashboard evolativa — E per chiudere');
+  toast('📈 ' + (matchMedia('(pointer: coarse)').matches
+    ? t('evolve.openToastTouch')
+    : t('evolve.openToast')));
 }
 export function closeEvolve() {
   if (!evolveOpen) return;
@@ -62,10 +63,13 @@ export function wireEvolveUI() {
 
 function renderEvolveTabs() {
   $('evolve-tabs-species').innerHTML = EVOLVE_SPECIES.map(s =>
-    '<button data-sp="' + s.key + '" class="' + (s.key === evolveSpecies ? 'active' : '') + '">' + s.label + '</button>').join('');
-  $('evolve-tabs-traits').innerHTML = EVOLVE_TRAITS.map(t =>
-    '<button data-tr="' + t.key + '" class="' + (t.key === evolveTrait ? 'active' : '') + '">' + t.label + '</button>').join('');
+    '<button data-sp="' + s.key + '" class="' + (s.key === evolveSpecies ? 'active' : '') + '">' + t('evolve.species.' + s.key) + '</button>').join('');
+  $('evolve-tabs-traits').innerHTML = EVOLVE_TRAITS.map(tr => {
+    const label = t('evolve.trait.' + tr.key);
+    return '<button data-tr="' + tr.key + '" class="' + (tr.key === evolveTrait ? 'active' : '') + '">' + label + '</button>';
+  }).join('');
 }
+onLangChange(() => { if (evolveOpen) { renderEvolveTabs(); drawEvolve(); } });
 
 function drawEvolve() {
   drawEvolveChart();
@@ -142,19 +146,19 @@ function evolveInfoHtml() {
   const tr = traitTrend(evolveHistory, evolveSpecies, evolveTrait);
   const f = v => v >= 10 ? v.toFixed(1) : v.toFixed(2);
   let html = st
-    ? '<div class="row"><span>n</span><b>' + st.n + '</b></div>' +
-      '<div class="row"><span>p25 · p50 · p75</span><b>' + f(st.p25) + ' · ' + f(st.p50) + ' · ' + f(st.p75) + '</b></div>' +
-      '<div class="row"><span>media</span><b>' + f(st.mean) + '</b></div>'
-    : '<div class="row"><span>n</span><b>0</b></div>';
+    ? '<div class="row"><span>' + t('evolve.n') + '</span><b>' + st.n + '</b></div>' +
+      '<div class="row"><span>' + t('evolve.quantiles') + '</span><b>' + f(st.p25) + ' · ' + f(st.p50) + ' · ' + f(st.p75) + '</b></div>' +
+      '<div class="row"><span>' + t('evolve.mean') + '</span><b>' + f(st.mean) + '</b></div>'
+    : '<div class="row"><span>' + t('evolve.n') + '</span><b>0</b></div>';
   if (tr) {
-    const rel = tr.delta / (hi - lo);            // ∆ relativo al range: soglia ↑/↓/→
+    const rel = tr.delta / (hi - lo);
     const arrow = rel > 0.005 ? '↑' : rel < -0.005 ? '↓' : '→';
     const col = rel > 0.005 ? '#7ff5d2' : rel < -0.005 ? '#ff8fa3' : '#9fd8cf';
-    const win = Math.round(tr.t1 - tr.t0);       // finestra reale dei campioni con dati
-    html += '<div class="row"><span>Δp50 finestra (' + win + 's)</span><b style="color:' + col + '">' +
+    const win = Math.round(tr.t1 - tr.t0);
+    html += '<div class="row"><span>' + t('evolve.trend', { s: win }) + '</span><b style="color:' + col + '">' +
       (tr.delta >= 0 ? '+' : '') + tr.delta.toFixed(3) + ' ' + arrow + '</b></div>' +
       '<div class="note">p50 ' + f(tr.first) + ' → ' + f(tr.last) + '</div>';
   }
-  html += '<div class="note">asse = clamp mutazione [' + f(lo) + ', ' + f(hi) + '] · banda p25–p75 · linea p50 · istogramma popolazione attuale<br>E o ✕ per chiudere</div>';
+  html += '<div class="note">' + t('evolve.note', { lo: f(lo), hi: f(hi) }) + '<br>' + t('evolve.close') + '</div>';
   return html;
 }

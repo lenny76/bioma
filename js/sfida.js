@@ -27,6 +27,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state
 import { Cell, Food, spawnOnLand, spawnFoodOnLand } from './entities.js';
 import { solo, send } from './net.js';
 import { closePanelsOnMobile } from './ui-panel-sync.js';
+import { t as tt, onLangChange } from './i18n.js';
 
 let game = null;            // { phase, scenario, calibration, samples, score } (scenarios.js)
 let open = false;           // pannello visibile
@@ -184,13 +185,13 @@ const POP_OF = { prey: preyCells, pred: predCells, dec: decCells, scav: scavCell
 // fuochi/epidemie/estinzioni — ui.js); qui c'è lo stato d'insieme, sempre visibile.
 function shockHtml() {
   const out = [];
-  if (ST.fire) out.push('<span title="Fuoco in corso">🔥</span>');
+  if (ST.fire) out.push('<span title="' + tt('sfida.shock.fire') + '">🔥</span>');
   let sick = 0;
   for (const c of preyCells) if (c.inf > 0) sick++;
   for (const c of predCells) if (c.inf > 0) sick++;
-  if (sick > 0) out.push(`<span title="${sick} celle infette">🦠${sick}</span>`);
-  if (ST.storm) out.push(`<span title="Meteo: ${ST.storm.type}">${WX_ICON[ST.storm.type] || '⛈️'}</span>`);
-  if (ST.wxNext && ST.wxNext.soon) out.push(`<span title="${ST.wxNext.type} in arrivo">🌘</span>`);
+  if (sick > 0) out.push(`<span title="${tt('sfida.shock.sick', { n: sick })}">🦠${sick}</span>`);
+  if (ST.storm) out.push(`<span title="${tt('sfida.shock.wx', { wx: ST.storm.type })}">${WX_ICON[ST.storm.type] || '⛈️'}</span>`);
+  if (ST.wxNext && ST.wxNext.soon) out.push(`<span title="${tt('sfida.shock.incoming', { wx: ST.wxNext.type })}">🌘</span>`);
   return out.join(' ');
 }
 
@@ -238,8 +239,8 @@ function renderFast() {
   const prog = $('sfida-prog');
   if (prog.style.width !== pct) prog.style.width = pct;
   const pb = $('sfida-hud-pause');
-  const t = ST.paused ? '▶' : '⏸';
-  if (pb.textContent !== t) pb.textContent = t;
+  const pTxt = ST.paused ? '▶' : '⏸';
+  if (pb.textContent !== pTxt) pb.textContent = pTxt;
 }
 
 /* ---------- azioni ---------- */
@@ -313,7 +314,7 @@ function onBodyClick(e) {
   }
   else if (btn.id === 'sf-pause-run' && game && game.phase === 'running') {
     send({ cmd: 'pause', v: !ST.paused });
-    btn.textContent = ST.paused ? '▶ Riprendi' : '⏸ Pausa';
+    btn.textContent = ST.paused ? '▶ ' + tt('sfida.resume') : '⏸ ' + tt('sfida.pause');
   }
   else if (btn.dataset.speed && game && game.phase === 'running') {
     send({ cmd: 'speed', v: parseFloat(btn.dataset.speed) });
@@ -375,4 +376,9 @@ export function wireSfida() {
 // hook di debug per i check headless (stesso pattern di window.__bioma):
 // send espone i comandi host.js per verificare valvole/shock senza UI intermediaria;
 // progress espone sblozzi/record (issue #16) per le asserzioni di stato.
+onLangChange(() => {
+  if (open) renderSfida();
+  renderStatus();
+});
+
 window.__sfida = { state: () => game, isOpen: isSfidaOpen, isSolo: () => solo, send, progress: () => progress };

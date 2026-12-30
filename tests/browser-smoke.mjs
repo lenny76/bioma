@@ -152,6 +152,28 @@ try {
     ok('A: pausa funziona in solo', paused);
     await page.click('#btn-pause');
     await wait(300);
+    // switch lingua IT -> EN -> IT (persistito, poi ripristina default IT)
+    const langSel = await page.$('#lang-select');
+    ok('A: switch lingua presente', !!langSel);
+    if (langSel) {
+      await page.select('#lang-select', 'en');
+      await wait(350);
+      const en = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        ls: localStorage.getItem('bioma3d.lang.v1'),
+        prey: document.getElementById('hud').textContent.includes('Prey'),
+        help: document.querySelector('#ov-bioma h2').textContent,
+      }));
+      ok('A: lingua EN attiva (HUD e guida)', en.lang === 'en' && en.ls === 'en' && en.prey && /How the biome works/.test(en.help), JSON.stringify(en));
+      await page.select('#lang-select', 'it');
+      await wait(300);
+      const it = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        ls: localStorage.getItem('bioma3d.lang.v1'),
+        prey: document.getElementById('hud').textContent.includes('Prede'),
+      }));
+      ok('A: ritorno lingua IT', it.lang === 'it' && it.ls === 'it' && it.prey, JSON.stringify(it));
+    }
     // save -> localStorage, load -> mondo ripristinato
     await page.click('#btn-save');
     await wait(500);

@@ -6,6 +6,7 @@ import { ST, preyCells, predCells, decCells, scavCells, foodList, carcasses } fr
 import { rivers, heightAt, onTerrainChanged } from './terrain.js';
 import { camera, controls } from './scene.js';
 import { chronAll } from './chronicle.js';
+import { t, onLangChange } from './i18n.js';
 
 /* ---------- mini-mappa ---------- */
 const mm = $('minimap'), mctx = mm.getContext('2d');
@@ -144,8 +145,9 @@ export function toggleFollow() {
     if (ST.followOffset.length() > 300) ST.followOffset.setLength(300);
     pickFollowCell();
   } else ST.followCell = null;
-  $('btn-follow').textContent = ST.followMode ? '🎥 Segui ✓' : '🎥 Segui';
+  $('btn-follow').textContent = '🎥 ' + t(ST.followMode ? 'btn.following' : 'btn.follow');
 }
+onLangChange(() => { $('btn-follow').textContent = '🎥 ' + t(ST.followMode ? 'btn.following' : 'btn.follow'); });
 export function stopFollow() { if (ST.followMode) toggleFollow(); }
 /* vettori riusati dal follow (updateFollow gira a 60fps: niente allocazioni
    per frame — clone()/new Vector3 erano 2-3 oggetti/frame in modalità follow) */

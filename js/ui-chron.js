@@ -7,6 +7,7 @@ import { ST } from './state.js';
 import { chronAll, chronVersion, chronArrived } from './chronicle.js';
 import { registerPanel, closeOtherPanels } from './ui-panel-sync.js';
 import { focusEvent } from './ui-events.js';
+import { t as tt, translateChronicle, onLangChange } from './i18n.js';
 
 let chronOpen = false;
 let chronSeenVer = -1;     // ridisegno la lista solo quando l'anello cambia
@@ -33,13 +34,13 @@ registerPanel('chron', closeChron);
 function chronStamp(t) {
   const day = Math.floor(t / DAY_LEN) + 1;
   const hh = (((t / DAY_LEN) % 1) * 24 + 6) % 24;
-  return 'g' + day + ' ' + String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
+  return tt('chronStamp.day', { d: day }) + ' ' + String(Math.floor(hh)).padStart(2, '0') + ':' + String(Math.floor((hh % 1) * 60)).padStart(2, '0');
 }
 function chronToast(e) {
   const box = $('chrontoasts');
   const d = document.createElement('div');
   d.className = 'ct';
-  d.textContent = e.icon + ' ' + e.text;
+  d.textContent = e.icon + ' ' + translateChronicle(e.text);
   box.appendChild(d);
   while (box.children.length > 3) box.firstChild.remove();
   requestAnimationFrame(() => d.classList.add('show'));
@@ -81,18 +82,23 @@ export function updateChron() {
   const v = chronVersion();
   if (v === chronSeenVer) return;
   chronSeenVer = v;
-  $('chron-records').textContent = '⛈ ' + ST.storms + ' · 🔥 ' + ST.fires +
-    ' · 🧬 gen ' + ST.generation + ' · 🧪 ' + ST.mutations;
+  $('chron-records').textContent = tt('chron.records', {
+    storms: ST.storms, fires: ST.fires, gen: ST.generation, mut: ST.mutations,
+  });
   let html = '';
   for (let i = ring.length - 1; i >= 0; i--) {
     const e = ring[i];
     const jump = Number.isFinite(e.x) && Number.isFinite(e.z);
     const cls = 'ce' + (e.major ? ' major' : '') + (jump ? ' ce-jump' : '');
     const attrs = jump
-      ? ' role="button" tabindex="0" data-x="' + e.x + '" data-z="' + e.z + '" title="Vai alla zona"'
+      ? ' role="button" tabindex="0" data-x="' + e.x + '" data-z="' + e.z + '" title="' + tt('chron.goto') + '"'
       : '';
     const go = jump ? '<span class="ce-go" aria-hidden="true">➜</span>' : '';
-    html += '<div class="' + cls + '"' + attrs + '><b>' + chronStamp(e.t) + '</b><span>' + e.icon + ' ' + e.text + '</span>' + go + '</div>';
+    html += '<div class="' + cls + '"' + attrs + '><b>' + chronStamp(e.t) + '</b><span>' + e.icon + ' ' + translateChronicle(e.text) + '</span>' + go + '</div>';
   }
-  $('chron-list').innerHTML = html || '<div class="ce"><b>—</b><span>niente di registrato ancora</span></div>';
+  $('chron-list').innerHTML = html || '<div class="ce"><b>—</b><span>' + tt('chron.empty') + '</span></div>';
 }
+onLangChange(() => {
+  chronSeenVer = -1;
+  updateChron();
+});

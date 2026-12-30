@@ -19,6 +19,7 @@ import { createWeatherVisuals } from './scene-visuals.js';
 import { createPonds } from './scene-ponds.js';
 import { createFauna } from './scene-fauna.js';
 import { createLandmarks } from './scene-landmarks.js';
+import { tr, onLangChange } from './i18n.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -351,6 +352,7 @@ export function applyDayNight() {
   landmarkView.update(ST.simT, night, _waterEnv.ice);
 }
 let hudSeason = -1; // ultima stagione mostrata in HUD
+onLangChange(() => { hudSeason = -1; });
 
 export function applySeasons() {
   const blend = ST.seasonBlend < 1 ? ST.seasonBlend : 0;
@@ -383,7 +385,7 @@ export function applySeasons() {
     // il cambio stagione puo' cambiare la neve anche sui vertici non ancora aggiornati
     terrainView.setEnv(ST.night, stormPower());
   }
-  if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = SEASONS[ST.seasonIdx].name; }
+  if (ST.seasonIdx !== hudSeason) { hudSeason = ST.seasonIdx; $('stat-season').textContent = tr(SEASONS[ST.seasonIdx].name); }
 }
 
 /* ---------- pioggia, fulmini, neve e fuoco (js/scene-visuals.js) ---------- */

@@ -11,7 +11,8 @@ import { zoneInfo } from './inspect.js';
 import { send, connected, solo } from './net.js';
 import { VERSION } from './version.js';
 import { isSfidaOpen, closeSfida } from './sfida.js';
-import { WX_NAME } from './ui-wx.js';
+import { wxName } from './ui-wx.js';
+import { t, onLangChange } from './i18n.js';
 import { toast } from './ui-toast.js';
 import { toggleChron, closeChron, updateChron, isChronOpen } from './ui-chron.js';
 import { drawMinimap, toggleFollow, updateFollow } from './ui-minimap.js';
@@ -60,24 +61,24 @@ export function updateHUD() {
   // è in calendario (telegraph) e nessun evento è attivo, annuncia l'arrivo con
   // il countdown (secondi di simulazione alla scadenza).
   const parts = [];
-  if (ST.storm) parts.push(WX_NAME[ST.storm.type] || '⛈️ Tempesta');
-  if (ST.fire) parts.push('🔥 Fuoco');
+  if (ST.storm) parts.push(wxName(ST.storm.type));
+  if (ST.fire) parts.push('🔥 ' + t('events.label.fire'));
   if (!ST.storm && ST.wxNext) {
     const left = Math.max(0, Math.ceil(ST.wxNext.at - ST.simT));
-    const em = (WX_NAME[ST.wxNext.type] || '⛈️ Tempesta').split(' ')[0];
-    parts.push(em + ' in arrivo ~' + left + 's');
+    const nm = wxName(ST.wxNext.type).replace(/^[^\p{L}\p{N}]+/u, '');
+    parts.push(t('wx.incoming', { wx: nm, s: left }));
   }
-  setTxt('stat-weather', parts.length ? parts.join(' · ') : 'sereno');
+  setTxt('stat-weather', parts.length ? parts.join(' · ') : t('wx.clear'));
   setTxt('stat-seed', '🌱 #' + ST.seed);
   // stato del mondo: collegato al server / solo (locale) / non collegato
   const netState = solo ? 'solo' : connected ? 'ok' : 'bad';
   if (lastNet !== netState) {
     lastNet = netState;
     const el = $('stat-net');
-    el.textContent = solo ? 'locale' : connected ? 'collegato' : 'non collegato';
+    el.textContent = solo ? t('net.local') : connected ? t('net.online') : t('net.offline');
     el.className = solo || connected ? 'net-ok' : 'net-bad';
   }
-  setTxt('btn-pause', ST.paused ? '▶ Via' : '⏸ Pausa');
+  setTxt('btn-pause', ST.paused ? '▶ ' + t('btn.resume') : '⏸ ' + t('btn.pause'));
   syncSpeedFromServer();   // il server è la fonte di verità per speed/paused
   refreshLoadBtn();
   const a = ST.avg || {};
@@ -162,21 +163,22 @@ export function doSave() {
   const b = $('btn-save');
   b.classList.add('flash');
   setTimeout(() => b.classList.remove('flash'), 600);
-  toast(solo ? '💾 Bioma salvato nel browser' : '💾 Bioma salvato sul server');
+  toast('💾 ' + (solo ? t('toast.saved.local') : t('toast.saved.server')));
 }
 export function doLoad() {
   send({ cmd: 'reload' });
   ST.followCell = null;
   closeCellPanel();
-  toast(solo ? '📂 Bioma ricaricato dal browser' : '📂 Bioma ricaricato dal server');
+  toast('📂 ' + (solo ? t('toast.loaded.local') : t('toast.loaded.server')));
 }
 
 /* ---------- pausa / controlli ---------- */
 export function togglePause() {
   ST.paused = !ST.paused;
-  setTxt('btn-pause', ST.paused ? '▶ Via' : '⏸ Pausa');
+  setTxt('btn-pause', ST.paused ? '▶ ' + t('btn.resume') : '⏸ ' + t('btn.pause'));
   send({ cmd: 'pause', v: ST.paused });
 }
+onLangChange(() => { updateHUD(); });
 export function wireUI() {
   /* versione build (statica: scripts/set-version.mjs la rigenera a ogni dev/build)
      in HUD e in cima al modale istruzioni (su mobile il sottotitolo HUD è nascosto) */
@@ -233,15 +235,15 @@ export function wireUI() {
     closeZonePanel();                      // e per la scheda zona (il seed cambia mondo)
     send({ cmd: 'reset' });
     updateHUD(); drawMinimap();
-    toast('↺ Nuovo mondo — seed casuale');
+    toast('↺ ' + t('toast.newWorld'));
   };
   $('btn-save').onclick = doSave;
   $('btn-load').onclick = doLoad;
   refreshLoadBtn();
   $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
     const link = location.origin + location.pathname + '?seed=' + ST.seed;
-    try { await navigator.clipboard.writeText(link); toast('🌱 Link copiato — seed #' + ST.seed + ' · valido al primo avvio del server'); }
-    catch { toast('🌱 Link per seed #' + ST.seed + ': ' + link); }
+    try { await navigator.clipboard.writeText(link); toast('🌱 ' + t('toast.linkCopied', { seed: ST.seed })); }
+    catch { toast('🌱 ' + t('toast.linkFallback', { seed: ST.seed, url: link })); }
   };
   /* issue #17: guida a tab (🌍 Bioma / 🎯 Sfida). La tab di partenza dipende dalla
      modalità corrente (body.calibra = pannello Sfida aperto o run in corso): in

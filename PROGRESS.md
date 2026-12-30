@@ -2571,3 +2571,31 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   `temp/shots/waterfall.png`, `rock-arch.png`, `pond-world.png`; browser-smoke
   16/16; build + build:single ok (single ~421 kB). Nessuna modifica al modello
   ecologico/RNG (balance gate 6/6 della release precedente resta valido).
+
+## UI: multilingua IT/EN con switch (issue #45, 2026-12-30)
+
+- **`js/i18n.js`** (nuovo, browser-only): dizionario IT/EN (mappa `STR` per
+  testi statici/attributi + chiavi dinamiche `KEYS` con interpolazione), walker
+  DOM per nodi di testo e attributi `title`/`aria-label`/`placeholder` con
+  ripristino degli originali in IT, traduzione a schermo delle voci della
+  cronaca generata dal modello (`translateChronicle`, regex map: il modello
+  resta italiano e i test headless non cambiano), due versioni sintetiche della
+  guida (`HELP_EN` + originale IT ripristinato), persistenza
+  `bioma3d.lang.v1`, `documentElement.lang` + `<title>`/meta description.
+- **Switch**: `<select id="lang-select">` IT/EN nella barra inferiore (stile
+  pill, min 34px su mobile), default IT per compatibilita' con test e stringhe
+  del modello; `initI18n()` chiamato in `main.js` prima di `wireUI`.
+- **Moduli aggiornati**: `ui-wx.js` (`wxName`), `ui.js` (meteo/rete/pausa/seed/
+  toast + re-render su cambio lingua), `ui-panels.js` (scheda cellula/zona con
+  `t()`), `ui-chron.js` (record/lista/vuoto/titoli + cronaca tradotta),
+  `ui-evolve.js` (specie/tratti/info), `ui-grid.js` (pulsante/legenda/toast),
+  `ui-events.js` (titoli/aria marker + label), `photo.js`, `quality.js`,
+  `ui-minimap.js`, `ui-toast.js` (`tr`), `scene.js` (stagione HUD),
+  `sfida-views.js` + `sfida.js` (setup/run/risultato, knob, card scenario,
+  shock HUD, pausa), `index.html`/`css/style.css` (switch).
+- **Verifiche**: smoke **173/173**; `temp/check-i18n.mjs` **12/12** (default
+  IT, switch EN su HUD/pulsanti/legenda/guida/qualita, cronaca e dashboard
+  tradotte, griglia, Sfida, pannello zona, reload persistito, ritorno IT,
+  mobile switch nel viewport, zero errori); browser-smoke **17/17** (nuovi
+  check switch EN/IT in CI); build + build:single ok (~439 kB); nessuna
+  modifica a modello/RNG (balance gate invariato).

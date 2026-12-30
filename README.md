@@ -17,7 +17,7 @@ Three modes, all working — the simulation lives in the browser even without a 
    connect, after 2 attempts the client starts on its own in **solo mode**
    (simulation in the browser, saves in localStorage). `?solo=1` forces it immediately.
 3. **Single-file**: `npm run build:single` produces `dist/bioma.html` (CSS inline,
-   JS bundle gzip+base64 decompressed at runtime, ~407 kB): opens with a double
+   JS bundle gzip+base64 decompressed at runtime, ~439 kB): opens with a double
    click (`file://`) without any server.
 
 The multi-file sources don't work with a double click on file:// (ES modules):
@@ -158,7 +158,7 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   FPS below ~30 for 5s drops one level (never rises automatically) unless the
   Auto checkbox is turned off
 - **PWA & single-file**: installable manifest with icons, offline cache service
-  worker in production, boot splash; `dist/bioma.html` self-contained (~407 kB)
+  worker in production, boot splash; `dist/bioma.html` self-contained (~439 kB)
 - **Life-cycle effects**: pooled birth rings, drops, hunt shards, death bursts
   and infection flashes (capped for mobile/4x)
 - **Predator pursuit**: predators keep the target briefly beyond their sense
@@ -187,6 +187,10 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   winter/storm), butterflies in spring/summer days, fireflies on summer nights.
 - **Atmosphere**: low morning fog at dawn (thicker with wet soil, cleared by
   sun/storm) and a rainbow after rain when the sun returns.
+- **Bilingual IT/EN**: language switch in the bottom bar (persisted in
+  localStorage, default Italian); translates HUD, legend, buttons, tooltips,
+  guide overlay, cell/zone panels, chronicle, evolution dashboard, grid legend,
+  photo/quality controls, toasts and the Challenge window.
 - **Broadleaves & mushrooms**: round-crowned broadleaf trees with autumn
   copper/orange tints alongside pines, plus mushrooms at the foot of trees
   (instanced, seed-driven).

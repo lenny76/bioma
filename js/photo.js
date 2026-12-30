@@ -6,6 +6,7 @@ import { renderer, composer } from './scene.js';
 import { $ } from './dom.js';
 import { toast } from './ui-toast.js';
 import { stopFollow } from './ui-minimap.js';
+import { t, onLangChange } from './i18n.js';
 
 let active = false;
 let wired = false;
@@ -18,7 +19,9 @@ function syncUI() {
   if (btn) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    btn.textContent = active ? '📷 Esci foto' : '📷 Foto';
+    btn.textContent = t(active ? 'photo.btnExit' : 'photo.btn');
+    btn.title = t('photo.title');
+    btn.setAttribute('aria-label', t('photo.aria'));
   }
   const bar = $('photo-actions');
   if (bar) bar.setAttribute('aria-hidden', active ? 'false' : 'true');
@@ -60,7 +63,7 @@ export function capturePhoto() {
     }
     return true;
   } catch (err) {
-    try { toast('Impossibile salvare lo screenshot'); } catch { /* ignore */ }
+    try { toast('⚠ ' + t('toast.photoFail')); } catch { /* ignore */ }
     return false;
   }
 }
@@ -68,6 +71,7 @@ export function capturePhoto() {
 export function initPhoto() {
   if (wired) return;
   wired = true;
+  onLangChange(() => syncUI());
   syncUI();
   const btn = $('btn-photo');
   if (btn) btn.onclick = () => togglePhoto();
@@ -81,9 +85,9 @@ export function initPhoto() {
     bar.id = 'photo-actions';
     bar.setAttribute('aria-hidden', 'true');
     const b1 = document.createElement('button');
-    b1.id = 'photo-shot'; b1.type = 'button'; b1.textContent = '📷 Scatta';
+    b1.id = 'photo-shot'; b1.type = 'button'; b1.textContent = t('photo.shot'); b1.title = t('photo.shotTitle');
     const b2 = document.createElement('button');
-    b2.id = 'photo-exit'; b2.type = 'button'; b2.textContent = '✕ Esci';
+    b2.id = 'photo-exit'; b2.type = 'button'; b2.textContent = t('photo.exit'); b2.title = t('photo.exitTitle');
     bar.appendChild(b1); bar.appendChild(b2);
     document.body.appendChild(bar);
     b1.onclick = () => capturePhoto();

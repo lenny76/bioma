@@ -5,6 +5,7 @@
 // FPS restano sotto soglia per alcuni secondi e non risale mai da solo.
 import * as sceneApi from './scene.js';
 import { toast } from './ui-toast.js';
+import { t, onLangChange } from './i18n.js';
 
 const STORAGE_KEY = 'bioma3d.quality.v1';
 const AUTO_KEY = 'bioma3d.quality.auto.v1';
@@ -238,7 +239,7 @@ function ensureSelect() {
       for (let i = 0; i < 3; i++) {
         const opt = document.createElement('option');
         opt.value = LEVEL_KEYS[i];
-        opt.textContent = QUALITY_NAMES[i];
+        opt.textContent = t('quality.' + LEVEL_KEYS[i]);
         sel.appendChild(opt);
       }
     }
@@ -250,13 +251,14 @@ function syncSelect(auto) {
   if (!selectEl) return;
   try {
     selectEl.value = LEVEL_KEYS[current];
-    const label = `Qualità grafica: ${QUALITY_NAMES[current]}${auto ? ' (auto)' : ''}`;
+    const label = `${t('quality.label')}: ${t('quality.' + LEVEL_KEYS[current])}${auto ? ' ' + t('quality.auto') : ''}`;
     selectEl.title = label;
     selectEl.setAttribute('aria-label', label);
     if (auto) selectEl.dataset.auto = '1';
     else delete selectEl.dataset.auto;
   } catch {}
 }
+onLangChange(() => { syncSelect(!!(selectEl && selectEl.dataset.auto === '1')); });
 
 function resetAutoCounters() {
   emaFps = 0;
@@ -369,7 +371,7 @@ export function updateQuality(rawDt) {
     emaFps = 0;           // rimisura da capo al nuovo livello
     syncSelect(true);
     try {
-      toast(`Qualità ridotta automaticamente: ${QUALITY_NAMES[current]} (FPS bassi)`, 2600);
+      toast(t('toast.autoQuality', { level: t('quality.' + LEVEL_KEYS[current]) }), 2600);
     } catch { /* #toast assente */ }
   }
 }

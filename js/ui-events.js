@@ -10,6 +10,7 @@ import { $ } from './dom.js';
 import { camera, controls, meshHeightAt } from './scene.js';
 import { stopFollow } from './ui-minimap.js';
 import { flushOrbitInertia } from './touch.js';
+import { t, translateChronicle, onLangChange } from './i18n.js';
 
 const MAX_MARKERS = 4;                 // massimo di marker da cronaca (i più recenti)
 const TTL_DEFAULT = 20;                // durata in secondi di simulazione
@@ -42,7 +43,7 @@ function ensureLayer() {
   if (!layer && typeof document !== 'undefined' && document.body) {
     layer = document.createElement('div');
     layer.id = 'event-layer';
-    layer.setAttribute('aria-label', 'Eventi nel mondo');
+    layer.setAttribute('aria-label', t('events.title'));
     document.body.appendChild(layer);
   }
   return layer;
@@ -50,9 +51,18 @@ function ensureLayer() {
 
 export function initEventMarkers() {
   ensureLayer();
+  onLangChange(() => {
+    const l = ensureLayer();
+    if (l) l.setAttribute('aria-label', t('events.title'));
+    for (const m of markers.values()) {
+      const title = (m.distVal != null && m.off) ? t('events.focusDist', { label: m.label, d: m.distVal }) : markerTitle(m.label);
+      m.el.title = title;
+      m.el.setAttribute('aria-label', title);
+    }
+  });
 }
 
-function markerTitle(label) { return label + ' — clicca per andare nella zona'; }
+function markerTitle(label) { return t('events.focus', { label }); }
 
 function createMarker(key, kind, icon, label, x, z, bornSim, ttl) {
   const el = document.createElement('button');
@@ -270,7 +280,7 @@ function placeMarker(m, taken) {
   if (m.distVal === null || Math.abs(d - m.distVal) > 1) {
     m.distVal = d;
     m.distEl.textContent = d + 'u';
-    const title = markerTitle(m.label) + ' · ' + d + 'u';
+    const title = t('events.focusDist', { label: m.label, d });
     m.el.title = title;
     m.el.setAttribute('aria-label', title);
   }
@@ -281,7 +291,7 @@ function syncFire() {
   const f = ST.fire;
   if (f && Number.isFinite(f.x) && Number.isFinite(f.z)) {
     const m = markers.get('fire');
-    if (!m) createMarker('fire', 'fire', '🔥', 'Fuoco', f.x, f.z, ST.simT, Infinity);
+    if (!m) createMarker('fire', 'fire', '🔥', t('events.label.fire'), f.x, f.z, ST.simT, Infinity);
     else if (m.x !== f.x || m.z !== f.z) setAnchor(m, f.x, f.z);
   } else if (markers.has('fire')) {
     removeMarker('fire');
@@ -293,7 +303,7 @@ function syncStorm() {
   const s = ST.storm;
   if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) {
     const m = markers.get('storm');
-    if (!m) createMarker('storm', 'storm', '⛈', 'Temporale', s.x, s.z, ST.simT, Infinity);
+    if (!m) createMarker('storm', 'storm', '⛈', t('events.label.storm'), s.x, s.z, ST.simT, Infinity);
     else if (m.x !== s.x || m.z !== s.z) setAnchor(m, s.x, s.z);
   } else if (markers.has('storm')) {
     removeMarker('storm');
@@ -325,7 +335,7 @@ function syncChronicle() {
     const key = 'chron-' + e.id;
     if (markers.has(key)) continue;
     const ttl = e.icon === '🦠' ? CFG.disease.durMax + 4 : TTL_DEFAULT;
-    const label = e.text || e.icon || 'Evento';
+    const label = e.text ? translateChronicle(e.text) : (e.icon || t('events.label.event'));
     const born = Number.isFinite(e.t) ? Math.min(e.t, ST.simT) : ST.simT;
     createMarker(key, 'chron', e.icon || '❗', label, e.x, e.z, born, ttl);
   }
