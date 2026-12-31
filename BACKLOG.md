@@ -11,10 +11,11 @@ dipendenza esterna, niente push (solo commit locale), bump di versione
 
 ## Coda attiva
 
-- [ ] **Accessibilita': navigazione da tastiera e focus** — focus visibile su
-  tutti i controlli, ordine di tab logico, scorciatoie tastiera per i pannelli
-  principali, `prefers-reduced-motion` rispettato (camera/animazioni), etichette
-  ARIA mancanti, contrasto minimo WCAG AA sui testi HUD, target touch >= 34px.
+- [x] **Accessibilita': navigazione da tastiera e focus** (issue #46,
+  2026-12-31) - focus visibile su tutti i controlli, ordine di tab logico,
+  scorciatoie tastiera per i pannelli principali (K = Sfida), focus trap nelle
+  modali, `prefers-reduced-motion` rispettato (camera/animazioni), etichette
+  ARIA, contrasto WCAG AA sui testi HUD, target touch >= 34px.
 - [ ] **i18n: completare le stringhe EN residue** — tradurre `runHints` e i
   motivi di fallimento della Sfida (`js/scenarios.js`, `js/harmony.js`),
   verificare che la guida EN sia il piu' possibile fedele all'IT e che nessun

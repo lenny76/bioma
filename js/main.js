@@ -22,12 +22,14 @@ import { initBootSplash } from './boot.js';
 import { initPhoto } from './photo.js';
 import { fxQueue } from './fx.js';
 import { initI18n } from './i18n.js';
+import { initA11y } from './a11y.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
 window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, getQuality, fxQueue, CFG };
 
 initI18n();
+initA11y();
 connect();
 wireUI();
 initTouchControls();

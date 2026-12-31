@@ -473,6 +473,9 @@ export function initAudio() {
     // tasto M (ignora e.repeat e le scorciatoie con modificatori)
     addEventListener('keydown', e => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target && e.target.tagName;
+      if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      if (document.querySelector && document.querySelector('#overlay.show, #sfida.show')) return;
       if (e.code === 'KeyM') toggleSound();
     });
 

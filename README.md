@@ -17,7 +17,7 @@ Three modes, all working — the simulation lives in the browser even without a 
    connect, after 2 attempts the client starts on its own in **solo mode**
    (simulation in the browser, saves in localStorage). `?solo=1` forces it immediately.
 3. **Single-file**: `npm run build:single` produces `dist/bioma.html` (CSS inline,
-   JS bundle gzip+base64 decompressed at runtime, ~439 kB): opens with a double
+   JS bundle gzip+base64 decompressed at runtime, ~443 kB): opens with a double
    click (`file://`) without any server.
 
 The multi-file sources don't work with a double click on file:// (ES modules):
@@ -115,6 +115,7 @@ js/ui-evolve.js     evolution dashboard panel
 js/ui-grid.js       inspection-grid legend/toggle
 js/ui-toast.js      single feedback toast
 js/ui-panel-sync.js mobile: one panel at a time, closes panels on modal open
+js/a11y.js          accessibility: reduced-motion + modal focus trap/restore (#46)
 js/host.js          shared engine (tick + commands) — server and solo client use the same code
 js/net.js           WebSocket client + solo fallback
 js/sfida.js         Sfida controller (browser)
@@ -158,7 +159,7 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   FPS below ~30 for 5s drops one level (never rises automatically) unless the
   Auto checkbox is turned off
 - **PWA & single-file**: installable manifest with icons, offline cache service
-  worker in production, boot splash; `dist/bioma.html` self-contained (~439 kB)
+  worker in production, boot splash; `dist/bioma.html` self-contained (~443 kB)
 - **Life-cycle effects**: pooled birth rings, drops, hunt shards, death bursts
   and infection flashes (capped for mobile/4x)
 - **Predator pursuit**: predators keep the target briefly beyond their sense
@@ -191,6 +192,12 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   localStorage, default Italian); translates HUD, legend, buttons, tooltips,
   guide overlay, cell/zone panels, chronicle, evolution dashboard, grid legend,
   photo/quality controls, toasts and the Challenge window.
+- **Accessibility** (#46): visible focus ring on every control, logical tab
+  order, keyboard shortcuts for panels (`G`/`E`/`C`/`K`/`H`/`F`/`P`/`M`,
+  `Space`, `ESC`, `←`/`→` for guide tabs), focus trap + restore in dialogs,
+  ARIA roles/labels/expanded/pressed states, live regions for toast/chronicle,
+  `prefers-reduced-motion` (camera damping/tween and CSS transitions off),
+  WCAG AA contrast on muted HUD text and >=34px touch targets on mobile.
 - **Broadleaves & mushrooms**: round-crowned broadleaf trees with autumn
   copper/orange tints alongside pines, plus mushrooms at the foot of trees
   (instanced, seed-driven).

@@ -3,8 +3,8 @@
   --teal-soft: #8fe6da;
   --ink: #eafffa;
   --muted: #7faeaa;
-  --muted-dim: #5d8f88;
-  --glass-bg: linear-gradient(158deg, rgba(12, 28, 38, .84) 0%, rgba(3, 10, 18, .80) 100%);
+  --muted-dim: #7faeaa;
+  --glass-bg: linear-gradient(158deg, rgba(12, 28, 38, .88) 0%, rgba(3, 10, 18, .86) 100%);
   --glass-border: rgba(120, 230, 215, .18);
   --glass-shadow: 0 14px 36px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .06);
   --glass-blur: blur(14px) saturate(135%);
@@ -105,12 +105,17 @@ b.prey { color: #7ff5d2; } b.pred { color: #ff7fae; } b.scav { color: #f5a35a; }
 #controls label { color: #8fbdb7; font-size: 11px; display: flex; align-items: center; gap: 7px; cursor: pointer; letter-spacing: .2px; }
 #speed { width: 90px; accent-color: var(--teal); cursor: pointer; }
 #hint {
-  color: rgba(196, 232, 226, .62); font-size: 11px; pointer-events: none; text-align: center;
-  letter-spacing: .25px; background: rgba(3, 10, 18, .46); border: 1px solid rgba(120, 230, 215, .08);
+  color: rgba(220, 245, 240, .92); font-size: 11px; pointer-events: none; text-align: center;
+  letter-spacing: .25px; background: rgba(3, 10, 18, .72); border: 1px solid rgba(120, 230, 215, .12);
   border-radius: 999px; padding: 4px 14px; backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
-button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200, .75); outline-offset: 2px; }
+/* issue #46: focus visibile e coerente su tutti i controlli interattivi */
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+a:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #35e0c8; outline-offset: 2px;
+}
+#stat-seed { border-radius: 6px; padding: 2px 3px; margin: -2px -3px; }
 #overlay, #sfida, #chron-list { scrollbar-width: thin; scrollbar-color: rgba(53, 224, 200, .38) transparent; }
 /* pannello info cellula (click su una cellula): piccolo riquadro a lato, chiudibile con ✕/ESC */
 #cellpanel {
@@ -138,7 +143,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
 #cellpanel-body .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 #cellpanel-body .ebar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin: 5px 0 7px; overflow: hidden; }
 #cellpanel-body .ebar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #35e0c8, #9dff6a); }
-#cellpanel-body .note { color: #5d8f88; font-size: 10.5px; margin-top: 6px; line-height: 1.4; }
+#cellpanel-body .note { color: #7faeaa; font-size: 10.5px; margin-top: 6px; line-height: 1.4; }
 #cellpanel-body .dead { color: #ff8fa3; font-weight: 700; }
 /* modale guida: pannello SCORREVOLE — su mobile il contenuto è più alto del
    viewport e con body overflow:hidden niente altro scorre. #overlay-inner ha
@@ -210,7 +215,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
 }
 #gridlegend.show { display: block; }
 #gridlegend .gl-title { color: #eafffa; font-weight: 700; font-size: 11.5px; margin-bottom: 3px; }
-#gridlegend .gl-key { color: #5d8f88; font-weight: 400; font-size: 10px; }
+#gridlegend .gl-key { color: #7faeaa; font-weight: 400; font-size: 10px; }
 /* --- flash del tasto Salva --- */
 #btn-save.flash { background: rgba(53, 224, 200, .45); color: #fff; }
 /* --- dashboard evolativa (issue #7): pannello laterale, toggle 📈 / tasto E --- */
@@ -243,11 +248,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
 #evolve-info .row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
 #evolve-info .row span { color: #7fbfb4; }
 #evolve-info .row b { color: #eafffa; font-weight: 600; }
-#evolve-info .note { color: #5d8f88; font-size: 10.5px; margin-top: 5px; line-height: 1.4; }
+#evolve-info .note { color: #7faeaa; font-size: 10.5px; margin-top: 5px; line-height: 1.4; }
 /* --- righe medie evoluzione --- */
 .row.avg b { font-weight: 500; font-size: 11px; color: #8fd0c4; letter-spacing: .3px; }
 /* --- seed cliccabile --- */
-#stat-seed { color: #5d8f88; cursor: pointer; }
+#stat-seed { color: #7faeaa; cursor: pointer; }
 #stat-seed:hover { color: #35e0c8; }
 /* --- toast feedback --- */
 #toast {
@@ -281,9 +286,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
 #chron-records { color: #7fbfb4; border-bottom: 1px solid rgba(80,220,200,.2); padding-bottom: 5px; margin-bottom: 5px; }
 #chron-list { max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
 #chron-list .ce { display: flex; gap: 6px; align-items: baseline; }
-#chron-list .ce b { color: #5d8f88; font-weight: 600; flex: none; font-variant-numeric: tabular-nums; }
+#chron-list .ce b { color: #7faeaa; font-weight: 600; flex: none; font-variant-numeric: tabular-nums; }
 #chron-list .ce.major { color: #ffe9a8; }
-#chronpanel .note { color: #5d8f88; font-size: 10.5px; margin-top: 6px; line-height: 1.4; }
+#chronpanel .note { color: #7faeaa; font-size: 10.5px; margin-top: 6px; line-height: 1.4; }
 /* --- toast della cronaca (eventi major): pila sotto il toast di feedback --- */
 #chrontoasts {
   position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 30;
@@ -329,13 +334,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
   #cellpanel-title, #evolvepanel-head span, #chronpanel-head span { font-size: 11.5px; }
   .panel-actions { gap: 5px; }
   .panel-fold { display: inline-flex; }
+  /* issue #46: target tattili >= 34px */
   .panel-fold, #cellpanel-close, #evolvepanel-close, #chronpanel-close {
-    width: 28px; height: 28px; font-size: 13px; border-radius: 8px;
+    width: 34px; height: 34px; font-size: 14px; border-radius: 8px;
   }
   #cellpanel-body .row, #evolve-info .row { padding: 1px 0; }
   #cellpanel-body .note, #evolve-info .note { font-size: 10px; }
   #evolve-tabs-species, #evolve-tabs-traits { gap: 3px; margin-bottom: 4px; }
-  .ev-tabs button { padding: 3px 7px; font-size: 10px; }
+  .ev-tabs button { min-height: 34px; padding: 4px 9px; font-size: 10.5px; }
+  #chron-list .ce-jump { min-height: 34px; align-items: center; }
+  #controls .preset { min-height: 34px; }
   #evolve-chart { height: 78px; flex: none; }
   #evolve-hist { height: 38px; flex: none; }
   #chron-list { max-height: none; overflow: visible; }
@@ -397,7 +405,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(53, 224, 200
     min-height: 40px; padding: 8px 6px; font-size: 12.5px;
     white-space: normal; line-height: 1.25;
   }
-  #bottombar.menu-open #controls .preset { min-height: 32px; min-width: 0; flex: 1; }
+  #bottombar.menu-open #controls .preset { min-height: 34px; min-width: 0; flex: 1; }
   #toast { font-size: 11.5px; max-width: 92vw; white-space: normal; text-align: center; }
 }
 /* --- Sfida (issue #14, #17): toggle di modalità Osserva/Calibra (segmentato),
@@ -456,7 +464,7 @@ body.calibra .sandbox-only { display: none; }
 .sfh-main { display: flex; align-items: center; gap: 12px; }
 .sfh-score { flex: none; width: 76px; text-align: center; }
 .sfh-score b { display: block; font-size: 30px; color: #eafffa; font-weight: 700; line-height: 1.05; }
-.sfh-score span { color: #5d8f88; font-size: 9.5px; text-transform: uppercase; letter-spacing: .6px; }
+.sfh-score span { color: #7faeaa; font-size: 9.5px; text-transform: uppercase; letter-spacing: .6px; }
 .sfh-gauges { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .sfh-g { display: flex; align-items: center; gap: 6px; font-size: 10.5px; }
 .sfh-g > span { flex: none; width: 60px; color: #9fd8cf; }
@@ -499,7 +507,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-diff.d1 { background: rgba(255, 216, 138, .15); color: #ffd88a; }
 .sf-diff.d2 { background: rgba(255, 127, 174, .15); color: #ff7fae; }
 .sf-desc { color: #7fbfb4; line-height: 1.35; }
-.sf-meta { color: #5d8f88; font-size: 10.5px; }
+.sf-meta { color: #7faeaa; font-size: 10.5px; }
 /* slider di taratura: 2 colonne su desktop, 1 su mobile; range alto per il drag */
 .sf-slides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
 .sf-slide { background: linear-gradient(158deg, rgba(10, 24, 34, .68), rgba(3, 10, 18, .62)); border: 1px solid rgba(120, 230, 215, .14); border-radius: 12px; padding: 9px 12px 10px; }
@@ -507,7 +515,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-slide-head span { color: #9fd8cf; }
 .sf-slide-head b { color: #eafffa; font-variant-numeric: tabular-nums; }
 .sf-slide input[type=range] { width: 100%; height: 26px; accent-color: #35e0c8; cursor: pointer; }
-.sf-range-hint { color: #5d8f88; font-size: 10px; margin-top: 2px; }
+.sf-range-hint { color: #7faeaa; font-size: 10px; margin-top: 2px; }
 /* budget live: stato di partenza risultante dalla taratura */
 .sf-budget {
   margin-top: 12px; padding: 8px 12px; border: 1px dashed rgba(80,220,200,.3); border-radius: 10px;
@@ -526,7 +534,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-actions .sf-danger { color: #ff9fb4; border-color: rgba(255, 127, 174, .35); }
 .sf-actions .sf-danger:hover { background: rgba(255, 127, 174, .18); }
 .sf-actions .sf-preset.active { background: rgba(53, 224, 200, .3); border-color: rgba(53, 224, 200, .65); color: #eafffa; font-weight: 600; }
-.sf-note { margin-top: 10px; color: #5d8f88; font-size: 11px; line-height: 1.45; }
+.sf-note { margin-top: 10px; color: #7faeaa; font-size: 11px; line-height: 1.45; }
 /* vista "run in corso" e risultato */
 .sf-progress { color: #9fd8cf; margin-bottom: 6px; }
 .sf-progress b { color: #eafffa; font-variant-numeric: tabular-nums; }
@@ -538,7 +546,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-gate.bad { background: rgba(255, 127, 174, .12); color: #ff8fa3; border: 1px solid rgba(255, 127, 174, .3); }
 .sf-score { text-align: center; margin: 6px 0 12px; color: #9fd8cf; }
 .sf-score b { font-size: 40px; color: #eafffa; font-weight: 700; }
-.sf-score span { color: #5d8f88; }
+.sf-score span { color: #7faeaa; }
 .sf-metric { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
 .sf-metric > span { width: 132px; color: #9fd8cf; flex: none; }
 .sf-metric b { width: 30px; text-align: right; color: #eafffa; font-variant-numeric: tabular-nums; }
@@ -554,7 +562,7 @@ body.calibra .sandbox-only { display: none; }
 .sf-hints li { margin: 5px 0; line-height: 1.4; }
 @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
   #sfidahud { top: 8px; font-size: 11px; width: 360px; max-width: 96vw; padding: 7px 10px 8px; }
-  #sfida-hud-pause { width: 32px; height: 32px; font-size: 13px; }
+  #sfida-hud-pause { width: 34px; height: 34px; font-size: 14px; }
   .sfh-score { width: 62px; }
   .sfh-score b { font-size: 24px; }
   .sfh-g > span { width: 52px; font-size: 9.5px; }
@@ -835,6 +843,15 @@ body.photo-mode #photo-actions { display: flex; }
   #photo-actions button { min-height: 44px; padding: 9px 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* issue #46: niente animazioni/transizioni UI con reduced-motion */
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
   #boot, .boot-logo, .boot-bar i { animation: none; transition: none; }
   #photo-flash.go { animation: none; opacity: 0; }
+  .event-marker-ring::after { animation: none; opacity: 0; }
+  .event-marker-ring { transition: none; }
 }

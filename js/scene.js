@@ -20,6 +20,7 @@ import { createPonds } from './scene-ponds.js';
 import { createFauna } from './scene-fauna.js';
 import { createLandmarks } from './scene-landmarks.js';
 import { tr, onLangChange } from './i18n.js';
+import { prefersReducedMotion, onReducedMotionChange } from './a11y.js';
 
 /* ---------- renderer / scena / camera ---------- */
 const app = $('app');
@@ -48,7 +49,12 @@ export const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 
 camera.position.set(200, 250, 600);
 
 export const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+// issue #46: con prefers-reduced-motion niente inerzia della camera
+controls.enableDamping = !prefersReducedMotion();
+onReducedMotionChange(r => {
+  controls.enableDamping = !r;
+  if (r) try { controls.update(); } catch { /* best effort */ }
+});
 controls.dampingFactor = 0.06;
 controls.maxDistance = 1600;
 controls.minDistance = 15;

@@ -174,6 +174,87 @@ try {
       }));
       ok('A: ritorno lingua IT', it.lang === 'it' && it.ls === 'it' && it.prey, JSON.stringify(it));
     }
+    // issue #46: accessibilita' — ruoli/etichette ARIA
+    const aria = await page.evaluate(() => {
+      const has = (id) => { const el = document.getElementById(id); return !!(el && (el.getAttribute('aria-label') || el.textContent.trim())); };
+      return {
+        dialog: document.getElementById('overlay').getAttribute('role') === 'dialog' && document.getElementById('overlay').getAttribute('aria-modal') === 'true',
+        sfidaDialog: document.getElementById('sfida').getAttribute('role') === 'dialog' && !!document.getElementById('sfida').getAttribute('aria-label'),
+        labels: ['btn-help','btn-menu','sfida-hud-pause','cellpanel-close','evolvepanel-close','chronpanel-close','sfida-close','btn-sound','btn-photo','btn-grid','btn-evolve','btn-chron','btn-follow'].every(has),
+        tabs: ['ov-tab-bioma','ov-tab-sfida'].every(id => document.getElementById(id).getAttribute('aria-controls')) && document.getElementById('ov-bioma').getAttribute('role') === 'tabpanel',
+        panels: ['cellpanel','evolvepanel','chronpanel'].every(id => document.getElementById(id).getAttribute('role') === 'region' && document.getElementById(id).getAttribute('aria-labelledby')),
+        canvases: document.getElementById('spark').getAttribute('role') === 'img' && !!document.getElementById('minimap').getAttribute('aria-label'),
+        toast: document.getElementById('toast').getAttribute('role') === 'status' && document.getElementById('toast').getAttribute('aria-live') === 'polite',
+        seed: document.getElementById('stat-seed').getAttribute('role') === 'button' && document.getElementById('stat-seed').tabIndex === 0,
+      };
+    });
+    ok('A: ARIA e ruoli (dialog, label, tabpanel, region, live, seed)', Object.values(aria).every(Boolean), JSON.stringify(aria));
+    const contrast = await page.evaluate(() => {
+      const parse = s => (s.match(/\d+/g) || []).map(Number);
+      const lum = ([r,g,b]) => { const c=[r,g,b].map(v=>{ v/=255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); }); return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]; };
+      const fg = parse(getComputedStyle(document.querySelector('#hud .sub')).color);
+      const bg = [35, 56, 69];
+      const a = lum(fg), b = lum(bg);
+      return { ratio: (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05), fg };
+    });
+    ok('A: contrasto HUD attenuato >= 4.5:1', contrast.ratio >= 4.5, JSON.stringify(contrast));
+    // scorciatoie pannelli + focus nelle modali
+    await page.keyboard.press('KeyE'); await wait(200);
+    ok('A: E apre la dashboard (aria-expanded)', await page.evaluate(() =>
+      document.getElementById('evolvepanel').classList.contains('show') &&
+      document.getElementById('btn-evolve').getAttribute('aria-expanded') === 'true'));
+    await page.keyboard.press('KeyE'); await wait(150);
+    await page.keyboard.press('KeyC'); await wait(200);
+    ok('A: C apre la cronaca (aria-expanded)', await page.evaluate(() =>
+      document.getElementById('chronpanel').classList.contains('show') &&
+      document.getElementById('btn-chron').getAttribute('aria-expanded') === 'true'));
+    await page.keyboard.press('KeyC'); await wait(150);
+    await page.keyboard.press('KeyK'); await wait(250);
+    ok('A: K apre la Sfida con focus nel dialog', await page.evaluate(() =>
+      document.getElementById('sfida').classList.contains('show') &&
+      document.getElementById('mode-calibra').getAttribute('aria-pressed') === 'true' &&
+      document.getElementById('sfida').contains(document.activeElement)));
+    await page.keyboard.press('Escape'); await wait(200);
+    ok('A: ESC chiude la Sfida e ripristina Osserva', await page.evaluate(() =>
+      !document.getElementById('sfida').classList.contains('show') &&
+      document.getElementById('mode-osserva').getAttribute('aria-pressed') === 'true'));
+    await page.focus('#btn-help');
+    await page.keyboard.press('KeyH'); await wait(200);
+    ok('A: H apre la guida e porta il focus sulla tab attiva', await page.evaluate(() =>
+      document.getElementById('overlay').classList.contains('show') &&
+      document.getElementById('overlay').contains(document.activeElement) &&
+      document.querySelector('.ov-tab.active') === document.activeElement));
+    await page.keyboard.press('ArrowRight'); await wait(120);
+    ok('A: frecce cambiano tab della guida', await page.evaluate(() =>
+      document.getElementById('ov-tab-sfida').classList.contains('active') &&
+      document.getElementById('ov-tab-sfida').getAttribute('aria-selected') === 'true'));
+    await page.evaluate(() => {
+      const ov = document.getElementById('overlay');
+      const list = [...ov.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(e => e.getClientRects().length > 0);
+      list[list.length - 1].focus();
+    });
+    await page.keyboard.press('Tab'); await wait(80);
+    ok('A: Tab cicla dentro la guida (focus trap)', await page.evaluate(() =>
+      document.getElementById('overlay').contains(document.activeElement) &&
+      document.activeElement.id === 'ov-tab-bioma'));
+    await page.keyboard.press('Escape'); await wait(200);
+    ok('A: ESC chiude la guida e ripristina il focus', await page.evaluate(() =>
+      !document.getElementById('overlay').classList.contains('show') &&
+      document.activeElement === document.getElementById('btn-help')));
+    const pausedBefore = await page.evaluate(() => window.__bioma.ST.paused);
+    await page.focus('#btn-help');
+    await page.keyboard.press('Space'); await wait(200);
+    const spaceRes = await page.evaluate(() => ({
+      paused: window.__bioma.ST.paused,
+      help: document.getElementById('overlay').classList.contains('show'),
+    }));
+    ok('A: Spazio su un pulsante focusato attiva il pulsante (non la pausa)', spaceRes.help && spaceRes.paused === pausedBefore, JSON.stringify(spaceRes));
+    await page.keyboard.press('Escape'); await wait(150);
+    await page.focus('#speed');
+    await page.keyboard.press('KeyC'); await wait(150);
+    ok('A: scorciatoie ignorate quando il focus e\' su un controllo', await page.evaluate(() =>
+      !document.getElementById('chronpanel').classList.contains('show')));
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
     // save -> localStorage, load -> mondo ripristinato
     await page.click('#btn-save');
     await wait(500);
@@ -247,9 +328,46 @@ try {
     ok('D: net "collegato" con server', net === 'collegato', net);
     const info = await page.evaluate(() => ({ prey: window.__bioma.preyCells.length, t: window.__bioma.ST.simT }));
     ok('D: mondo vivo dal server', info.prey > 0, `prede=${info.prey}`);
-    await wait(1500);
+    await page.waitForFunction(t0 => window.__bioma.ST.simT > t0, { timeout: 6000 }, info.t).catch(() => {});
     const t1 = await page.evaluate(() => window.__bioma.ST.simT);
     ok('D: la simulazione sul server avanza', t1 > info.t, `simT ${info.t.toFixed(1)} -> ${t1.toFixed(1)}`);
+    await page.close();
+  }
+
+  // ---- E) accessibilita': reduced-motion + target touch mobile ----
+  {
+    const page = await newPage();
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await page.goto(`http://127.0.0.1:${PORT}/?solo=1&seed=7`, { waitUntil: 'networkidle0' });
+    await page.waitForFunction('window.__bioma && window.__bioma.ST');
+    await wait(600);
+    const rm = await page.evaluate(() => {
+      const cs = getComputedStyle(document.getElementById('toast'));
+      const dur = (cs.transitionDuration || '0s').split(',').map(s => parseFloat(s) || 0);
+      return {
+        damping: window.__bioma.controls.enableDamping,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        motion: Math.max(...dur),
+      };
+    });
+    ok('E: reduced-motion disattiva damping e transizioni', rm.reduced && rm.damping === false && rm.motion <= 0.01, JSON.stringify(rm));
+    await page.keyboard.press('KeyE'); await wait(200);
+    const touch = await page.evaluate(() => {
+      const r = id => document.getElementById(id).getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('#evolve-tabs-species button')].map(b => b.getBoundingClientRect().height);
+      const q = r('quality-select'), l = r('lang-select'), fold = r('evolvepanel-fold'), close = r('evolvepanel-close');
+      return { fold: [fold.width, fold.height], close: [close.width, close.height], tab: Math.min(...tabs), q: q.height, l: l.height };
+    });
+    ok('E: target touch >= 34px (pannello/fold/close, tab, select)',
+      touch.fold[0] >= 34 && touch.fold[1] >= 34 && touch.close[0] >= 34 && touch.close[1] >= 34 &&
+      touch.tab >= 34 && touch.q >= 34 && touch.l >= 34, JSON.stringify(touch));
+    await page.tap('#btn-menu'); await wait(150);
+    const menu = await page.evaluate(() => ({
+      exp: document.getElementById('btn-menu').getAttribute('aria-expanded'),
+      label: document.getElementById('btn-menu').getAttribute('aria-label'),
+    }));
+    ok('E: menu mobile aria-expanded e aria-label', menu.exp === 'true' && /Chiudi/.test(menu.label), JSON.stringify(menu));
     await page.close();
   }
 

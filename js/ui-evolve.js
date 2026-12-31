@@ -26,6 +26,7 @@ export function openEvolve() {
   closeOtherPanels('evolve');
   evolveOpen = true;
   $('btn-evolve').classList.add('active');
+  $('btn-evolve').setAttribute('aria-expanded', 'true');
   $('evolvepanel').classList.add('show');
   renderEvolveTabs();
   drawEvolve();
@@ -37,6 +38,7 @@ export function closeEvolve() {
   if (!evolveOpen) return;
   evolveOpen = false;
   $('btn-evolve').classList.remove('active');
+  $('btn-evolve').setAttribute('aria-expanded', 'false');
   $('evolvepanel').classList.remove('show');
 }
 registerPanel('evolve', closeEvolve);
@@ -85,7 +87,7 @@ function drawEvolveChart() {
   const yOf = v => H - pad - ((clamp(v, lo, hi) - lo) / (hi - lo)) * (H - 2 * pad);
   ctx.strokeStyle = 'rgba(80,220,200,.15)';
   ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
-  ctx.fillStyle = '#5d8f88'; ctx.font = '9px sans-serif';
+  ctx.fillStyle = '#7faeaa'; ctx.font = '9px sans-serif';
   ctx.fillText(hi >= 10 ? hi.toFixed(0) : hi.toFixed(1), 3, 10);
   ctx.fillText(lo >= 10 ? lo.toFixed(0) : lo.toFixed(1), 3, H - 3);
   // campioni non nulli (popolazione estinta = buca, non crash)

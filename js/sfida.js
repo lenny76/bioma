@@ -28,6 +28,7 @@ import { Cell, Food, spawnOnLand, spawnFoodOnLand } from './entities.js';
 import { solo, send } from './net.js';
 import { closePanelsOnMobile } from './ui-panel-sync.js';
 import { t as tt, onLangChange } from './i18n.js';
+import { rememberFocus, focusModal, restoreFocus } from './a11y.js';
 
 let game = null;            // { phase, scenario, calibration, samples, score } (scenarios.js)
 let open = false;           // pannello visibile
@@ -149,10 +150,13 @@ export function isSfidaOpen() { return open; }
 export function openSfida() {
   if (open) return;
   closePanelsOnMobile();
+  rememberFocus($('sfida'));
   open = true;
   renderSfida();
   $('sfida').classList.add('show');
+  $('sfida').scrollTop = 0;
   renderMode();
+  focusModal($('sfida'));
 }
 
 export function closeSfida() {
@@ -160,6 +164,7 @@ export function closeSfida() {
   open = false;
   $('sfida').classList.remove('show');
   renderMode();
+  restoreFocus($('sfida'));
 }
 
 export function toggleSfida() { if (open) closeSfida(); else openSfida(); }
@@ -173,6 +178,8 @@ function renderMode() {
   const calibra = open || !!(game && game.phase === 'running');
   $('mode-osserva').classList.toggle('active', !calibra);
   $('mode-calibra').classList.toggle('active', calibra);
+  $('mode-osserva').setAttribute('aria-pressed', String(!calibra));
+  $('mode-calibra').setAttribute('aria-pressed', String(calibra));
   document.body.classList.toggle('calibra', calibra);
 }
 

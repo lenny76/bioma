@@ -65,7 +65,7 @@ function renderCellPanel() {
         ? '<div class="row"><span>🐇 ' + t('panel.tim') + '</span><b>' + (c.t.tim || 1).toFixed(2) + '</b></div>' +
           '<div class="row"><span>👥 ' + t('panel.herd') + '</span><b>' + (c.t.herd || 1).toFixed(2) + '</b></div>' : '')) +
     '<div class="row"><span>🛡 ' + t('panel.res') + '</span><b>' + (c.t.res || 0).toFixed(2) +
-    ' <span style="color:#5d8f88">(×' + infectChanceFor(c.t.res).toFixed(3) + t('panel.resHint') + ')</span></b></div>' +
+    ' <span style="color:#7faeaa">(×' + infectChanceFor(c.t.res).toFixed(3) + t('panel.resHint') + ')</span></b></div>' +
     (c.inf > 0 ? '<div class="row"><span>🦠 ' + t('panel.state') + '</span><b style="color:#8aff4a">' + t('panel.infected') + '</b></div>' : '') +
     (c.handle > 0 ? '<div class="row"><span>🍖 ' + t('panel.state') + '</span><b style="color:#e8a33a">' + t('panel.processing', { s: c.handle.toFixed(1) }) + '</b></div>' : '') +
     (c.t.maxAge > 0 ? '<div class="row"><span>⏳ ' + t('panel.age') + '</span><b style="color:' +

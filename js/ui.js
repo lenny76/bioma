@@ -10,9 +10,10 @@ import { pickCellAt } from './views.js';
 import { zoneInfo } from './inspect.js';
 import { send, connected, solo } from './net.js';
 import { VERSION } from './version.js';
-import { isSfidaOpen, closeSfida } from './sfida.js';
+import { isSfidaOpen, closeSfida, toggleSfida } from './sfida.js';
 import { wxName } from './ui-wx.js';
 import { t, onLangChange } from './i18n.js';
+import { rememberFocus, focusModal, restoreFocus } from './a11y.js';
 import { toast } from './ui-toast.js';
 import { toggleChron, closeChron, updateChron, isChronOpen } from './ui-chron.js';
 import { drawMinimap, toggleFollow, updateFollow } from './ui-minimap.js';
@@ -178,7 +179,11 @@ export function togglePause() {
   setTxt('btn-pause', ST.paused ? '▶ ' + t('btn.resume') : '⏸ ' + t('btn.pause'));
   send({ cmd: 'pause', v: ST.paused });
 }
-onLangChange(() => { updateHUD(); });
+function syncSeedAria() {
+  const el = $('stat-seed');
+  if (el) el.setAttribute('aria-label', t('seed.aria'));
+}
+onLangChange(() => { updateHUD(); syncSeedAria(); });
 export function wireUI() {
   /* versione build (statica: scripts/set-version.mjs la rigenera a ogni dev/build)
      in HUD e in cima al modale istruzioni (su mobile il sottotitolo HUD è nascosto) */
@@ -205,20 +210,32 @@ export function wireUI() {
   /* menu comandi mobile: pill ☰ apre/chiude la foglia; dopo il tap su un'azione
      la foglia si chiude da sola (è un menu, non una toolbar) — lo slider no.
      Aprendo il menu si chiudono i pannelli mobile (non coprano i comandi). */
+  const syncMenuBtn = () => {
+    const btn = $('btn-menu');
+    if (!btn) return;
+    const open = $('bottombar').classList.contains('menu-open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', t(open ? 'btn.menu.close' : 'btn.menu.open'));
+    btn.title = t(open ? 'btn.menu.close' : 'btn.menu.open');
+  };
   $('btn-menu').onclick = () => {
     const open = $('bottombar').classList.toggle('menu-open');
     if (open) closePanelsOnMobile();
+    syncMenuBtn();
   };
+  syncMenuBtn();
   /* riduci/espandi i pannelli su mobile: il tasto ▾ lascia solo la barra titolo */
   const wireFold = (panelId, btnId) => {
     const panel = $(panelId), btn = $(btnId);
     if (!panel || !btn) return;
+    btn.setAttribute('aria-expanded', 'true');
     btn.onclick = e => {
       e.stopPropagation();
       const collapsed = panel.classList.toggle('is-collapsed');
       btn.textContent = collapsed ? '▸' : '▾';
-      btn.title = collapsed ? 'Espandi pannello' : 'Riduci pannello';
+      btn.title = t(collapsed ? 'panel.expand' : 'panel.collapse');
       btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-expanded', String(!collapsed));
     };
   };
   wireFold('cellpanel', 'cellpanel-fold');
@@ -227,6 +244,7 @@ export function wireUI() {
   $('controls').addEventListener('click', e => {
     if ($('bottombar').classList.contains('menu-open') && e.target.closest('button')) {
       $('bottombar').classList.remove('menu-open');
+      syncMenuBtn();
     }
   });
   $('btn-reset').onclick = () => {
@@ -240,11 +258,18 @@ export function wireUI() {
   $('btn-save').onclick = doSave;
   $('btn-load').onclick = doLoad;
   refreshLoadBtn();
-  $('stat-seed').onclick = async () => {   // click sul seed: copia in clipboard
+  const copySeedLink = async () => {   // click sul seed: copia in clipboard
     const link = location.origin + location.pathname + '?seed=' + ST.seed;
     try { await navigator.clipboard.writeText(link); toast('🌱 ' + t('toast.linkCopied', { seed: ST.seed })); }
     catch { toast('🌱 ' + t('toast.linkFallback', { seed: ST.seed, url: link })); }
   };
+  const seedEl = $('stat-seed');
+  seedEl.onclick = copySeedLink;
+  // issue #46: il seed è raggiungibile e attivabile da tastiera
+  seedEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copySeedLink(); }
+  });
+  syncSeedAria();
   /* issue #17: guida a tab (🌍 Bioma / 🎯 Sfida). La tab di partenza dipende dalla
      modalità corrente (body.calibra = pannello Sfida aperto o run in corso): in
      Calibra si aprono le regole del gioco, in Osserva la descrizione dell'ecosistema.
@@ -258,24 +283,44 @@ export function wireUI() {
     $('ov-tab-sfida').classList.toggle('active', !bioma);
     $('ov-tab-bioma').setAttribute('aria-selected', String(bioma));
     $('ov-tab-sfida').setAttribute('aria-selected', String(!bioma));
+    $('ov-tab-bioma').tabIndex = bioma ? 0 : -1;
+    $('ov-tab-sfida').tabIndex = bioma ? -1 : 0;
     $('overlay').scrollTop = 0;   // la tab nuova parte dall'alto
   }
   function openHelp() {
     closePanelsOnMobile();
     setHelpTab(document.body.classList.contains('calibra') ? 'sfida' : 'bioma');
+    rememberFocus($('overlay'));
     $('overlay').classList.add('show');
+    focusModal($('overlay'));
+  }
+  function closeHelp() {
+    if (!$('overlay').classList.contains('show')) return;
+    $('overlay').classList.remove('show');
+    restoreFocus($('overlay'));
   }
   function toggleHelp() {
-    if ($('overlay').classList.contains('show')) $('overlay').classList.remove('show');
+    if ($('overlay').classList.contains('show')) closeHelp();
     else openHelp();
   }
   $('btn-help').onclick = toggleHelp;
   $('ov-tab-bioma').onclick = () => setHelpTab('bioma');
   $('ov-tab-sfida').onclick = () => setHelpTab('sfida');
-  $('btn-close-help').onclick = () => $('overlay').classList.remove('show');
+  /* issue #46: tab della guida con frecce (pattern ARIA tabs) */
+  const ovTabs = document.querySelector('.ov-tabs');
+  if (ovTabs) ovTabs.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    let next = $('ov-tab-bioma').classList.contains('active') ? 'sfida' : 'bioma';
+    if (e.key === 'Home') next = 'bioma';
+    else if (e.key === 'End') next = 'sfida';
+    setHelpTab(next);
+    $(next === 'bioma' ? 'ov-tab-bioma' : 'ov-tab-sfida').focus();
+  });
+  $('btn-close-help').onclick = closeHelp;
   /* tap fuori dal pannello (backdrop) chiude: su mobile non c'è ESC */
   $('overlay').addEventListener('click', e => {
-    if (e.target === $('overlay')) $('overlay').classList.remove('show');
+    if (e.target === $('overlay')) closeHelp();
   });
   $('cellpanel-close').onclick = () => { closeCellPanel(); closeZonePanel(); };
 
@@ -299,13 +344,15 @@ export function wireUI() {
     if (ghits.length) openZonePanel(zoneInfo(ghits[0].point.x, ghits[0].point.z));
   });
 
-  /* tastiera */
+  /* tastiera (issue #46: rispetta i controlli nativi e le modali) */
   addEventListener('keydown', e => {
     if (e.repeat) return;  // tiene premuto un tasto: nessuna ripetizione (es. Space che lampeggia la pausa)
+    const tgt = e.target;
+    const tag = tgt && tgt.tagName;
+    const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (tgt && tgt.isContentEditable);
     // modalità foto: P entra/esce, ESC esce; gli altri tasti mondo restano muti
     if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const tag = e.target && e.target.tagName;
-      if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+      if (!typing) {
         e.preventDefault();
         togglePhoto();
         return;
@@ -316,21 +363,38 @@ export function wireUI() {
       return;
     }
     if (e.ctrlKey && e.code === 'KeyS') { e.preventDefault(); doSave(); return; }  // salva, non il save del browser
-    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
-    else if (e.code === 'Escape') {
+    if (e.code === 'Escape') {
       if (isSfidaOpen()) closeSfida();                 // o il pannello Sfida (issue #14)
       else if (isCellPanelOpen()) closeCellPanel();     // chiude il pannello info cellula
       else if (isZonePanelOpen()) closeZonePanel();     // o la scheda ispezione terreno
       else if (isEvolveOpen()) closeEvolve();           // o la dashboard evolativa
       else if (isChronOpen()) closeChron();             // o la cronaca
-      else if ($('bottombar').classList.contains('menu-open')) $('bottombar').classList.remove('menu-open');  // o il menu mobile
-      else $('overlay').classList.remove('show');       // o la guida
+      else if ($('bottombar').classList.contains('menu-open')) {  // o il menu mobile
+        $('bottombar').classList.remove('menu-open'); syncMenuBtn();
+      }
+      else closeHelp();                                 // o la guida
+      return;
     }
-    else if (e.code === 'KeyF') toggleFollow();
+    // campi/select: lascia agire la tastiera nativa (frecce, spazio, digitazione)
+    if (typing) return;
+    // modale aperta: solo H/? (chiude/riapre la guida), niente scorciatoie globali
+    const modalOpen = $('overlay').classList.contains('show') || isSfidaOpen();
+    if (modalOpen) {
+      if (e.code === 'KeyH' || e.key === '?') toggleHelp();
+      return;
+    }
+    if (e.code === 'Space') {
+      // su un controllo focusato lo Spazio attiva il controllo nativo
+      const onControl = tgt && tgt.closest && tgt.closest('button, input, select, textarea, a, [role="button"]');
+      if (!onControl) { e.preventDefault(); togglePause(); }
+      return;
+    }
+    if (e.code === 'KeyF') toggleFollow();
     else if (e.code === 'KeyS') send({ cmd: 'storm' });
     else if (e.code === 'KeyH' || e.key === '?') toggleHelp();   // issue #17: anche «?» (Shift+/)
     else if (e.code === 'KeyG') cycleGrid();
     else if (e.code === 'KeyE') toggleEvolve();
     else if (e.code === 'KeyC') toggleChron();
+    else if (e.code === 'KeyK') toggleSfida();                  // issue #46: pannello Sfida da tastiera
   });
 }

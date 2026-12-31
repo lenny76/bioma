@@ -2599,3 +2599,43 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   mobile switch nel viewport, zero errori); browser-smoke **17/17** (nuovi
   check switch EN/IT in CI); build + build:single ok (~439 kB); nessuna
   modifica a modello/RNG (balance gate invariato).
+
+## Accessibilita': tastiera, focus, reduced-motion, ARIA, contrasto (issue #46, 2026-12-31)
+
+- **Nuovo `js/a11y.js`** (browser-only): `prefersReducedMotion()` +
+  `onReducedMotionChange()`, gestione focus modali (`rememberFocus`,
+  `focusModal`, `restoreFocus`, `trapTab`, `initA11y`) con trap del Tab in
+  `#overlay`/`#sfida` e ripristino del focus all'uscita.
+- **Tastiera** (`ui.js`): `K` apre/chiude il pannello Sfida; frecce
+  `←`/`→`/`Home`/`End` sulle tab della guida (pattern ARIA tabs); scorciatoie
+  ignorate quando il focus e' su input/select/textarea (niente effetti
+  collaterali), `Spazio` su un pulsante focusato attiva il pulsante nativo
+  invece della pausa, scorciatoie globali sospese con modale aperta (solo ESC
+  e H/?); il seed `#stat-seed` e' raggiungibile con Tab e attivabile con
+  Enter/Spazio; menu mobile e pannelli sincronizzano `aria-expanded` /
+  `aria-pressed`; tab della guida e pulsanti Sfida/Osserva con stato ARIA.
+- **ARIA/markup** (`index.html`, `ui-*.js`, `sfida.js`): `role="dialog"` +
+  `aria-modal` e `aria-label` su guida e Sfida; `role="tabpanel"` e
+  `aria-controls`; `role="region"` + `aria-labelledby` sui pannelli;
+  `role="status"`/`role="log"` con `aria-live` su toast/cronaca; `role="img"`
+  + label su sparkline/minimappa; `aria-label` su tutti i pulsanti icona e
+  chiudi pannelli; `aria-pressed` su Follow/Grid/Osserva/Calibra; aggiornamenti
+  da tastiera tramite `a11y.js` e `ui.js`.
+- **Reduced motion**: `scene.js` disattiva il damping di OrbitControls (e
+  reagisce al cambio preferenza), `ui-events.js` fa saltare la camera al
+  target senza tween, CSS universale azzera transizioni/animazioni UI (gia'
+  coperti marker eventi, boot e flash foto).
+- **Contrasto e touch**: `--muted-dim`/testi attenuati da `#5d8f88` a
+  `#7faeaa` (>=4.95:1 sul caso peggiore HUD su cielo luminoso), vetro HUD piu'
+  opaco (.88/.86), hint piu' leggibile; su mobile target >= 34px per
+  fold/chiudi pannelli, tab evoluzione, preset velocita', salto cronaca e
+  pausa HUD Sfida.
+- **Guida**: elenco scorciatoie aggiornato in IT e EN (`K` per la Sfida,
+  frecce per le tab, nuove etichette tradotte in `js/i18n.js`).
+- **Verifiche**: smoke **173/173**; browser-smoke **34/34** (nuovi check:
+  ARIA/ruoli, contrasto HUD, E/C/K da tastiera, focus trap/restore nella guida,
+  ESC Sfida, Spazio su pulsante, guardia focus su input, reduced-motion con
+  damping/transizioni off, target touch mobile, menu mobile aria); `temp/check-i18n.mjs` **12/12**,
+  `temp/check-menu.mjs` **15/15**, `temp/check-evolve.mjs` **27/27**,
+  `temp/check-sfida.mjs` **80/80**; build + build:single ok; nessuna modifica
+  a modello/RNG (balance gate invariato).

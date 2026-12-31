@@ -21,6 +21,7 @@ export function toggleChron() {
   if (chronOpen) closeOtherPanels('chron');
   $('chronpanel').classList.toggle('show', chronOpen);
   $('btn-chron').classList.toggle('active', chronOpen);
+  $('btn-chron').setAttribute('aria-expanded', String(chronOpen));
   if (chronOpen) { chronSeenVer = -1; updateChron(); }
 }
 export function closeChron() {
@@ -28,6 +29,7 @@ export function closeChron() {
   chronOpen = false;
   $('chronpanel').classList.remove('show');
   $('btn-chron').classList.remove('active');
+  $('btn-chron').setAttribute('aria-expanded', 'false');
 }
 registerPanel('chron', closeChron);
 /* timestamp di gioco: giorno + orologio (stesso offset del clock HUD) */

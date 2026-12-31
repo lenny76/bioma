@@ -65,7 +65,13 @@ const STR = {
   'Evento ambientale attivo (effetti su cibo/decay/velocità) — o in arrivo: il meteo è programmato e preannunciato con il countdown': 'Active weather event (food/decay/speed effects) — or incoming: weather is scheduled and announced with a countdown',
   'Media tratti prede: velocità · efficienza · dimensione · resistenza (🛡)': 'Mean prey traits: speed · efficiency · size · resistance (🛡)',
   'Media predatore (velocità · efficienza · resistenza) · media velocità decompositori': 'Mean predator traits (speed · efficiency · resistance) · mean decomposer speed',
-  'Riduci pannello': 'Collapse panel', 'chiudi (ESC)': 'close (ESC)',
+  'Riduci pannello': 'Collapse panel', 'Espandi pannello': 'Expand panel', 'chiudi (ESC)': 'close (ESC)',
+  'Chiudi pannello': 'Close panel', 'Chiudi Sfida': 'Close Challenge',
+  'Guida': 'Guide', 'Guida (H)': 'Help (H)',
+  'Copia il link condivisibile del seed': 'Copy the seed share link',
+  'Andamento popolazioni (prede e predatori)': 'Population trend (prey and predators)',
+  'Mini-mappa del mondo': 'World minimap',
+  'Chiudi i comandi': 'Close commands',
   'record cumulativi del mondo': 'cumulative world records',
   'Sfida in corso — click: apri le valvole': 'Challenge running — click: open valves',
   'Disturbi attivi: 🔥 fuoco · 🦠 infetti · meteo · 🌘 in arrivo': 'Active disturbances: 🔥 fire · 🦠 infected · weather · 🌘 incoming',
@@ -194,6 +200,11 @@ const KEYS = {
   'btn.resume': { it: 'Via', en: 'Resume' },
   'btn.follow': { it: 'Segui', en: 'Follow' },
   'btn.following': { it: 'Segui V', en: 'Following V' },
+  'btn.menu.open': { it: 'Apri i comandi (mobile)', en: 'Open commands (mobile)' },
+  'btn.menu.close': { it: 'Chiudi i comandi', en: 'Close commands' },
+  'seed.aria': { it: 'Copia il link condivisibile del seed', en: 'Copy the seed share link' },
+  'panel.collapse': { it: 'Riduci pannello', en: 'Collapse panel' },
+  'panel.expand': { it: 'Espandi pannello', en: 'Expand panel' },
   'toast.saved.local': { it: 'Bioma salvato nel browser', en: 'Biome saved in the browser' },
   'toast.saved.server': { it: 'Bioma salvato sul server', en: 'Biome saved on the server' },
   'toast.loaded.local': { it: 'Bioma ricaricato dal browser', en: 'Biome reloaded from the browser' },
@@ -399,7 +410,7 @@ const KEYS = {
 /* contenuti guida (HTML) per EN; in IT si tiene l'originale di index.html */
 const HELP_EN = {
   '#ov-bioma h2': 'How the biome works',
-  '#ov-bioma .tip': '🖱 Drag to orbit · wheel to zoom · <b>click a cell</b> for its info panel · <b>click ground or water</b> for the zone card (elevation, biome, rivers, local food) — ✕ or ESC to close, the simulation keeps running · <b>G</b> inspection grid · <b>E</b> evolution dashboard · <b>C</b> chronicle · <b>F</b> follow a cell · <b>S</b> storm · <b>M</b> audio · <b>Space</b> pause · <b>P</b> photo mode · <b>+ / -</b> language switch in the bottom bar · <b>?seed=</b> in the URL starts a specific world on first server boot',
+  '#ov-bioma .tip': '🖱 Drag to orbit · wheel to zoom · <b>click a cell</b> for its info panel · <b>click ground or water</b> for the zone card (elevation, biome, rivers, local food) — ✕ or ESC to close, the simulation keeps running · <b>G</b> inspection grid · <b>E</b> evolution dashboard · <b>C</b> chronicle · <b>K</b> Challenge panel · <b>F</b> follow a cell · <b>S</b> storm · <b>M</b> audio · <b>Space</b> pause · <b>P</b> photo mode · <b>+ / -</b> language switch in the bottom bar · <b>?seed=</b> in the URL starts a specific world on first server boot',
   '#ov-bioma .grid': [
     '<p><b class="c-prey">🟢 Prey</b> — eat green nutrients on the ground and divide when they have energy, mutating speed, sense, size and efficiency. Predators hunt them: fleeing prey can sprint faster, but stamina drains.</p>',
     '<p><b class="c-pred">🔴 Predators</b> — faster, but they starve without hunting. One prey = +50 energy. They can also scavenge carcasses when starving. Behaviour genes (aggression, territory) are inherited.</p>',
@@ -420,7 +431,7 @@ const HELP_EN = {
     '<p><b>🚰 Live valves</b> — only during a run: <b>☄ food</b> (emergency stock near the herd) and <b>🚶 immigration</b> (×0–×3 respawn rate multiplier). Use them wisely.</p>',
     '<p><b>🔓 Progression</b> — 3 scenarios of increasing difficulty; passing one <b>unlocks</b> the next; your <b>best score ★</b> is stored in the browser.</p>',
     '<p><b>💡 Hints</b> — at the end of a run the result screen lists up to <b>4 suggestions</b> on what to improve, tied to the scenario knobs.</p>',
-    '<p><b>⌨️ Keys and modes</b> — <b>ESC</b> closes the panel (the run continues), <b>H</b> or <b>?</b> opens this guide, <b>Space</b> pauses; presets <b>0.5×–4×</b> set speed. In Tune mode world-mutating actions are <b>hidden</b>: you calibrate, not manipulate.</p>',
+    '<p><b>⌨️ Keys and modes</b> — <b>ESC</b> closes the panel (the run continues), <b>H</b> or <b>?</b> opens this guide, <b>K</b> opens the Challenge panel, <b>←</b>/<b>→</b> switch guide tabs, <b>Space</b> pauses; presets <b>0.5×–4×</b> set speed. In Tune mode world-mutating actions are <b>hidden</b>: you calibrate, not manipulate.</p>',
   ].join(''),
 };
 

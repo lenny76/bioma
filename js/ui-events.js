@@ -11,6 +11,7 @@ import { camera, controls, meshHeightAt } from './scene.js';
 import { stopFollow } from './ui-minimap.js';
 import { flushOrbitInertia } from './touch.js';
 import { t, translateChronicle, onLangChange } from './i18n.js';
+import { prefersReducedMotion } from './a11y.js';
 
 const MAX_MARKERS = 4;                 // massimo di marker da cronaca (i più recenti)
 const TTL_DEFAULT = 20;                // durata in secondi di simulazione
@@ -139,6 +140,15 @@ export function focusEvent(x, z) {
   const dist = clamp(FOCUS_DIST, controls.minDistance, controls.maxDistance);
   _off.normalize().multiplyScalar(dist);
   const toCam = toTgt.clone().add(_off);
+  // issue #46: reduced-motion = salto secco, niente tween animato
+  if (prefersReducedMotion()) {
+    tween = null;
+    camera.position.copy(toCam);
+    controls.target.copy(toTgt);
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+    return;
+  }
   tween = {
     // tempo reale (non dt del render): il tween dura FOCUS_DUR anche se il
     // frame rate crolla (software renderer, dispositivi lenti)

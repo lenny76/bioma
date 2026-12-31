@@ -36,7 +36,7 @@
 
 <div id="hud">
   <h1>BIOMA 3D <span>·</span> vita sul terreno</h1>
-  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-version" title="versione build — data/ora dell'ultima build (formato vAAAA.MM.GG.HH.mm)">v—</span> · <span id="stat-seed" title="click: copia il link condivisibile (?seed=…) — genera un mondo nuovo solo al primo avvio del server (senza save)">🌱 #—</span></div>
+  <div class="sub">stagioni · tempeste · catena alimentare · mutazione<br><span id="stat-version" title="versione build — data/ora dell'ultima build (formato vAAAA.MM.GG.HH.mm)">v—</span> · <span id="stat-seed" role="button" tabindex="0" aria-label="Copia il link condivisibile del seed" title="click: copia il link condivisibile (?seed=…) — genera un mondo nuovo solo al primo avvio del server (senza save)">🌱 #—</span></div>
   <div class="row season"><span id="stat-season">🌸 Primavera</span><b id="stat-clock">06:00</b></div>
   <div class="row m-hide" title="collegamento WebSocket al server di simulazione"><span>🖥 Server</span><b id="stat-net">…</b></div>
   <div class="row"><span>🟢 Prede</span><b id="stat-prey" class="prey">0</b></div>
@@ -55,8 +55,8 @@
   <div class="row m-hide"><span>FPS</span><b id="stat-fps">–</b></div>
   <div class="row avg m-hide" title="Media tratti prede: velocità · efficienza · dimensione · resistenza (🛡)"><span>⌀ prede</span><b id="stat-avg-prey">–</b></div>
   <div class="row avg m-hide" title="Media predatore (velocità · efficienza · resistenza) · media velocità decompositori"><span>⌀ pred · dec</span><b id="stat-avg-pd">–</b></div>
-  <canvas id="spark" class="m-hide" width="220" height="46"></canvas>
-  <canvas id="minimap" class="m-hide" width="140" height="140"></canvas>
+  <canvas id="spark" class="m-hide" role="img" aria-label="Andamento popolazioni (prede e predatori)" width="220" height="46"></canvas>
+  <canvas id="minimap" class="m-hide" role="img" aria-label="Mini-mappa del mondo" width="140" height="140"></canvas>
 </div>
 
 <div id="legend">
@@ -66,28 +66,28 @@
   <div><span class="dot" style="background:#f08a3c;color:#f08a3c"></span>necrofago — carcasse fresche</div>
   <div><span class="dot" style="background:#8aff4a;color:#8aff4a"></span>malato — contagio in corso (verde)</div>
   <div><span class="dot" style="background:#9dff6a;color:#9dff6a"></span>nutriente (cresce sul terreno)</div>
-  <div style="margin-top:6px;color:#5d8f88">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = pannello info · click sul suolo = scheda zona</div>
+  <div style="margin-top:6px;color:#7faeaa">estate: tempeste · inverno: carestia ·<br>di notte le cellule brillano ·<br>click su una cellula = pannello info · click sul suolo = scheda zona</div>
 </div>
 
 <div id="gridlegend"></div>
 
-<div id="cellpanel">
+<div id="cellpanel" role="region" aria-labelledby="cellpanel-title">
   <div id="cellpanel-head">
     <span id="cellpanel-title">Cellula</span>
     <div class="panel-actions">
-      <button id="cellpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
-      <button id="cellpanel-close" title="chiudi (ESC)">✕</button>
+      <button id="cellpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello" aria-expanded="true">▾</button>
+      <button id="cellpanel-close" title="chiudi (ESC)" aria-label="Chiudi pannello">✕</button>
     </div>
   </div>
   <div id="cellpanel-body"></div>
 </div>
 
-<div id="evolvepanel">
+<div id="evolvepanel" role="region" aria-labelledby="evolvepanel-title">
   <div id="evolvepanel-head">
-    <span>📈 Evoluzione</span>
+    <span id="evolvepanel-title">📈 Evoluzione</span>
     <div class="panel-actions">
-      <button id="evolvepanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
-      <button id="evolvepanel-close" title="chiudi (ESC)">✕</button>
+      <button id="evolvepanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello" aria-expanded="true">▾</button>
+      <button id="evolvepanel-close" title="chiudi (ESC)" aria-label="Chiudi pannello">✕</button>
     </div>
   </div>
   <div id="evolve-tabs-species" class="ev-tabs"></div>
@@ -96,12 +96,12 @@
   <canvas id="evolve-hist" width="256" height="54"></canvas>
   <div id="evolve-info"></div>
 </div>
-<div id="chronpanel">
+<div id="chronpanel" role="region" aria-labelledby="chronpanel-title">
   <div id="chronpanel-head">
-    <span>📜 Cronaca del bioma</span>
+    <span id="chronpanel-title">📜 Cronaca del bioma</span>
     <div class="panel-actions">
-      <button id="chronpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello">▾</button>
-      <button id="chronpanel-close" title="chiudi (ESC)">✕</button>
+      <button id="chronpanel-fold" class="panel-fold" title="Riduci pannello" aria-label="Riduci pannello" aria-expanded="true">▾</button>
+      <button id="chronpanel-close" title="chiudi (ESC)" aria-label="Chiudi pannello">✕</button>
     </div>
   </div>
   <div id="chron-records" title="record cumulativi del mondo"></div>
@@ -109,8 +109,8 @@
   <div class="note">registro effimero: non viene salvato con il mondo</div>
 </div>
 
-<div id="toast"></div>
-<div id="chrontoasts"></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="chrontoasts" role="log" aria-live="polite"></div>
 
 <!-- HUD live della Sfida (issue #15): armonia + gauge + shocks + popolazioni.
      Click (fuori dal tasto pausa) apre il pannello valvole. Nascosto fuori dalle run. -->
@@ -119,7 +119,7 @@
     <span id="sfida-name">🎯</span>
     <b id="sfida-clock"></b>
     <span id="sfida-shocks" title="Disturbi attivi: 🔥 fuoco · 🦠 infetti · meteo · 🌘 in arrivo"></span>
-    <button id="sfida-hud-pause" title="Pausa/riprendi (Spazio)">⏸</button>
+    <button id="sfida-hud-pause" title="Pausa/riprendi (Spazio)" aria-label="Pausa/riprendi (Spazio)">⏸</button>
   </div>
   <div class="sfh-prog"><i id="sfida-prog"></i></div>
   <div class="sfh-main">
@@ -134,11 +134,11 @@
   <div class="sfh-pops" id="sfida-pops"></div>
 </div>
 
-<div id="sfida">
+<div id="sfida" role="dialog" aria-modal="true" aria-label="Sfida — calibra il bioma">
   <div id="sfida-inner">
     <div id="sfida-head">
       <span>🎯 Sfida — calibra il bioma</span>
-      <button id="sfida-close" title="chiudi (ESC)">✕</button>
+      <button id="sfida-close" title="chiudi (ESC)" aria-label="Chiudi Sfida">✕</button>
     </div>
     <div id="sfida-body"></div>
   </div>
@@ -164,21 +164,21 @@
   <button id="btn-storm" class="sandbox-only">⛈ Tempesta</button>
   <button id="btn-fire" class="sandbox-only" title="Innesca un fuoco (disturbo localizzato)">🔥 Fuoco</button>
   <button id="btn-disease" class="sandbox-only" title="Innesca un focolaio (contagio tra prede e predatori)">🦠 Focolaio</button>
-  <button id="btn-follow">🎥 Segui</button>
-  <button id="btn-grid" title="Modalità griglia d'ispezione (G): colora le caselle del terreno per umidità, quota, cibo">🗺 Griglia</button>
-  <button id="btn-evolve" title="Dashboard evolativa (E): distribuzioni dei tratti nel tempo per specie">📈 Evoluzione</button>
-  <button id="btn-chron" title="Cronaca del bioma (C): eventi e record del mondo">📜 Cronaca</button>
+  <button id="btn-follow" aria-pressed="false">🎥 Segui</button>
+  <button id="btn-grid" title="Modalità griglia d'ispezione (G): colora le caselle del terreno per umidità, quota, cibo" aria-expanded="false" aria-pressed="false">🗺 Griglia</button>
+  <button id="btn-evolve" title="Dashboard evolativa (E): distribuzioni dei tratti nel tempo per specie" aria-expanded="false" aria-controls="evolvepanel">📈 Evoluzione</button>
+  <button id="btn-chron" title="Cronaca del bioma (C): eventi e record del mondo" aria-expanded="false" aria-controls="chronpanel">📜 Cronaca</button>
   <button id="btn-save">💾 Salva</button>
   <button id="btn-load">📂 Carica</button>
   <button id="btn-reset" class="sandbox-only" title="Ricomincia da un nuovo mondo (seed casuale)">↺ Reset</button>
   <button id="btn-sound" title="Audio (M)" aria-label="Audio attivo (M)" aria-pressed="true">🔊</button>
   <button id="btn-photo" title="Modalità foto (P): nasconde l'interfaccia e libera la camera" aria-label="Modalità foto (P)" aria-pressed="false">📷 Foto</button>
-  <button id="btn-help">?</button>
+  <button id="btn-help" title="Guida (H)" aria-label="Guida (H)">?</button>
   </div>
   <div id="bottomrow">
     <div id="mode-toggle" role="group" aria-label="Modalità di gioco">
-      <button id="mode-osserva" class="mode-btn active" title="🔭 Osserva: sandbox libera, il bioma evolve da solo">🔭 Osserva</button>
-      <button id="mode-calibra" class="mode-btn" title="🎯 Calibra: taratura + valvole, gioco Sfida">🎯 Calibra</button>
+      <button id="mode-osserva" class="mode-btn active" title="🔭 Osserva: sandbox libera, il bioma evolve da solo" aria-pressed="true">🔭 Osserva</button>
+      <button id="mode-calibra" class="mode-btn" title="🎯 Calibra: taratura + valvole, gioco Sfida" aria-pressed="false">🎯 Calibra</button>
     </div>
     <select id="lang-select" class="lang-select" aria-label="Lingua / Language" title="Lingua / Language" data-no-i18n>
       <option value="it">IT</option>
@@ -196,7 +196,7 @@
         <span>Auto</span>
       </label>
     </div>
-    <button id="btn-menu" title="Apri i comandi (mobile)">☰<span class="menu-lbl"> Comandi</span></button>
+    <button id="btn-menu" title="Apri i comandi (mobile)" aria-label="Apri i comandi (mobile)" aria-expanded="false" aria-controls="controls">☰<span class="menu-lbl"> Comandi</span></button>
   </div>
 </div>
 
@@ -219,14 +219,14 @@
 </div>
 <div id="photo-flash" aria-hidden="true"></div>
 
-<div id="overlay">
+<div id="overlay" role="dialog" aria-modal="true" aria-label="Guida">
   <div id="overlay-inner">
   <div id="overlay-ver" title="versione build — data/ora dell'ultima build (formato vAAAA.MM.GG.HH.mm)">v—</div>
   <div class="ov-tabs" role="tablist" aria-label="Guide">
-    <button id="ov-tab-bioma" class="ov-tab active" role="tab" aria-selected="true">🌍 Bioma</button>
-    <button id="ov-tab-sfida" class="ov-tab" role="tab" aria-selected="false">🎯 Sfida</button>
+    <button id="ov-tab-bioma" class="ov-tab active" role="tab" aria-selected="true" aria-controls="ov-bioma">🌍 Bioma</button>
+    <button id="ov-tab-sfida" class="ov-tab" role="tab" aria-selected="false" aria-controls="ov-sfida" tabindex="-1">🎯 Sfida</button>
   </div>
-  <div id="ov-bioma" class="ov-panel">
+  <div id="ov-bioma" class="ov-panel" role="tabpanel" aria-labelledby="ov-tab-bioma">
   <h2>Come funziona il bioma</h2>
   <div class="grid">
     <p><b class="c-prey">🟢 Prede</b> — mangiano i nutrienti verdi sul terreno, si dividono quando hanno energia (mutando velocità, senso, dimensione, efficienza). I predatori le caciano: in fuga scattano fino al +50%.</p>
@@ -239,9 +239,9 @@
     <p><b>📈 Evoluzione</b> — la dashboard (tasto <b>E</b> o pulsante 📈) mostra le distribuzioni dei tratti nel tempo: banda p25–p75 + mediana per specie e tratto, istogramma della popolazione attuale e trend di selezione. Lo storico è effimero (~4 minuti) e si azzera a ogni mondo nuovo.</p>
     <p><b>📜 Cronaca</b> — il registro del mondo (tasto <b>C</b> o pulsante 📜): meteo, fuochi, epidemie, stagioni ed estinzioni con l'ora di gioco; gli eventi importanti salgono anche come notifica in alto. In testa al pannello, i record cumulativi (tempeste, fuochi, generazioni, mutazioni). Gli eventi localizzati (🔥 fuoco, 🦠 focolaio) mostrano anche un simbolo cliccabile sul mondo che avvicina la camera alla zona. Il registro è effimero: non viene salvato con il mondo.</p>
   </div>
-  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>C</b> per la cronaca (📜 eventi e record del mondo) · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>M</b> per l'audio (🔊/🔇) · <b>spazio</b> per pausa · <b>click sulle icone 🔥/🦠 sul mondo</b> per portare la camera nella zona dell'evento<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in cima a questo pannello (e nell'HUD su desktop)</p>
+  <p class="tip">🖱 Trascina per ruotare · rotella per zoom · <b>click su una cellula</b> per il suo pannello info a lato · <b>click sul suolo o sull'acqua</b> per la scheda della zona (quota, bioma, fiumi, cibo locale) — ✕ o ESC per chiudere, la simulazione continua · <b>G</b> per la griglia d'ispezione (colora le caselle per umidità/quota/cibo) · <b>E</b> per la dashboard evolativa (📈 distribuzioni dei tratti) · <b>C</b> per la cronaca (📜 eventi e record del mondo) · <b>K</b> per il pannello Sfida · <b>F</b> per seguire una cellula con la camera · <b>S</b> per una tempesta · <b>M</b> per l'audio (🔊/🔇) · <b>spazio</b> per pausa · <b>click sulle icone 🔥/🦠 sul mondo</b> per portare la camera nella zona dell'evento<br>⚡ Preset <b>0.5× · 1× · 2× · 4×</b> per la velocità · <b>Ctrl+S</b> (o 💾) salva il bioma nel browser, <b>📂</b> lo ricarica · <b>↺ Reset</b> ricomincia da un nuovo mondo (seed casuale) · <b>?seed=</b> nell'URL genera un mondo specifico al primo avvio del server · le righe <b>⌀</b> mostrano le medie dei tratti (hover per i dettagli) · click sul <b>🌱 seed</b> per copiarlo · la <b>versione</b> build (vAAAA.MM.GG.HH.mm) è in cima a questo pannello (e nell'HUD su desktop)</p>
   </div>
-  <div id="ov-sfida" class="ov-panel" style="display:none">
+  <div id="ov-sfida" class="ov-panel" role="tabpanel" aria-labelledby="ov-tab-sfida" style="display:none">
     <h2>Come si gioca — modalità 🎯 Calibra</h2>
     <div class="grid">
       <p><b>🎯 Obiettivo</b> — tarare il bioma <b>prima</b> della run (slider di calibrazione + budget), poi lasciarlo vivere e <b>intervenire il meno possibile</b>. Si vince superando il <b>gate di sopravvivenza</b> con il più alto punteggio di <b>Armonia</b>.</p>
@@ -251,7 +251,7 @@
       <p><b>🚰 Valvole live</b> — solo durante la run: <b>☄ cibo</b> (riserva d'emergenza vicino al branco) e <b>🚶 immigrazione</b> (×0–×3, moltiplica i rate di respawn). Sono le uniche interruzioni consentite: usale con misura — il punteggio premia la taratura buona, non i soccorsi.</p>
       <p><b>🔓 Progressione</b> — 3 scenari in difficoltà crescente (Prativa → Bosco → Tempesta). Superarne uno <b>sblocca</b> il successivo; il <b>best score ★</b> per scenario resta salvato nel browser (localStorage — non tocca la sandbox).</p>
       <p><b>💡 Hints</b> — a fine run la schermata risultato elenca fino a <b>4 suggerimenti</b> «cosa migliorare» (gate → benessere → equilibrio → stabilità → rete), agganciati ai knob che lo scenario ha davvero e con margine nel range.</p>
-      <p><b>⌨️ Tasti e modalità</b> — <b>ESC</b> chiude il pannello (la run continua in background con l'HUD), <b>H</b> o <b>?</b> apre questa guida, <b>spazio</b> pausa, preset <b>0.5×–4×</b> la velocità. In Calibra i comandi che mutano il mondo (☄ 🔴 🟠 ⛈ 🔥 🦠 ↺) sono <b>nascosti</b>: si calibra, non si manipola.</p>
+      <p><b>⌨️ Tasti e modalità</b> — <b>ESC</b> chiude il pannello (la run continua in background con l'HUD), <b>H</b> o <b>?</b> apre questa guida, <b>K</b> apre la Sfida, <b>←</b>/<b>→</b> cambiano scheda nella guida, <b>spazio</b> pausa, preset <b>0.5×–4×</b> la velocità. In Calibra i comandi che mutano il mondo (☄ 🔴 🟠 ⛈ 🔥 🦠 ↺) sono <b>nascosti</b>: si calibra, non si manipola.</p>
     </div>
     <p class="tip">🔭 <b>Osserva</b> = sandbox libera (tutti i tasti mondo attivi). 🎯 <b>Calibra</b> = gioco Sfida (taratura + valvole). Il toggle in basso passa dall'una all'altra: durante una run la modalità resta <b>Calibra</b> anche col pannello chiuso (la run va avanti, l'HUD live è sempre lì).</p>
   </div>

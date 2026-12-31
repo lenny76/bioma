@@ -38,12 +38,16 @@ export function cycleGrid() {
   if (m === null) {
     btn.textContent = '🗺 ' + t('grid.btn');
     btn.classList.remove('active');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-pressed', 'false');
     $('gridlegend').classList.remove('show');
     toast('🗺 ' + t('toast.gridOff'));
     return;
   }
   btn.textContent = '🗺 ' + t('grid.' + m);
   btn.classList.add('active');
+  btn.setAttribute('aria-expanded', 'true');
+  btn.setAttribute('aria-pressed', 'true');
   renderGridLegend(m);
   $('gridlegend').classList.add('show');
   toast('🗺 ' + t('toast.gridMode', { mode: t('grid.' + m) }));

@@ -146,6 +146,7 @@ export function toggleFollow() {
     pickFollowCell();
   } else ST.followCell = null;
   $('btn-follow').textContent = '🎥 ' + t(ST.followMode ? 'btn.following' : 'btn.follow');
+  $('btn-follow').setAttribute('aria-pressed', String(ST.followMode));
 }
 onLangChange(() => { $('btn-follow').textContent = '🎥 ' + t(ST.followMode ? 'btn.following' : 'btn.follow'); });
 export function stopFollow() { if (ST.followMode) toggleFollow(); }
