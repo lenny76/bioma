@@ -86,9 +86,10 @@ serves `main` (pushing deploys the live site).
   in `BACKLOG.md`, poi prende il primo item non spuntato (o una issue aperta se
   esiste), apre/chiude una issue GitHub, implementa con test verdi
   (smoke, build, build:single, browser-smoke; balance gate se tocca il modello),
-  aggiorna docs/PROGRESS, fa il bump patch di `package.json` + build stamp e
-  **committa in locale senza pushare** (il push resta manuale). Le istruzioni
-  complete sono nel prompt dell'automazione stessa.
+  aggiorna docs/PROGRESS, fa il bump patch di `package.json` + build stamp,
+  **committa e pusha su `main`** (ogni sviluppo viene pubblicato; il push
+  aggiorna GitHub Pages e avvia CI). Le istruzioni complete sono nel prompt
+  dell'automazione stessa.
 
 ## Conventions & gotchas
 

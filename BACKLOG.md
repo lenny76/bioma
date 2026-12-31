@@ -6,8 +6,9 @@ di questo file, apre una issue GitHub, lo implementa e lo chiude. Se un item e'
 troppo grande, lo spezza in sotto-item qui sotto e completa solo il primo.
 
 Regole: un solo sviluppo per run, scope piccolo/medio, test verdi, nessuna
-dipendenza esterna, niente push (solo commit locale), bump di versione
-(`package.json` patch + `js/version.js` rigenerato dalla build).
+dipendenza esterna, bump di versione (`package.json` patch + `js/version.js`
+rigenerato dalla build), commit **e push su `main`** (ogni sviluppo pubblica
+sul live e avvia la CI; mai `git push --force`).
 
 ## Coda attiva
 
