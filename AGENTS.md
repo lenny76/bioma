@@ -78,6 +78,16 @@ serves `main` (pushing deploys the live site).
   server's `loadDisk` and localStorage saves discard older versions → fresh world).
   Field-level additions still need compat defaults in `savefmt.js`/`persistence.js`/`net.js`.
 
+## Automazione giornaliera
+
+- Un'automazione OpenCode (cron `0 9 * * *`, Europe/Rome) avvia un subagent
+  `general` che prende il primo item non spuntato da `BACKLOG.md` (o una issue
+  aperta se esiste), apre/chiude una issue GitHub, implementa con test verdi
+  (smoke, build, build:single, browser-smoke; balance gate se tocca il modello),
+  aggiorna docs/PROGRESS, fa il bump patch di `package.json` + build stamp e
+  **committa in locale senza pushare** (il push resta manuale). Le istruzioni
+  complete sono nel prompt dell'automazione stessa.
+
 ## Conventions & gotchas
 
 - Comments in Italian, identifiers in English.
