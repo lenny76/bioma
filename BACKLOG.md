@@ -17,11 +17,13 @@ sul live e avvia la CI; mai `git push --force`).
   scorciatoie tastiera per i pannelli principali (K = Sfida), focus trap nelle
   modali, `prefers-reduced-motion` rispettato (camera/animazioni), etichette
   ARIA, contrasto WCAG AA sui testi HUD, target touch >= 34px.
-- [ ] **i18n: completare le stringhe EN residue** — tradurre `runHints` e i
-  motivi di fallimento della Sfida (`js/scenarios.js`, `js/harmony.js`),
-  verificare che la guida EN sia il piu' possibile fedele all'IT e che nessun
-  toast/pannello resti in italiano con lingua EN (caccia automatica alle stringhe
-  hardcoded), test in `temp/check-i18n.mjs` + browser-smoke.
+- [x] **i18n: completare le stringhe EN residue** (issue #47, 2027-01-01) —
+  tradotti a schermo `runHints` e i motivi del gate (regole in `js/i18n.js`, il
+  modello resta IT), guida EN riscritta fedele all'IT (Evoluzione, Cronaca,
+  Stagni/fauna/landmark; IT corretta da info stale), caccia alle stringhe
+  hardcoded (canvas evoluzione, pannello cellula morta, meteo HUD Sfida, cronaca
+  stagioni EN, pulsanti +Predatore/+Necrofago), test headless
+  `tests/smoke/12-i18n.mjs` + browser-smoke.
 - [ ] **Profondita' ecologica: successione vegetale** — competizione tra
   vegetazione/risorse per luce/acqua, patch di terreno che si arricchiscono o
   si impoveriscono nel tempo; test headless + balance gate.
@@ -42,4 +44,12 @@ sul live e avvia la CI; mai `git push --force`).
 
 ## Nuove idee (aggiunte dal job o dall'utente)
 
+- **Accessibilita': scala testo HUD e modalita' alto contrasto** — due
+  preferenze leggere (es. 100%/115%/130% e palette alto contrasto) persistite in
+  localStorage, applicate via CSS custom properties a HUD/pannelli/bottoni;
+  rispetto del layout mobile e test di contrasto >= 7:1 in browser-smoke.
+- **Audio: slider volume e preferenza persistita** — il toggle M resta muto
+  rapido, in piu' uno slider volume (0-100%) nella barra comandi con valore
+  salvato in localStorage e applicato al master gain di `js/audio.js`; check
+  browser che il volume sopravviva al reload.
 - (aggiungi qui le prossime idee)

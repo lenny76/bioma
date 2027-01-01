@@ -190,6 +190,8 @@ const POP_OF = { prey: preyCells, pred: predCells, dec: decCells, scav: scavCell
 // Ticker dei disturbi attivi: fuoco, celle infette, meteo in corso, evento
 // preannunciato. Le notifiche "puntuali" restano alla cronaca (toast major:
 // fuochi/epidemie/estinzioni — ui.js); qui c'è lo stato d'insieme, sempre visibile.
+const WX_KEYS = { storm: 'wx.storm', rain: 'wx.rain', drought: 'wx.drought', heat: 'wx.heat' };
+function wxLabel(type) { return tt(WX_KEYS[type] || 'wx.storm'); }
 function shockHtml() {
   const out = [];
   if (ST.fire) out.push('<span title="' + tt('sfida.shock.fire') + '">🔥</span>');
@@ -197,8 +199,8 @@ function shockHtml() {
   for (const c of preyCells) if (c.inf > 0) sick++;
   for (const c of predCells) if (c.inf > 0) sick++;
   if (sick > 0) out.push(`<span title="${tt('sfida.shock.sick', { n: sick })}">🦠${sick}</span>`);
-  if (ST.storm) out.push(`<span title="${tt('sfida.shock.wx', { wx: ST.storm.type })}">${WX_ICON[ST.storm.type] || '⛈️'}</span>`);
-  if (ST.wxNext && ST.wxNext.soon) out.push(`<span title="${tt('sfida.shock.incoming', { wx: ST.wxNext.type })}">🌘</span>`);
+  if (ST.storm) out.push(`<span title="${tt('sfida.shock.wx', { wx: wxLabel(ST.storm.type) })}">${WX_ICON[ST.storm.type] || '⛈️'}</span>`);
+  if (ST.wxNext && ST.wxNext.soon) out.push(`<span title="${tt('sfida.shock.incoming', { wx: wxLabel(ST.wxNext.type) })}">🌘</span>`);
   return out.join(' ');
 }
 

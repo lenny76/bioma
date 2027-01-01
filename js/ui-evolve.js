@@ -97,7 +97,7 @@ function drawEvolveChart() {
     if (st) pts.push({ i, p25: st.p25, p50: st.p50, p75: st.p75 });
   }
   if (pts.length < 2) {
-    ctx.fillText('raccolgo dati (1 Hz)…', W / 2 - 42, H / 2 + 3);
+    ctx.fillText(t('evolve.collecting'), W / 2 - 42, H / 2 + 3);
     return;
   }
   const color = EVOLVE_SPECIES.find(s => s.key === evolveSpecies).color;

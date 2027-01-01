@@ -163,16 +163,30 @@ try {
         ls: localStorage.getItem('bioma3d.lang.v1'),
         prey: document.getElementById('hud').textContent.includes('Prey'),
         help: document.querySelector('#ov-bioma h2').textContent,
+        helpBioma: document.querySelector('#ov-bioma').textContent,
+        helpSfida: document.querySelector('#ov-sfida').textContent,
+        predBtn: document.getElementById('btn-pred').textContent,
+        scavBtn: document.getElementById('btn-scav').textContent,
       }));
       ok('A: lingua EN attiva (HUD e guida)', en.lang === 'en' && en.ls === 'en' && en.prey && /How the biome works/.test(en.help), JSON.stringify(en));
+      ok('A: guida EN completa e fedele (evoluzione, cronaca, stagni, Sfida) e pulsanti +Predatore/+Necrofago',
+        /Evolution/.test(en.helpBioma) && /Chronicle/.test(en.helpBioma) && /Ponds, wildlife and landmarks/.test(en.helpBioma) &&
+        /Calibration knobs/.test(en.helpSfida) && /Hints/.test(en.helpSfida) &&
+        /Predator/.test(en.predBtn) && /Scavenger/.test(en.scavBtn),
+        JSON.stringify({ predBtn: en.predBtn, scavBtn: en.scavBtn }));
       await page.select('#lang-select', 'it');
       await wait(300);
       const it = await page.evaluate(() => ({
         lang: document.documentElement.lang,
         ls: localStorage.getItem('bioma3d.lang.v1'),
         prey: document.getElementById('hud').textContent.includes('Prede'),
+        helpBioma: document.querySelector('#ov-bioma').textContent,
+        predBtn: document.getElementById('btn-pred').textContent,
       }));
       ok('A: ritorno lingua IT', it.lang === 'it' && it.ls === 'it' && it.prey, JSON.stringify(it));
+      ok('A: guida IT aggiornata (evoluzione, cronaca, stagni) e pulsanti IT ripristinati',
+        /Evoluzione/.test(it.helpBioma) && /Cronaca/.test(it.helpBioma) && /Stagni, fauna e landmark/.test(it.helpBioma) &&
+        /Predatore/.test(it.predBtn), JSON.stringify({ predBtn: it.predBtn }));
     }
     // issue #46: accessibilita' — ruoli/etichette ARIA
     const aria = await page.evaluate(() => {
@@ -368,6 +382,38 @@ try {
       label: document.getElementById('btn-menu').getAttribute('aria-label'),
     }));
     ok('E: menu mobile aria-expanded e aria-label', menu.exp === 'true' && /Chiudi/.test(menu.label), JSON.stringify(menu));
+    await page.close();
+  }
+
+  // ---- F) Sfida in EN: motivo gate, hint e HUD tradotti (issue #47) ----
+  {
+    const page = await newPage();
+    await page.goto(`http://127.0.0.1:${PORT}/?solo=1&seed=7`, { waitUntil: 'networkidle0' });
+    await page.waitForFunction('window.__bioma && window.__bioma.ST');
+    await wait(600);
+    await page.select('#lang-select', 'en');
+    await wait(250);
+    await page.click('#mode-calibra');
+    await wait(250);
+    const setupEn = await page.evaluate(() => document.getElementById('sfida-body').textContent);
+    ok('F: setup Sfida in EN', /Choose scenario/.test(setupEn) && /Calibration knobs|Prey0|Starting prey/.test(setupEn));
+    await page.click('#sfida-body #sf-start');
+    await wait(400);
+    // accorcia la durata della run di prova: finishRun valuta con i campioni reali
+    const ended = await page.evaluate(async () => {
+      const st = window.__sfida && window.__sfida.state();
+      if (!st) return { error: 'no state' };
+      st.scenario.durata = 1;
+      await new Promise(r => setTimeout(r, 1400));
+      const body = document.getElementById('sfida-body').textContent;
+      const gate = document.querySelector('.sf-gate') ? document.querySelector('.sf-gate').textContent : '';
+      const hints = [...document.querySelectorAll('.sf-hints li')].map(li => li.textContent);
+      return { phase: st.phase, body, gate, hints };
+    });
+    const badIt = /\b(prede|predatori|necrofagi|decompositori|Troppa|Troppi|abbassa|alza|Nessun problema|sopravvivenza|Rete viva fragile|Run non valutata)\b/i;
+    ok('F: risultato Sfida in EN tradotto (gate + hint)', ended.phase === 'ended' && /Survival passed/.test(ended.gate) &&
+      ended.hints.length > 0 && ended.hints.every(h => !badIt.test(h)),
+      JSON.stringify({ gate: ended.gate, hints: ended.hints }));
     await page.close();
   }
 

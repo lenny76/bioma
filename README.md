@@ -64,7 +64,7 @@ GitHub Actions (.github/workflows/ci.yml), Node 22:
 
 ```bash
 npm test                    # smoke + balance gate (tracked, slow: ~2+ min/seed)
-node tests/smoke.test.mjs   # headless model, 173 tests
+node tests/smoke.test.mjs   # headless model + i18n helpers, 177 tests
 node tests/balance.test.mjs # balance gate (default seeds 1 7 42; pass seeds as args)
 npm run build && npm run build:single && npm run test:browser
 ```
@@ -116,6 +116,7 @@ js/ui-grid.js       inspection-grid legend/toggle
 js/ui-toast.js      single feedback toast
 js/ui-panel-sync.js mobile: one panel at a time, closes panels on modal open
 js/a11y.js          accessibility: reduced-motion + modal focus trap/restore (#46)
+js/i18n.js          IT/EN dictionary + switch (browser-only; pure translate helpers)
 js/host.js          shared engine (tick + commands) — server and solo client use the same code
 js/net.js           WebSocket client + solo fallback
 js/sfida.js         Sfida controller (browser)
@@ -190,8 +191,9 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   sun/storm) and a rainbow after rain when the sun returns.
 - **Bilingual IT/EN**: language switch in the bottom bar (persisted in
   localStorage, default Italian); translates HUD, legend, buttons, tooltips,
-  guide overlay, cell/zone panels, chronicle, evolution dashboard, grid legend,
-  photo/quality controls, toasts and the Challenge window.
+  guide overlay (IT/EN kept in sync), cell/zone panels, chronicle, evolution
+  dashboard, grid legend, photo/quality controls, toasts and the Challenge
+  window (scenarios, setup, HUD shocks, gate failure reasons and post-run hints).
 - **Accessibility** (#46): visible focus ring on every control, logical tab
   order, keyboard shortcuts for panels (`G`/`E`/`C`/`K`/`H`/`F`/`P`/`M`,
   `Space`, `ESC`, `←`/`→` for guide tabs), focus trap + restore in dialogs,

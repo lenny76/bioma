@@ -36,5 +36,6 @@ await import('./smoke/08-calibration.mjs');
 await import('./smoke/09-host-valves.mjs');
 await import('./smoke/10-progression.mjs');
 await import('./smoke/11-state.mjs');
+await import('./smoke/12-i18n.mjs');
 
 console.log('\n' + getPass() + ' test superati' + (process.exitCode ? ' (alcuni FALLITI)' : ' — tutto verde'));

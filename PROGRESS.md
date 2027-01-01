@@ -2639,3 +2639,34 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   `temp/check-menu.mjs` **15/15**, `temp/check-evolve.mjs` **27/27**,
   `temp/check-sfida.mjs` **80/80**; build + build:single ok; nessuna modifica
   a modello/RNG (balance gate invariato).
+
+## i18n: completare le stringhe EN residue (issue #47, 2027-01-01)
+
+- **`js/i18n.js`**: nuove regole `SFIDA_RULES` + helper `enSfidaReason`/
+  `enSfidaAdvice` per tradurre a schermo i motivi del gate (`storico vuoto`,
+  `prede sotto N`, `predatori estinti`, `necrofagi estinti`, `picco prede sotto N`)
+  e tutti i rami di `runHints` (gate, fame, sete, cap pinning, rapporto
+  pred/prey, stabilita', rete viva, lode, advice generica); il modello resta in
+  italiano e i test headless non cambiano. `setLang` reso sicuro senza DOM
+  (testabile in Node) e fix del bug preesistente in `CHRON_RULES` (funzione
+  `Arriva Primavera` chiamata senza le capture -> "Arrives undefined").
+- **`js/sfida-views.js`**: `tr(sc.motivo)` nel gate fallito e `tr(hint)` nella
+  lista suggerimenti a fine run.
+- **`js/sfida.js`**: titoli shock meteo dell'HUD Sfida con nomi tradotti
+  (`wxLabel`) invece del tipo grezzo (`storm`/`rain`...).
+- **Caccia alle stringhe hardcoded**: `js/ui-evolve.js` (canvas "raccolgo dati
+  (1 Hz)…" -> chiave `evolve.collecting`), `js/ui-panels.js` (etichette
+  cellula morta), `js/i18n.js` (chiavi `Predatore`/`Necrofago` per i pulsanti
+  "+ Predatore"/"+ Necrofago", `btn.following` con ✓ invece di V).
+- **Guida**: `index.html` IT aggiornata (rete/riproduzione/handling time/eta',
+  guida "max 10" rimossa, fuga con stamina, nuovo paragrafo Stagni, fauna e
+  landmark, refuso "richiese" corretto); `HELP_EN` in `js/i18n.js` riscritta
+  come traduzione fedele degli stessi paragrafi (inclusi Evoluzione, Cronaca,
+  Stagni, suggerimenti Sfida e tasti completi).
+- **Verifiche**: smoke **177/177** (nuova sezione `tests/smoke/12-i18n.mjs`:
+  switch IT/EN headless, motivi gate, tutti i 16 rami di `runHints` senza
+  residui IT, cronaca e fallback statico, ripristino IT); browser-smoke
+  **38/38** (nuovi check guida EN/IT fedele e completa, pulsanti +Predatore/
+  +Necrofago, setup Sfida EN e risultato con gate/hint tradotti); build +
+  build:single ok (`dist/bioma.html` ~447 kB); nessuna modifica a modello/RNG
+  (balance gate invariato).

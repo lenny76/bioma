@@ -22,6 +22,7 @@ const STR = {
   'Primavera': 'Spring', 'Estate': 'Summer', 'Autunno': 'Autumn', 'Inverno': 'Winter',
   // HUD
   'Server': 'Server', 'Prede': 'Prey', 'Predatori': 'Predators', 'Decompositori': 'Decomposers',
+  'Predatore': 'Predator', 'Necrofago': 'Scavenger',
   'Necrofagi': 'Scavengers', 'Nutrienti': 'Nutrients', 'Generazioni': 'Generations',
   'Mutazioni + decomposizione': 'Mutations + decomposition', 'Morti (predazione)': 'Deaths (predation)',
   'Morti (fame)': 'Deaths (starvation)', 'Eventi meteo': 'Weather events', 'Fuochi': 'Fires',
@@ -183,6 +184,88 @@ const CHRON_RULES = [
   [/^Cascata: la siccità inaridisce il suolo, l'erba si ritira$/, 'Cascade: drought parches the soil, grass retreats'],
 ];
 
+/* Traduzioni delle stringhe generate dalla Sfida (harmony.js motivi del gate e
+   scenarios.js runHints): il modello resta in italiano (test headless invariati),
+   la UI traduce a schermo via tr(). Ordine: prima le frasi complete degli hints,
+   poi i motivi brevi (usati anche dentro "Run non valutata: ..."). */
+const SFIDA_SPECIES = { prede: 'prey', predatori: 'predators', decompositori: 'decomposers', necrofagi: 'scavengers' };
+function enSfidaSpecies(list) {
+  return String(list).split(',').map(s => {
+    const k = s.trim();
+    return SFIDA_SPECIES[k] || k;
+  }).join(', ');
+}
+function enSfidaReason(txt) {
+  const s = String(txt);
+  if (s === 'storico vuoto') return 'empty history';
+  let m = s.match(/^prede sotto (\d+)$/);
+  if (m) return 'prey below ' + m[1];
+  if (s === 'predatori estinti') return 'predators extinct';
+  if (s === 'necrofagi estinti') return 'scavengers extinct';
+  m = s.match(/^picco prede sotto (\d+)$/);
+  if (m) return 'prey peak below ' + m[1];
+  return null;
+}
+function enSfidaAdvice(txt) {
+  const map = [
+    ['alza 🌱 food', 'raise 🌱 food'], ['abbassa 🌱 food', 'lower 🌱 food'],
+    ['alza 🔴 pred0', 'raise 🔴 pred0'], ['abbassa 🔴 pred0', 'lower 🔴 pred0'],
+    ['alza 🟢 prey0', 'raise 🟢 prey0'], ['abbassa 🟢 prey0', 'lower 🟢 prey0'],
+    ['abbassa 🧮 capPrey', 'lower 🧮 capPrey'], ['alza 🧮 capPrey', 'raise 🧮 capPrey'],
+    ['abbassa 🚶 immigrazione', 'lower 🚶 immigration'],
+    ["in run usa ☄ cibo d'emergenza e 🚶 immigrazione bassa", 'during a run use ☄ emergency food and low 🚶 immigration'],
+    ["in run usa ☄ cibo d'emergenza per più prede", 'during a run use ☄ emergency food for more prey'],
+    ["in run usa ☄ cibo d'emergenza per rialzarle", 'during a run use ☄ emergency food to bring them back'],
+    ['in run usa 🚶 immigrazione bassa', 'during a run use low 🚶 immigration'],
+  ];
+  let s = String(txt);
+  for (const [it, en] of map) s = s.split(it).join(en);
+  return s.replace(/\boppure\b/g, 'or');
+}
+const SFIDA_RULES = [
+  [/^Run senza campioni: la simulazione non è corsa \(in pausa il timer si ferma\)\.$/,
+    'Run with no samples: the simulation did not run (while paused the timer stops).'],
+  [/^Le prede sono finite: ([\s\S]*); in run usa ☄ cibo d'emergenza per rialzarle\.$/,
+    (s, p1) => 'Prey ran out: ' + enSfidaAdvice(p1) + '; during a run use ☄ emergency food to bring them back.'],
+  [/^Predatori estinti \(senza prede non mangiano\): ([\s\S]*)\.$/,
+    (s, p1) => 'Predators extinct (without prey they starve): ' + enSfidaAdvice(p1) + '.'],
+  [/^Necrofagi estinti \(poche carcasse in giro\): più prede\/predatori a supporto della rete( o parti con più 🟠 scav0)?\.$/,
+    (s, p1) => 'Scavengers extinct (few carcasses around): more prey/predators to support the web' + (p1 ? ' or start with more 🟠 scav0' : '') + '.'],
+  [/^Le prede non decollano \(picco sotto 40\): meno predazione( \(abbassa 🔴 pred0\))?( e più 🌱 food)?\.$/,
+    (s, p1, p2) => 'Prey never take off (peak below 40): less predation' + (p1 ? ' (lower 🔴 pred0)' : '') + (p2 ? ' and more 🌱 food' : '') + '.'],
+  [/^Run non valutata: ([\s\S]+)\.$/,
+    (s, p1) => 'Run not evaluated: ' + (enSfidaReason(p1) || enSfidaAdvice(p1)) + '.'],
+  [/^Troppa fame: ([\s\S]+)\.$/,
+    (s, p1) => 'Too much hunger: ' + enSfidaAdvice(p1) + '.'],
+  [/^Troppa sete: monitora 🌘 \(siccità in arrivo\) e in run usa ☄ cibo d'emergenza per tenere il branco vicino ai fiumi\.$/,
+    'Too much thirst: watch 🌘 (drought incoming) and during a run use ☄ emergency food to keep the herd near rivers.'],
+  [/^Prede inchiodate al cap \(overshoot cronico\): ([\s\S]+)\.$/,
+    (s, p1) => 'Prey pinned at the cap (chronic overshoot): ' + enSfidaAdvice(p1) + '.'],
+  [/^Predatori troppi per quante prede: ([\s\S]+)\.$/,
+    (s, p1) => 'Too many predators for the prey: ' + enSfidaAdvice(p1) + '.'],
+  [/^Predatori pochi per quante prede: ([\s\S]+)\.$/,
+    (s, p1) => 'Too few predators for the prey: ' + enSfidaAdvice(p1) + '.'],
+  [/^Popolazioni molto oscillanti \(crash o picchi\): taratura più morbida( — prey0\/pred0 vicino ai default)?(, meno 🌱 food)?\.$/,
+    (s, p1, p2) => 'Populations swinging widely (crashes or spikes): gentler calibration' +
+      (p1 ? ' — prey0/pred0 close to defaults' : '') + (p2 ? ', less 🌱 food' : '') + '.'],
+  [/^Rete viva fragile: ([\s\S]+?) si (?:sono estinte|si estinta) — più prede\/cibo a supporto della rete\.$/,
+    (s, p1) => 'Fragile living web: ' + enSfidaSpecies(p1) + ' went extinct — more prey/food to support the web.'],
+  [/^Rete viva fragile: qualche specie vive sempre sotto un individuo — più prede\/cibo a supporto\.$/,
+    'Fragile living web: some species always live below one individual — more prey/food to support.'],
+  [/^✓ Run da manuale: sopravvivenza superata con armonia (\d+)\/100\. Riprova per battere il record o passa allo scenario successivo\.$/,
+    (s, p1) => '✓ Textbook run: survival passed with harmony ' + p1 + '/100. Try again to beat the record or move on to the next scenario.'],
+  [/^Nessun problema grave: stringi la taratura \(food\/prede\/predatori\) — le gauge live in run indicano dove intervenire\.$/,
+    'No major issues: tighten the calibration (food/prey/predators) — the live gauges during a run show where to intervene.'],
+];
+function translateSfida(text) {
+  for (const [re, rep] of SFIDA_RULES) {
+    const m = text.match(re);
+    if (m) return typeof rep === 'function' ? rep(...m) : text.replace(re, rep);
+  }
+  const reason = enSfidaReason(text);
+  return reason == null ? null : reason;
+}
+
 /* ---------- chiavi dinamiche ---------- */
 const KEYS = {
   'doc.title': { it: 'Bioma 3D — vita su un terreno: stagioni, tempeste, decompositori', en: 'Bioma 3D — life on terrain: seasons, storms, decomposers' },
@@ -199,7 +282,7 @@ const KEYS = {
   'btn.pause': { it: 'Pausa', en: 'Pause' },
   'btn.resume': { it: 'Via', en: 'Resume' },
   'btn.follow': { it: 'Segui', en: 'Follow' },
-  'btn.following': { it: 'Segui V', en: 'Following V' },
+  'btn.following': { it: 'Segui ✓', en: 'Following ✓' },
   'btn.menu.open': { it: 'Apri i comandi (mobile)', en: 'Open commands (mobile)' },
   'btn.menu.close': { it: 'Chiudi i comandi', en: 'Close commands' },
   'seed.aria': { it: 'Copia il link condivisibile del seed', en: 'Copy the seed share link' },
@@ -404,34 +487,41 @@ const KEYS = {
   'sfida.shock.wx': { it: 'Meteo: {wx}', en: 'Weather: {wx}' },
   'sfida.shock.incoming': { it: '{wx} in arrivo', en: '{wx} arriving' },
   'sfida.paused': { it: 'Via', en: 'Resume' },
+  'evolve.collecting': { it: 'raccolgo dati (1 Hz)…', en: 'collecting data (1 Hz)…' },
+  'panel.deadVel': { it: 'vel', en: 'spd' },
+  'panel.deadSize': { it: 'size', en: 'size' },
+  'panel.deadEff': { it: 'eff', en: 'eff' },
   // eventi/fauna etc non UI
 };
 
-/* contenuti guida (HTML) per EN; in IT si tiene l'originale di index.html */
+/* contenuti guida (HTML) per EN; in IT si tiene l'originale di index.html.
+   Deve restare la traduzione fedele delle stesse voci IT (stessi paragrafi). */
 const HELP_EN = {
   '#ov-bioma h2': 'How the biome works',
-  '#ov-bioma .tip': '🖱 Drag to orbit · wheel to zoom · <b>click a cell</b> for its info panel · <b>click ground or water</b> for the zone card (elevation, biome, rivers, local food) — ✕ or ESC to close, the simulation keeps running · <b>G</b> inspection grid · <b>E</b> evolution dashboard · <b>C</b> chronicle · <b>K</b> Challenge panel · <b>F</b> follow a cell · <b>S</b> storm · <b>M</b> audio · <b>Space</b> pause · <b>P</b> photo mode · <b>+ / -</b> language switch in the bottom bar · <b>?seed=</b> in the URL starts a specific world on first server boot',
+  '#ov-bioma .tip': '🖱 Drag to orbit · wheel to zoom · <b>click a cell</b> for its info panel on the side · <b>click ground or water</b> for the zone card (elevation, biome, rivers, local food) — ✕ or ESC to close, the simulation keeps running · <b>G</b> for the inspection grid (colours cells by moisture/elevation/food) · <b>E</b> for the evolution dashboard (📈 trait distributions) · <b>C</b> for the chronicle (📜 world events and records) · <b>K</b> for the Challenge panel · <b>F</b> to follow a cell with the camera · <b>S</b> for a storm · <b>M</b> for audio (🔊/🔇) · <b>Space</b> to pause · <b>click the 🔥/🦠 icons</b> in the world to move the camera to the event area<br>⚡ Presets <b>0.5× · 1× · 2× · 4×</b> for speed · <b>Ctrl+S</b> (or 💾) saves the biome in the browser, <b>📂</b> reloads it · <b>↺ Reset</b> starts over with a new world (random seed) · <b>?seed=</b> in the URL starts a specific world on first server boot · <b>⌀</b> rows show trait means (hover for details) · click the <b>🌱 seed</b> to copy it · the build <b>version</b> (vYYYY.MM.DD.HH.mm) is at the top of this panel (and in the HUD on desktop)',
   '#ov-bioma .grid': [
-    '<p><b class="c-prey">🟢 Prey</b> — eat green nutrients on the ground and divide when they have energy, mutating speed, sense, size and efficiency. Predators hunt them: fleeing prey can sprint faster, but stamina drains.</p>',
-    '<p><b class="c-pred">🔴 Predators</b> — faster, but they starve without hunting. One prey = +50 energy. They can also scavenge carcasses when starving. Behaviour genes (aggression, territory) are inherited.</p>',
-    '<p><b class="c-dec">🟤 Decomposers</b> — recycle the dead: every dead cell leaves a carcass they can eat (+50 energy). Unconsumed carcasses return nutrients to the soil as food after 25s.</p>',
-    '<p><b class="c-scav">🟠 Scavengers</b> — fast with wide sense: find carcasses from afar and only eat <b>fresh</b> ones; when hungry they can also eat plant food.</p>',
-    '<p><b class="c-storm">⛈ Weather</b> — the next event is scheduled and announced with a countdown; sky and chronicle signal it. Storms, rain, drought and heat waves affect food, decay, speed and ground moisture; rain fills ponds, drought dries them; winter freezes rivers and brings snow. Force one with <b>S</b>.</p>',
-    '<p><b class="c-storm">🔥 Fires</b> — localized disturbances (more likely in summer and drought): burn energy and food in range, the weakest cells die and leave carcasses. Click the 🔥 marker to move the camera to the area.</p>',
-    '<p><b class="c-sick">🦠 Diseases</b> — outbreaks infect prey and predators at a point, then spread to neighbours; sick cells burn energy faster and move slower, recovering if they have energy or dying otherwise. Each cell has heritable <b>resistance</b> (🛡): lower contagion risk at an energy cost.</p>',
-    '<p><b class="c-storm">🏞 Ponds, wildlife, landmarks</b> — seed-driven ponds with lily pads, fish and frogs; birds, butterflies, fireflies; waterfalls on steep river stretches; rock arches and caves; broadleaf trees and mushrooms; morning fog and rainbows after rain.</p>',
+    '<p><b class="c-prey">🟢 Prey</b> — eat green nutrients on the ground and, once adult, divide when they have energy (mutating speed, sense, size and efficiency). Predators hunt them: when fleeing they use stamina to sprint faster, but sprinting drains energy and stamina.</p>',
+    '<p><b class="c-pred">🔴 Predators</b> — faster, but they starve if they do not hunt. One prey = +50 energy; after each meal they must process it (handling time). They divide once adult (cooldown between divisions). When starving they can also gnaw a carcass. Behaviour traits (aggression, territory) are heritable; they age and die of old age.</p>',
+    '<p><b class="c-dec">🟤 Decomposers</b> — recycle the dead: every dead cell leaves a carcass they can eat (+50 energy). If they do not consume it, after 25s the nutrients return to the soil as food.</p>',
+    '<p><b class="c-scav">🟠 Scavengers</b> — fast with wide sense: they find carcasses from afar and devour only the <b>fresh</b> ones (just died). When starving they fall back on plant food. Decomposers also recycle older ones: separate niche, they coexist competing on time.</p>',
+    '<p><b class="c-storm">⛈ Storms and weather</b> — the next event is <b>scheduled and announced</b>: the HUD counts the seconds to arrival (⛈ arriving ~24s), in the last seconds the sky changes colour and the chronicle 🌘 flags it. Storm = rain, wind pushing cells, dark sky, scarcer food, lightning; in summer also drought and heat waves; in winter it snows. Force one with <b>S</b>.</p>',
+    '<p><b class="c-storm">🔥 Fires</b> — localized disturbances (more likely in summer and during drought): burn energy and food in range; the weakest cells die and leave carcasses for decomposers. Force one with the 🔥 button. A clickable 🔥 icon appears on the world: tap it to move the camera to the fire area.</p>',
+    '<p><b class="c-sick">🦠 Diseases</b> — outbreaks infect prey and predators at one point, then contagion spreads to neighbours within sense range. Sick cells burn energy faster and move slower: at the end of the infection they recover if they have energy, otherwise they die (the carcass goes to decomposers). More likely in summer and during drought/heat wave. 🦠 button to force one. A clickable 🦠 icon on the world moves the camera to the outbreak area. Every cell carries a heritable <b>resistance</b> (🛡 in the cell panel): it lowers contagion risk but costs energy — without epidemics selection disfavours it, after an outbreak it rewards it.</p>',
+    '<p><b>📈 Evolution</b> — the dashboard (<b>E</b> key or 📈 button) shows trait distributions over time: p25–p75 band + median per species and trait, current population histogram and selection trend. History is ephemeral (~4 minutes) and resets with each new world.</p>',
+    '<p><b>📜 Chronicle</b> — the world log (<b>C</b> key or 📜 button): weather, fires, epidemics, seasons and extinctions with the in-game time; important events also pop up as a notification at the top. At the top of the panel, cumulative records (storms, fires, generations, mutations). Localized events (🔥 fire, 🦠 outbreak) also show a clickable symbol on the world that moves the camera to the area. The log is ephemeral: it is not saved with the world.</p>',
+    '<p><b class="c-storm">🏞 Ponds, wildlife and landmarks</b> — seed-driven ponds with lily pads, fish and frogs; birds, butterflies and fireflies; waterfalls on steep river stretches; rock arches and caves; broadleaf trees and mushrooms; morning fog and rainbows after rain.</p>',
   ].join(''),
   '#ov-sfida h2': 'How to play — 🎯 Tune mode',
-  '#ov-sfida .tip': '🔭 <b>Observe</b> = free sandbox (all world actions active). 🎯 <b>Tune</b> = Challenge game (calibration + valves). The bottom toggle switches between them: during a run the mode stays <b>Tune</b> even with the panel closed (the run continues, the live HUD stays visible).',
+  '#ov-sfida .tip': '🔭 <b>Observe</b> = free sandbox (all world actions active). 🎯 <b>Tune</b> = Challenge game (calibration + valves). The bottom toggle switches between them: during a run the mode stays <b>Tune</b> even with the panel closed (the run continues, the live HUD is always there).',
   '#ov-sfida .grid': [
     '<p><b>🎯 Goal</b> — tune the biome <b>before</b> the run (calibration sliders + budget), then let it live and <b>intervene as little as possible</b>. Win by passing the <b>survival gate</b> with the highest <b>Harmony</b> score.</p>',
-    '<p><b>✅ Survival gate</b> — at the end of a run it passes if every required species stays <b>alive</b> and prey reach the <b>minimum peak</b>. A failed gate records the reason but does not unlock the next scenario; the <b>best score</b> is saved anyway.</p>',
-    '<p><b>📊 Harmony (0–100)</b> — weighted mean of 4 sub-metrics, live in the HUD: <b class="c-prey">Stability</b>, <b>Living web</b>, <b>Trophic balance</b>, <b>Welfare</b>.</p>',
-    '<p><b>🎚 Calibration knobs</b> — in setup you tune scenario parameters within a <b>budget</b>. Every knob has trade-offs; the Challenge rewards a <b>self-sustaining balance</b>, not maximum numbers.</p>',
-    '<p><b>🚰 Live valves</b> — only during a run: <b>☄ food</b> (emergency stock near the herd) and <b>🚶 immigration</b> (×0–×3 respawn rate multiplier). Use them wisely.</p>',
-    '<p><b>🔓 Progression</b> — 3 scenarios of increasing difficulty; passing one <b>unlocks</b> the next; your <b>best score ★</b> is stored in the browser.</p>',
-    '<p><b>💡 Hints</b> — at the end of a run the result screen lists up to <b>4 suggestions</b> on what to improve, tied to the scenario knobs.</p>',
-    '<p><b>⌨️ Keys and modes</b> — <b>ESC</b> closes the panel (the run continues), <b>H</b> or <b>?</b> opens this guide, <b>K</b> opens the Challenge panel, <b>←</b>/<b>→</b> switch guide tabs, <b>Space</b> pauses; presets <b>0.5×–4×</b> set speed. In Tune mode world-mutating actions are <b>hidden</b>: you calibrate, not manipulate.</p>',
+    '<p><b>✅ Survival gate</b> — at the end of a run it passes if every required species stays <b>alive</b> (none extinct) and prey reach the <b>minimum peak</b>. A failed gate records the reason but does not unlock the next scenario; the <b>best score</b> is saved anyway.</p>',
+    '<p><b>📊 Harmony (0–100)</b> — score = weighted mean of 4 sub-metrics, live in the HUD: <b class="c-prey">Stability</b> (oscillations and crashes of managed species), <b>Living web</b> (every active species present over time), <b>Trophic balance</b> (predator/prey ratio + prey cap), <b>Welfare</b> (starvation and thirst mortality).</p>',
+    '<p><b>🎚 Calibration knobs</b> — in setup you tune scenario parameters (starting populations, food, prey cap, immigration…) within a <b>budget</b>. There is no single "right" value: every knob has pros and cons, and the Challenge rewards a <b>self-sustaining balance</b>, not maximum numbers.</p>',
+    '<p><b>🚰 Live valves</b> — only during a run: <b>☄ food</b> (emergency stock near the herd) and <b>🚶 immigration</b> (×0–×3, multiplies respawn rates). They are the only allowed interventions: use them sparingly — the score rewards good calibration, not rescues.</p>',
+    '<p><b>🔓 Progression</b> — 3 scenarios of increasing difficulty (Prativa → Bosco → Tempesta). Passing one <b>unlocks</b> the next; the <b>best score ★</b> per scenario stays saved in the browser (localStorage — does not touch the sandbox).</p>',
+    '<p><b>💡 Hints</b> — at the end of a run the result screen lists up to <b>4 suggestions</b> on "what to improve" (gate → welfare → balance → stability → web), tied to the knobs the scenario actually has and with room in range.</p>',
+    '<p><b>⌨️ Keys and modes</b> — <b>ESC</b> closes the panel (the run continues in the background with the HUD), <b>H</b> or <b>?</b> opens this guide, <b>K</b> opens the Challenge, <b>←</b>/<b>→</b> switch guide tabs, <b>Space</b> pauses, presets <b>0.5×–4×</b> set speed. In Tune mode world-mutating actions (☄ 🔴 🟠 ⛈ 🔥 🦠 ↺) are <b>hidden</b>: you calibrate, not manipulate.</p>',
   ].join(''),
 };
 
@@ -470,8 +560,10 @@ export function translateChronicle(text) {
   if (lang !== 'en' || typeof text !== 'string') return text;
   for (const [re, rep] of CHRON_RULES) {
     const m = text.match(re);
-    if (m) return typeof rep === 'function' ? rep(m) : text.replace(re, rep);
+    if (m) return typeof rep === 'function' ? rep(...m) : text.replace(re, rep);
   }
+  const sf = translateSfida(text);
+  if (sf != null) return sf;
   return translateText(text);
 }
 
@@ -601,13 +693,16 @@ function updateDocMeta() {
 
 export function setLang(next) {
   const l = next === 'en' ? 'en' : 'it';
-  if (l === lang) { applyI18n(document.body); return lang; }
+  const hasDom = typeof document !== 'undefined' && document.body;
+  if (l === lang) { if (hasDom) applyI18n(document.body); return lang; }
   lang = l;
   saveLang(lang);
   try { document.documentElement.lang = lang; } catch {}
-  const sel = document.getElementById('lang-select');
-  if (sel && sel.value !== lang) sel.value = lang;
-  applyI18n(document.body);
+  try {
+    const sel = document.getElementById('lang-select');
+    if (sel && sel.value !== lang) sel.value = lang;
+  } catch { /* headless (test Node): nessun DOM */ }
+  if (hasDom) applyI18n(document.body);
   for (const fn of listeners) { try { fn(lang); } catch {} }
   return lang;
 }

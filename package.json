@@ -1,7 +1,7 @@
 {
   "name": "bioma3d",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Bioma 3D — mondo simulato headless su server, client renderer (three.js)",
   "scripts": {

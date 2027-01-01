@@ -38,8 +38,9 @@ function renderCellPanel() {
   if (c.dead) {
     title.innerHTML = '<span class="swatch" style="background:hsl(' + c.t.hue + ',70%,45%)"></span>' + kindLabel(c.kind);
     body.innerHTML = '<div class="dead">✕ ' + t('panel.dead') + '</div>' +
-      '<div class="note">' + t('panel.deadTraits') + '<br>vel ' + c.t.speed.toFixed(1) + ' · size ' + c.t.size.toFixed(2) +
-      ' · eff ' + c.t.eff.toFixed(2) + '</div>';
+      '<div class="note">' + t('panel.deadTraits') + '<br>' + t('panel.deadVel') + ' ' + c.t.speed.toFixed(1) +
+      ' · ' + t('panel.deadSize') + ' ' + c.t.size.toFixed(2) +
+      ' · ' + t('panel.deadEff') + ' ' + c.t.eff.toFixed(2) + '</div>';
     return;
   }
   const maxE = c.isPred ? CFG.predSplitEnergy : c.isScav ? CFG.scavSplit : c.isDec ? CFG.decSplit : CFG.splitEnergy;

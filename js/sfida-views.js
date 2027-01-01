@@ -3,7 +3,7 @@
 // proprio, nessun listener - il DOM del pannello è renderizzato con innerHTML
 // e la delega eventi vive in sfida.js.
 import { SCENARIOS, scenarioById, isUnlocked, runHints } from './scenarios.js';
-import { t } from './i18n.js';
+import { t, tr } from './i18n.js';
 
 // Etichette per il giocatore dei tarabili (scenarios.js porta min/max/def/step).
 export const KNOBS = {
@@ -111,7 +111,7 @@ export function viewEnded(game, progress, lastResult) {
   const s = game.scenario, sc = game.score, h = sc.harmony;
   const gate = sc.vivo
     ? `<div class="sf-gate ok">✓ ${t('sfida.gateOk')}</div>`
-    : `<div class="sf-gate bad">✕ ${t('sfida.gateBad', { reason: sc.motivo })}</div>`;
+    : `<div class="sf-gate bad">✕ ${t('sfida.gateBad', { reason: tr(sc.motivo) })}</div>`;
   const metric = (name, v) => {
     const p = Math.round(v);
     return `<div class="sf-metric"><span>${name}</span><div class="sf-bar"><i style="width:${p}%"></i></div><b>${p}</b></div>`;
@@ -133,7 +133,7 @@ export function viewEnded(game, progress, lastResult) {
     ${metric(t('sfida.trophic'), h.equilibrio)}
     ${metric(t('sfida.welfare'), h.benessere)}
     ${hints.length ? `<div class="sf-sec">${t('sfida.improve')}</div>
-    <ul class="sf-hints">${hints.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+    <ul class="sf-hints">${hints.map(x => `<li>${tr(x)}</li>`).join('')}</ul>` : ''}
     <div class="sf-actions">
       <button id="sf-retry" class="sf-primary">↻ ${t('sfida.retry')}</button>
       <button id="sf-menu">☰ ${t('sfida.change')}</button>
