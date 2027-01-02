@@ -29,6 +29,7 @@ await import('./smoke/04k-hydration.mjs');
 await import('./smoke/04l-eco.mjs');
 await import('./smoke/04m-terrain.mjs');
 await import('./smoke/04n-ecology.mjs');
+await import('./smoke/04o-succession.mjs');
 await import('./smoke/05-persistence.mjs');
 await import('./smoke/06-harmony.mjs');
 await import('./smoke/07-scenarios.mjs');

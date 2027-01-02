@@ -201,6 +201,22 @@ export const CFG = {
     // permanente). Campo effimero: non persistito (come il resto di veg.js).
     carcassFert: 0.25,    // v aggiunto al suolo per ogni carcassa che scade
     fertCap: 1.4,         // tetto assoluto di v (la base è ≤ 1: ~+40% di fertilità)
+    // Successione vegetale (profondità ecologica): strato lento di fertilità del
+    // suolo per cella del campo veg (fSoil, effimero come il resto). Sotto
+    // copertura vegetale il suolo si arricchisce di humus (più in fretta con
+    // pioggia), mentre pascolo eccessivo e siccità lo erodono; la vegetazione
+    // fitta delle celle vicine ombreggia e rallenta l'arricchimento (competizione
+    // per la luce). La capacità portante effettiva diventa base × fertilità:
+    // nascono patch che si arricchiscono o impoveriscono nel tempo. Tuning
+    // conservativo: gate balance.
+    succession: {
+      soilMin: 0.55, soilMax: 1.35,   // fertilità (1 = suolo di partenza)
+      enrichRate: 0.0035,             // fertilità/s sotto copertura vegetale
+      erodeRate: 0.0050,              // fertilità/s persa su suolo nudo/pascolato o in siccità
+      coverAt: 0.5,                   // copertura minima (v / capacità effettiva) per arricchire
+      canopyShade: 0.5,               // ombreggiamento max dei vicini sulla crescita
+      carcassSoil: 0.08,              // fertilità aggiunta da una carcassa (× carcassFert)
+    },
   },
   // respawn / immigrazioni (sim.js)
   respawnPreyBelow: 18, respawnPreyRate: 1.2,   // soglia prede e rate/s

@@ -150,6 +150,23 @@ try {
     const paused = await page.evaluate(() =>
       window.__bioma.ST.paused && !document.getElementById('btn-pause').textContent.includes('Pausa'));
     ok('A: pausa funziona in solo', paused);
+    // issue #48: successione vegetale — il suolo si arricchisce sotto copertura
+    const suc = await page.evaluate(() => {
+      const B = window.__bioma;
+      B.resetVegField();
+      B.ST.rainMem = 0; B.ST.droughtMem = 0;
+      let x = 0, z = 0, b = 0;
+      for (let px = -1200; px <= 1200; px += 40) for (let pz = -1200; pz <= 1200; pz += 40) {
+        const bb = B.vegBaseAt(px, pz);
+        if (bb > b) { b = bb; x = px; z = pz; }
+      }
+      for (let k = 0; k < 80; k++) B.updateVegField(1);
+      const out = { b, soil: B.vegSoilAt(x, z), v: B.vegVAt(x, z) };
+      B.resetVegField();
+      return out;
+    });
+    ok('A: successione vegetale (fertilità del suolo e v crescono sotto copertura)',
+      suc.b > 0.3 && suc.soil > 1.05 && suc.v > suc.b, JSON.stringify(suc));
     await page.click('#btn-pause');
     await wait(300);
     // switch lingua IT -> EN -> IT (persistito, poi ripristina default IT)

@@ -24,9 +24,13 @@ sul live e avvia la CI; mai `git push --force`).
   hardcoded (canvas evoluzione, pannello cellula morta, meteo HUD Sfida, cronaca
   stagioni EN, pulsanti +Predatore/+Necrofago), test headless
   `tests/smoke/12-i18n.mjs` + browser-smoke.
-- [ ] **Profondita' ecologica: successione vegetale** — competizione tra
-  vegetazione/risorse per luce/acqua, patch di terreno che si arricchiscono o
-  si impoveriscono nel tempo; test headless + balance gate.
+- [x] **Profondita' ecologica: successione vegetale** (issue #48, 2027-01-02) -
+  fertilità del suolo per cella (fSoil, effimera) in `js/veg.js`: si arricchisce
+  sotto copertura (più in fretta con pioggia e carcasse), si erode per pascolo
+  eccessivo e siccità, ombreggiamento dei vicini (competizione per la luce);
+  capacità portante effettiva = base × fertilità (patch che cambiano nel tempo);
+  parametri in `CFG.eco.succession`, test `tests/smoke/04o-succession.mjs` +
+  browser-smoke, balance gate verde.
 - [ ] **Profondita' ecologica: migrazioni stagionali** — spostamenti guidati dal
   seed/clima (es. stormi, banchi di pesci, branchi) con effetti sulla
   distribuzione; nessun bump di save se derivato, altrimenti `SAVE_VERSION`.
@@ -52,4 +56,12 @@ sul live e avvia la CI; mai `git push --force`).
   rapido, in piu' uno slider volume (0-100%) nella barra comandi con valore
   salvato in localStorage e applicato al master gain di `js/audio.js`; check
   browser che il volume sopravviva al reload.
+- **Dati: export/import del mondo su file JSON** - pulsante nella guida/menu per
+  scaricare il save corrente (già serializzato da `js/savefmt.js`) come file e
+  ricaricarlo da file locale con validazione `savefmt` (stesso seed, nessuna
+  dipendenza); utile per backup e condivisione, test headless su round-trip.
+- **Accessibilita': marker eventi e minimappa distinguibili dal colore** - oltre
+  alla tinta, forme/simboli dedicati (fuoco, focolaio, cella temporalesca) in
+  HUD/bussola/minimappa e legenda con pattern, per daltonismo; check in
+  browser-smoke che i marker abbiano etichette/forme distinte.
 - (aggiungi qui le prossime idee)

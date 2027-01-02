@@ -218,7 +218,7 @@ export function planVegetation() {
    non persistito (come la cronaca) — al load v riparte da base. */
 export const VEG_FIELD_N = 64;
 export const FIELD_EXT = WORLD * 1.2;              // stessa estensione del piano di veg
-let fBase = null, fV = null, fSeed = null;
+let fBase = null, fV = null, fSoil = null, fSeed = null;
 let overgrazeCross = false;                 // attraversamento in discesa in sospeso
 
 export function vegIndex(x, z) {
@@ -234,7 +234,8 @@ export function vegIndex(x, z) {
 export function ensureVegField() {
   if (fBase && fSeed === terrainSeed()) return;
   const n = VEG_FIELD_N * VEG_FIELD_N;
-  fBase = new Float32Array(n); fV = new Float32Array(n); fSeed = terrainSeed();
+  fBase = new Float32Array(n); fV = new Float32Array(n); fSoil = new Float32Array(n); fSeed = terrainSeed();
+  fSoil.fill(1);                                    // fertilità di partenza uniforme
   const plan = planVegetation();
   for (const g of plan.grass) fBase[vegIndex(g.x, g.z)] += 1;
   for (const b of plan.bushes) fBase[vegIndex(b.x, b.z)] += 1.5;
@@ -245,6 +246,9 @@ export function ensureVegField() {
 }
 export function vegBaseAt(x, z) { ensureVegField(); return fBase[vegIndex(x, z)]; }
 export function vegVAt(x, z) { ensureVegField(); return fV[vegIndex(x, z)]; }
+/* fertilità del suolo della cella (successione vegetale): 1 = partenza;
+   arricchita da humus/carcasse, erosa da pascolo e siccità. */
+export function vegSoilAt(x, z) { ensureVegField(); return fSoil[vegIndex(x, z)]; }
 /* pascolo: v scende ad amount; marca l'attraversamento in discesa della soglia
    (letto dalla cronaca via drainOvergraze). Ritorna il nuovo v. */
 export function grazeVeg(x, z, amount) {
@@ -265,6 +269,10 @@ export function enrichVeg(x, z, amount) {
   const i = vegIndex(x, z);
   const v = fV[i] + amount;
   fV[i] = v > CFG.eco.fertCap ? CFG.eco.fertCap : v;
+  // successione: anche il suolo si arricchisce un po' (humus/nutrienti)
+  const S = CFG.eco.succession;
+  const s = fSoil[i] + amount * S.carcassSoil;
+  fSoil[i] = s > S.soilMax ? S.soilMax : s;
 }
 /* rigenerazione esponenziale verso base (rate = CFG.eco.regrow, ~20s di
    costante di tempo): le zone pascolate si richiudono quando il branco va via.
@@ -281,13 +289,42 @@ export function updateVegField(dt) {
   const growth = C.growthRain * rain * dt;
   const wither = C.witherDrought * dry * dt;
   const cap = CFG.eco.fertCap;
+  const S = CFG.eco.succession;
+  const N = VEG_FIELD_N;
+  // passo 1: v rigenera verso la capacità portante effettiva = base × fertilità
   for (let i = 0; i < fV.length; i++) {
     let v = fV[i];
-    if (v !== fBase[i]) v += (fBase[i] - v) * k;
+    const eff = fBase[i] * fSoil[i];
+    if (v !== eff) v += (eff - v) * k;
     if (growth > 0) v = Math.min(cap, v + growth * (1 - Math.min(1, v / cap)));
     if (wither > 0) v = Math.max(0, v - wither);
     fV[i] = v;
   }
+  // passo 2: successione lenta del suolo (solo dove c'è vegetazione di base).
+  // Arricchimento sotto copertura (rallentato dall'ombreggiamento dei vicini e
+  // accelerato dalla pioggia); erosione su suolo nudo/pascolato e in siccità.
+  for (let iz = 0; iz < N; iz++) {
+    const z0 = iz > 0 ? -N : 0, z1 = iz < N - 1 ? N : 0;
+    for (let ix = 0; ix < N; ix++) {
+      const i = iz * N + ix;
+      const b = fBase[i];
+      if (b <= 0.02) continue;                     // roccia/acqua: suolo assente
+      const eff = b * fSoil[i];
+      const v = fV[i];
+      const x0 = ix > 0 ? -1 : 0, x1 = ix < N - 1 ? 1 : 0;
+      const nSum = fV[i + x0] + fV[i + x1] + fV[i + z0] + fV[i + z1];
+      const shade = 1 - S.canopyShade * Math.min(1, nSum * 0.25);
+      let s = fSoil[i];
+      if (eff > 1e-6 && v >= eff * S.coverAt) {
+        s += S.enrichRate * dt * shade * (1 + rain * 0.8);
+      }
+      if (v < CFG.eco.overgrazedAt || dry > 0) {
+        const er = (v < CFG.eco.overgrazedAt ? 1 : 0) + dry * 0.6;
+        s -= S.erodeRate * dt * er;
+      }
+      fSoil[i] = s < S.soilMin ? S.soilMin : s > S.soilMax ? S.soilMax : s;
+    }
+  }
 }
 export function drainOvergraze() { const c = overgrazeCross; overgrazeCross = false; return c; }
-export function resetVegField() { ensureVegField(); fV.set(fBase); overgrazeCross = false; }
+export function resetVegField() { ensureVegField(); fV.set(fBase); fSoil.fill(1); overgrazeCross = false; }

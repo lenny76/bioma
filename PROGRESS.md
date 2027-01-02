@@ -2670,3 +2670,25 @@ effetti visivi + UI. Compatibilita' save mantenuta senza bump di versione
   +Necrofago, setup Sfida EN e risultato con gate/hint tradotti); build +
   build:single ok (`dist/bioma.html` ~447 kB); nessuna modifica a modello/RNG
   (balance gate invariato).
+
+## Successione vegetale: fertilità del suolo e competizione (issue #48, 2027-01-02)
+
+- **Nuovo strato `fSoil` in `js/veg.js`** (effimero come il campo v, nessun bump
+  SAVE_VERSION): fertilità per cella del campo 64×64, parte da 1 e resta in
+  `[soilMin, soilMax]`; esposta con `vegSoilAt(x, z)` e inclusa nel reset di
+  `resetVegField()`. `updateVegField(dt)` ora rigenera v verso la capacità
+  portante effettiva `base × fertilità` e poi evolve il suolo: arricchimento
+  sotto copertura (`v >= eff × coverAt`, rallentato dall'ombreggiamento dei
+  vicini `canopyShade` e accelerato dalla pioggia), erosione su suolo nudo/
+  pascolato e in siccità; `enrichVeg` (carcasse) nutre anche il suolo.
+- **Parametri in `CFG.eco.succession`** (`js/config.js`): soilMin 0.55,
+  soilMax 1.35, enrichRate 0.0035/s, erodeRate 0.005/s, coverAt 0.5,
+  canopyShade 0.5, carcassSoil 0.08. Deterministico, nessun consumo RNG.
+  La vitalità v alimenta già erba/cespugli in scena e il bias dello spawn cibo,
+  quindi la successione è visibile e incide sul pascolo.
+- **Test**: nuova sezione `tests/smoke/04o-succession.mjs` (6 test: reset,
+  arricchimento+tetto, erosione pascolo/siccità+clamp, ombreggiamento/pioggia,
+  carcasse, determinismo/zero RNG); browser-smoke nuovo check su `vegSoilAt`
+  (hook `window.__bioma.vegSoilAt` in `js/main.js`).
+- **Verifiche**: smoke **183/183**; build + build:single ok (~448 kB);
+  browser-smoke verde; balance gate (seed 1 7 42) verde.

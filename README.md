@@ -259,8 +259,13 @@ temp/balance.mjs     balancing measurement script (gitignored, local tool)
   field (64×64, ephemeral) with base density per cell from the seed. Prey
   graze (v drops), vegetation regenerates toward the base, food is
   deposited where v is high; overgrazing visibly levels grass and shrubs and
-  ends up in the chronicle (🐾). In server mode the client approximates the field
-  locally (mirror from the proxies); in solo the real sim drives it
+  ends up in the chronicle (🐾). **Vegetation succession**: a slow soil-fertility
+  layer per cell (ephemeral, `vegSoilAt`) enriches under plant cover (faster
+  with rain and carcasses), erodes under overgrazing/drought and is shaded by
+  dense neighbours (light competition); effective carrying capacity = base ×
+  fertility, so patches enrich or impoverish over time. In server mode the
+  client approximates the field locally (mirror from the proxies); in solo the
+  real sim drives it
 - **Biome chronicle** (📜 button or C key): ephemeral log of noteworthy events
   (weather, fires, epidemics, seasons, extinctions/returns of the
   species) with in-game time + cumulative records at the top; major

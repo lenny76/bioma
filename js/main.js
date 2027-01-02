@@ -10,7 +10,7 @@ import { connect, interpolate, connected, solo } from './net.js';
 import { ST, preyCells, predCells, decCells, scavCells, foodList } from './state.js';
 import { heightAt } from './terrain.js';
 import { CFG, WATER_Y } from './config.js';
-import { updateVegField, grazeVeg, vegVAt, vegBaseAt, resetVegField } from './veg.js';
+import { updateVegField, grazeVeg, vegVAt, vegBaseAt, vegSoilAt, resetVegField } from './veg.js';
 import { sampleEvolution, trackSample, evolveHistory } from './evolve.js';
 import { wireSfida, sfidaTick } from './sfida.js';
 import { initTouchControls, updateTouchControls } from './touch.js';
@@ -26,7 +26,7 @@ import { initA11y } from './a11y.js';
 
 // hook di debug per i check visivi (proiezione celle, conteggio draw call);
 // innocuo per il gameplay
-window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, getQuality, fxQueue, CFG };
+window.__bioma = { THREE, camera, controls, scene, renderer, worldGroup, ST, preyCells, predCells, decCells, scavCells, foodList, heightAt, meshHeightAt, WATER_Y, composer, bloomPass, taaPass, gridDebug, evolveHistory, vegVAt, vegBaseAt, vegSoilAt, grazeVeg, updateVegField, resetVegField, updateVegVitality, getQuality, fxQueue, CFG };
 
 initI18n();
 initA11y();
